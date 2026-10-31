@@ -111,8 +111,13 @@ namespace CROW.Player
             }
         }
 
+        public bool IsGrounded => isGrounded;
+        public bool IsDashing { get; set; }
+
         private void FixedUpdate()
         {
+            if (IsDashing) return;
+
             CheckGrounded();
             HandleHorizontalMovement();
             HandleJump();
