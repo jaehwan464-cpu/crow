@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using CROW.Combat;
 
 namespace CROW.Player
 {
@@ -21,6 +22,7 @@ namespace CROW.Player
         [SerializeField] private LayerMask groundLayer;
 
         private Rigidbody2D rb;
+        private KnockbackReceiver knockbackReceiver;
         private CROW_Controls controls;
         private float horizontalInput;
         private float coyoteTimeCounter;
@@ -31,6 +33,7 @@ namespace CROW.Player
         private void Awake()
         {
             rb = GetComponent<Rigidbody2D>();
+            knockbackReceiver = GetComponent<KnockbackReceiver>();
             controls = new CROW_Controls();
 
             // 'W' 키를 Jump 액션의 보조 바인딩으로 추가
@@ -113,12 +116,19 @@ namespace CROW.Player
 
         public bool IsGrounded => isGrounded;
         public bool IsDashing { get; set; }
+        public bool IsStaggered { get; set; }
 
         private void FixedUpdate()
         {
             if (IsDashing) return;
 
             CheckGrounded();
+
+            if (IsStaggered || (knockbackReceiver != null && knockbackReceiver.IsKnockedBack))
+            {
+                return;
+            }
+
             HandleHorizontalMovement();
             HandleJump();
         }

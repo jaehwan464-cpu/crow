@@ -1,11 +1,12 @@
 using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using CROW.Combat;
 
 namespace CROW.Player
 {
     [RequireComponent(typeof(Rigidbody2D), typeof(PlayerMovement))]
-    public class PlayerAttack : MonoBehaviour
+    public class PlayerAttack : MonoBehaviour, IDamageable
     {
         [Header("Attack Settings")]
         [SerializeField] private float dashSpeed = 15f;
@@ -14,29 +15,50 @@ namespace CROW.Player
         [SerializeField] private float slashDuration = 0.1f;
         [SerializeField] private float slashRadius = 1.2f;
 
+        [Header("Clash & Hurt Settings")]
+        [SerializeField] private float clashStaggerDuration = 0.2f;
+        [SerializeField] private float clashRecoilForce = 7.5f;
+
         [Header("Visual Feedback Settings")]
         [SerializeField] private GameObject attackSlashEffect;
         [SerializeField] private TrailRenderer trailRenderer;
         [SerializeField] private MeshRenderer playerMeshRenderer;
         [SerializeField] private Color flashColor = new Color(0.7f, 1f, 1f, 1f);
+        [SerializeField] private Color hurtFlashColor = new Color(1f, 0.25f, 0.25f, 1f);
+        [SerializeField] private Color clashFlashColor = new Color(1f, 0.95f, 0.4f, 1f);
 
         private Rigidbody2D rb;
         private PlayerMovement playerMovement;
+        private KnockbackReceiver knockbackReceiver;
+        private Hitbox slashHitbox;
         private CROW_Controls controls;
         private Camera mainCamera;
         private MaterialPropertyBlock propBlock;
         private Color originalColor = Color.white;
+        private float defaultGravityScale = 3.5f;
         private float lastAttackTime = -999f;
         private bool isAttacking;
+        private Coroutine activeAttackRoutine;
+        private Coroutine staggerRoutine;
 
         private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
+        private static readonly int LegacyColorProp = Shader.PropertyToID("_Color");
+
+        public OwnerType Owner => OwnerType.Player;
+        public bool IsDead => false;
 
         private void Awake()
         {
             rb = GetComponent<Rigidbody2D>();
             playerMovement = GetComponent<PlayerMovement>();
+            knockbackReceiver = GetComponent<KnockbackReceiver>();
             controls = new CROW_Controls();
             mainCamera = Camera.main;
+
+            if (rb != null)
+            {
+                defaultGravityScale = rb.gravityScale;
+            }
 
             if (playerMeshRenderer == null)
             {
@@ -61,6 +83,16 @@ namespace CROW.Player
                 }
             }
 
+            if (attackSlashEffect != null)
+            {
+                slashHitbox = attackSlashEffect.GetComponent<Hitbox>();
+                if (slashHitbox != null)
+                {
+                    slashHitbox.Configure(OwnerType.Player, AttackType.Melee, 12f, transform);
+                }
+                attackSlashEffect.SetActive(false);
+            }
+
             if (trailRenderer != null)
             {
                 trailRenderer.time = 0.15f;
@@ -74,11 +106,6 @@ namespace CROW.Player
                     new GradientAlphaKey[] { new GradientAlphaKey(0.8f, 0f), new GradientAlphaKey(0f, 1f) }
                 );
                 trailRenderer.colorGradient = gradient;
-            }
-
-            if (attackSlashEffect != null)
-            {
-                attackSlashEffect.SetActive(false);
             }
 
             propBlock = new MaterialPropertyBlock();
@@ -95,12 +122,22 @@ namespace CROW.Player
         {
             controls.Enable();
             controls.Newactionmap.Attack.performed += OnAttackPerformed;
+
+            if (slashHitbox != null)
+            {
+                slashHitbox.OnClash += HandleClash;
+            }
         }
 
         private void OnDisable()
         {
             controls.Newactionmap.Attack.performed -= OnAttackPerformed;
             controls.Disable();
+
+            if (slashHitbox != null)
+            {
+                slashHitbox.OnClash -= HandleClash;
+            }
         }
 
         private void OnDestroy()
@@ -110,12 +147,15 @@ namespace CROW.Player
 
         private void OnAttackPerformed(InputAction.CallbackContext context)
         {
+            if (playerMovement != null && playerMovement.IsStaggered) return;
+            if (knockbackReceiver != null && knockbackReceiver.IsKnockedBack) return;
+
             if (Time.time < lastAttackTime + attackCooldown || isAttacking)
             {
                 return;
             }
 
-            StartCoroutine(ExecuteAttackRoutine());
+            activeAttackRoutine = StartCoroutine(ExecuteAttackRoutine());
         }
 
         private IEnumerator ExecuteAttackRoutine()
@@ -123,9 +163,14 @@ namespace CROW.Player
             isAttacking = true;
             lastAttackTime = Time.time;
 
+            if (mainCamera == null)
+            {
+                mainCamera = Camera.main;
+            }
+
             // 마우스 월드 좌표 및 조준 방향/각도 계산
             Vector2 mouseScreenPos = Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
-            Vector3 mouseWorldPos = mainCamera != null 
+            Vector3 mouseWorldPos = mainCamera != null
                 ? mainCamera.ScreenToWorldPoint(new Vector3(mouseScreenPos.x, mouseScreenPos.y, -mainCamera.transform.position.z))
                 : (Vector3)mouseScreenPos;
 
@@ -159,7 +204,6 @@ namespace CROW.Player
                     playerMovement.IsDashing = true;
                 }
 
-                float originalGravity = rb.gravityScale;
                 rb.gravityScale = 0f;
                 rb.linearVelocity = aimDirection * dashSpeed;
 
@@ -178,6 +222,11 @@ namespace CROW.Player
                     slashTimer -= Time.deltaTime;
 
                     rb.linearVelocity = aimDirection * dashSpeed;
+
+                    if (!slashTurnedOff && attackSlashEffect != null && attackSlashEffect.activeSelf)
+                    {
+                        attackSlashEffect.transform.position = (Vector2)transform.position + aimDirection * slashRadius;
+                    }
 
                     if (!slashTurnedOff && slashTimer <= 0f)
                     {
@@ -206,7 +255,7 @@ namespace CROW.Player
                     trailRenderer.emitting = false;
                 }
 
-                rb.gravityScale = originalGravity;
+                rb.gravityScale = defaultGravityScale;
 
                 if (playerMovement != null)
                 {
@@ -222,7 +271,7 @@ namespace CROW.Player
                     slashTimer -= Time.deltaTime;
 
                     // 플레이어 체공 이동에 맞춰 슬래시 이펙트 위치 추적
-                    if (attackSlashEffect != null)
+                    if (attackSlashEffect != null && attackSlashEffect.activeSelf)
                     {
                         attackSlashEffect.transform.position = (Vector2)transform.position + aimDirection * slashRadius;
                     }
@@ -238,6 +287,96 @@ namespace CROW.Player
             }
 
             isAttacking = false;
+            activeAttackRoutine = null;
+        }
+
+        private void HandleClash(Hitbox opposingHitbox, Vector2 clashPoint)
+        {
+            CancelCurrentAttackState();
+
+            float awayX = -1f;
+            if (opposingHitbox != null && opposingHitbox.OwnerRoot != null)
+            {
+                awayX = transform.position.x >= opposingHitbox.OwnerRoot.position.x ? 1f : -1f;
+            }
+
+            if (knockbackReceiver != null)
+            {
+                knockbackReceiver.ApplyKnockback(new Vector2(awayX, 0.2f), clashRecoilForce, clashStaggerDuration);
+            }
+
+            if (staggerRoutine != null)
+            {
+                StopCoroutine(staggerRoutine);
+            }
+            staggerRoutine = StartCoroutine(PlayerFeedbackRoutine(clashFlashColor, clashStaggerDuration));
+        }
+
+        public void TakeDamage(HitInfo hitInfo)
+        {
+            CancelCurrentAttackState();
+
+            if (knockbackReceiver != null)
+            {
+                knockbackReceiver.ApplyKnockback(hitInfo.HitDirection, hitInfo.KnockbackForce, 0.22f);
+            }
+
+            Debug.Log($"[Player] 적 공격 피격 ({hitInfo.AttackType})");
+
+            if (staggerRoutine != null)
+            {
+                StopCoroutine(staggerRoutine);
+            }
+            staggerRoutine = StartCoroutine(PlayerFeedbackRoutine(hurtFlashColor, 0.18f));
+        }
+
+        private void CancelCurrentAttackState()
+        {
+            if (activeAttackRoutine != null)
+            {
+                StopCoroutine(activeAttackRoutine);
+                activeAttackRoutine = null;
+            }
+
+            isAttacking = false;
+            if (attackSlashEffect != null)
+            {
+                attackSlashEffect.SetActive(false);
+            }
+
+            if (trailRenderer != null)
+            {
+                trailRenderer.emitting = false;
+            }
+
+            if (rb != null)
+            {
+                rb.gravityScale = defaultGravityScale;
+            }
+
+            if (playerMovement != null)
+            {
+                playerMovement.IsDashing = false;
+            }
+        }
+
+        private IEnumerator PlayerFeedbackRoutine(Color feedbackColor, float duration)
+        {
+            if (playerMovement != null)
+            {
+                playerMovement.IsStaggered = true;
+            }
+
+            SetPlayerColor(feedbackColor);
+            yield return new WaitForSeconds(duration);
+
+            SetPlayerColor(originalColor);
+            if (playerMovement != null)
+            {
+                playerMovement.IsStaggered = false;
+            }
+
+            staggerRoutine = null;
         }
 
         private void SetPlayerColor(Color color)
@@ -245,6 +384,7 @@ namespace CROW.Player
             if (playerMeshRenderer == null) return;
             playerMeshRenderer.GetPropertyBlock(propBlock);
             propBlock.SetColor(BaseColorProp, color);
+            propBlock.SetColor(LegacyColorProp, color);
             playerMeshRenderer.SetPropertyBlock(propBlock);
         }
     }

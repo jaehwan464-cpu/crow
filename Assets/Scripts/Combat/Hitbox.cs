@@ -1,0 +1,372 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace CROW.Combat
+{
+    [RequireComponent(typeof(Collider2D), typeof(Rigidbody2D))]
+    public class Hitbox : MonoBehaviour
+    {
+        [Header("Hitbox Settings")]
+        [SerializeField] private OwnerType ownerType = OwnerType.Player;
+        [SerializeField] private AttackType attackType = AttackType.Melee;
+        [SerializeField] private float knockbackForce = 10f;
+        [SerializeField] private Transform ownerRoot;
+
+        public event Action<Hitbox, Vector2> OnClash;
+        public event Action<Hurtbox> OnHitConfirmed;
+
+        private Collider2D hitCollider;
+        private Rigidbody2D rb;
+        private Projectile attachedProjectile;
+        private bool isCancelled;
+
+        private readonly HashSet<IDamageable> hitTargets = new HashSet<IDamageable>();
+        private static readonly List<Collider2D> OverlapBuffer = new List<Collider2D>(12);
+        private static Material sharedSparkMaterial;
+
+        public OwnerType Owner => ownerType;
+        public AttackType Type => attackType;
+        public float KnockbackForce => knockbackForce;
+        public bool IsCancelled => isCancelled;
+        public Transform OwnerRoot => ownerRoot != null ? ownerRoot : (transform.parent != null ? transform.parent : transform);
+
+        private void Awake()
+        {
+            hitCollider = GetComponent<Collider2D>();
+            hitCollider.isTrigger = true;
+
+            rb = GetComponent<Rigidbody2D>();
+            attachedProjectile = GetComponent<Projectile>();
+
+            if (ownerRoot == null)
+            {
+                ownerRoot = transform.parent != null ? transform.parent : transform;
+            }
+
+            // 자식 근접 Hitbox도 독립적으로 OnTriggerEnter2D를 수신하도록 센서 Rigidbody2D 구성
+            if (attackType == AttackType.Melee && attachedProjectile == null && rb != null)
+            {
+                rb.bodyType = RigidbodyType2D.Dynamic;
+                rb.gravityScale = 0f;
+                rb.constraints = RigidbodyConstraints2D.FreezeRotation;
+                rb.sleepMode = RigidbodySleepMode2D.NeverSleep;
+                rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
+            }
+        }
+
+        private void OnEnable()
+        {
+            isCancelled = false;
+            hitTargets.Clear();
+
+            if (attackType == AttackType.Melee && attachedProjectile == null && rb != null)
+            {
+                rb.linearVelocity = Vector2.zero;
+            }
+
+            // 활성화 직후 이미 겹쳐 있는 충돌체에 대해서도 우선순위 판정 수행
+            ScanCurrentOverlaps();
+        }
+
+        private void FixedUpdate()
+        {
+            if (isCancelled) return;
+
+            if (attackType == AttackType.Melee && attachedProjectile == null && rb != null)
+            {
+                rb.linearVelocity = Vector2.zero;
+            }
+
+            ScanCurrentOverlaps();
+        }
+
+        public void SetOwner(OwnerType newOwner, Transform newOwnerRoot = null)
+        {
+            ownerType = newOwner;
+            if (newOwnerRoot != null)
+            {
+                ownerRoot = newOwnerRoot;
+            }
+        }
+
+        public void Configure(OwnerType owner, AttackType type, float knockback, Transform root = null)
+        {
+            ownerType = owner;
+            attackType = type;
+            knockbackForce = knockback;
+            if (root != null)
+            {
+                ownerRoot = root;
+            }
+        }
+
+        public void ResetHitRegistry()
+        {
+            isCancelled = false;
+            hitTargets.Clear();
+        }
+
+        public void CancelAttack()
+        {
+            isCancelled = true;
+            if (attackType == AttackType.Melee)
+            {
+                gameObject.SetActive(false);
+            }
+        }
+
+        private void OnTriggerEnter2D(Collider2D other)
+        {
+            if (!isActiveAndEnabled || isCancelled || other == null) return;
+
+            // 1. 근접 vs 근접 상쇄(Clash) 또는 근접 vs 투사체 반사(Deflect) 우선 처리
+            if (TryHandleHitboxOrProjectileInteraction(other))
+            {
+                return;
+            }
+
+            // 2. 일반 Hurtbox 타격 전 동일 프레임 상쇄 가능 여부 최우선 재확인
+            if (attackType == AttackType.Melee && TryResolveOverlappingClashFirst())
+            {
+                return;
+            }
+
+            // 3. 상대방 Hurtbox 데미지 적용
+            TryHandleHurtboxInteraction(other);
+        }
+
+        private void ScanCurrentOverlaps()
+        {
+            if (hitCollider == null || !hitCollider.enabled || isCancelled) return;
+
+            OverlapBuffer.Clear();
+            hitCollider.Overlap(ContactFilter2D.noFilter, OverlapBuffer);
+            if (OverlapBuffer.Count == 0) return;
+
+            // 1순위: Clash 및 Deflect 먼저 스캔
+            for (int i = 0; i < OverlapBuffer.Count; i++)
+            {
+                Collider2D col = OverlapBuffer[i];
+                if (col == null || col == hitCollider) continue;
+
+                if (TryHandleHitboxOrProjectileInteraction(col))
+                {
+                    if (isCancelled) return;
+                }
+            }
+
+            if (isCancelled) return;
+
+            // 2순위: Hurtbox 타격 스캔
+            for (int i = 0; i < OverlapBuffer.Count; i++)
+            {
+                Collider2D col = OverlapBuffer[i];
+                if (col == null || col == hitCollider) continue;
+
+                TryHandleHurtboxInteraction(col);
+                if (isCancelled || !isActiveAndEnabled) return;
+            }
+        }
+
+        private bool TryResolveOverlappingClashFirst()
+        {
+            if (hitCollider == null) return false;
+
+            OverlapBuffer.Clear();
+            hitCollider.Overlap(ContactFilter2D.noFilter, OverlapBuffer);
+            for (int i = 0; i < OverlapBuffer.Count; i++)
+            {
+                Collider2D col = OverlapBuffer[i];
+                if (col == null || col == hitCollider) continue;
+
+                Hitbox otherHitbox = col.GetComponent<Hitbox>();
+                if (otherHitbox != null &&
+                    otherHitbox != this &&
+                    otherHitbox.isActiveAndEnabled &&
+                    !otherHitbox.isCancelled &&
+                    otherHitbox.Owner != ownerType &&
+                    otherHitbox.Type == AttackType.Melee)
+                {
+                    ExecuteClash(otherHitbox);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private bool TryHandleHitboxOrProjectileInteraction(Collider2D other)
+        {
+            // A) Player Melee가 Enemy Projectile을 타격 -> Deflect()
+            if (ownerType == OwnerType.Player && attackType == AttackType.Melee)
+            {
+                Projectile proj = other.GetComponent<Projectile>();
+                if (proj == null)
+                {
+                    proj = other.GetComponentInParent<Projectile>();
+                }
+
+                if (proj != null && proj.Owner == OwnerType.Enemy)
+                {
+                    Vector2 reflectedDir = -proj.Direction;
+                    if (reflectedDir.sqrMagnitude < 0.001f)
+                    {
+                        reflectedDir = ((Vector2)proj.transform.position - (Vector2)OwnerRoot.position).normalized;
+                    }
+
+                    proj.Deflect(reflectedDir);
+                    SpawnSparkEffect(proj.transform.position, new Color(0.2f, 1f, 1f, 1f), 0.55f);
+                    Debug.Log("[Combat] DEFLECT! 적 탄환을 반사했습니다.");
+                    return true;
+                }
+            }
+
+            // B) Melee Hitbox끼리 충돌 -> 양측 공격 즉시 캔슬 및 Clash 호출
+            Hitbox otherHitbox = other.GetComponent<Hitbox>();
+            if (otherHitbox != null &&
+                otherHitbox != this &&
+                otherHitbox.isActiveAndEnabled &&
+                !otherHitbox.isCancelled &&
+                otherHitbox.Owner != ownerType &&
+                attackType == AttackType.Melee &&
+                otherHitbox.Type == AttackType.Melee)
+            {
+                ExecuteClash(otherHitbox);
+                return true;
+            }
+
+            return false;
+        }
+
+        private void ExecuteClash(Hitbox otherHitbox)
+        {
+            Vector2 clashPoint = ((Vector2)transform.position + (Vector2)otherHitbox.transform.position) * 0.5f;
+
+            // 양측 공격 즉시 캔슬 (중복 판정 차단)
+            CancelAttack();
+            otherHitbox.CancelAttack();
+
+            SpawnSparkEffect(clashPoint, new Color(1f, 0.92f, 0.2f, 1f), 0.75f);
+            Debug.Log("[Combat] CLASH! 근접 공격 상쇄 발생 (상호 넉백 + 적 큰 그로기 / 플레이어 소경직)");
+
+            OnClash?.Invoke(otherHitbox, clashPoint);
+            otherHitbox.NotifyClashFromPeer(this, clashPoint);
+        }
+
+        private void NotifyClashFromPeer(Hitbox peer, Vector2 clashPoint)
+        {
+            OnClash?.Invoke(peer, clashPoint);
+        }
+
+        private void TryHandleHurtboxInteraction(Collider2D other)
+        {
+            Hurtbox hurtbox = other.GetComponent<Hurtbox>();
+            if (hurtbox == null || hurtbox.Owner == ownerType || hurtbox.IsDead)
+            {
+                return;
+            }
+
+            if (hurtbox.Damageable != null && hitTargets.Contains(hurtbox.Damageable))
+            {
+                return;
+            }
+
+            Vector2 hitDir;
+            if (attachedProjectile != null && attachedProjectile.Direction.sqrMagnitude > 0.001f)
+            {
+                hitDir = attachedProjectile.Direction.normalized;
+            }
+            else
+            {
+                Vector2 delta = (Vector2)hurtbox.transform.position - (Vector2)OwnerRoot.position;
+                if (Mathf.Abs(delta.x) < 0.01f)
+                {
+                    delta.x = transform.position.x >= OwnerRoot.position.x ? 1f : -1f;
+                }
+                hitDir = new Vector2(Mathf.Sign(delta.x), 0.2f).normalized;
+            }
+
+            HitInfo info = new HitInfo
+            {
+                Attacker = ownerType,
+                AttackType = attackType,
+                HitDirection = hitDir,
+                KnockbackForce = knockbackForce,
+                HitPoint = other.ClosestPoint(transform.position)
+            };
+
+            if (hurtbox.Damageable != null)
+            {
+                hitTargets.Add(hurtbox.Damageable);
+            }
+
+            if (hurtbox.TakeHit(info))
+            {
+                OnHitConfirmed?.Invoke(hurtbox);
+            }
+        }
+
+        public static void SpawnSparkEffect(Vector2 position, Color color, float maxScale = 0.6f, float duration = 0.16f)
+        {
+            GameObject spark = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            spark.name = "CombatSpark_VFX";
+            Collider col3D = spark.GetComponent<Collider>();
+            if (col3D != null) Destroy(col3D);
+
+            spark.transform.position = new Vector3(position.x, position.y, -0.2f);
+            spark.transform.rotation = Quaternion.Euler(0f, 0f, 45f);
+            spark.transform.localScale = Vector3.one * (maxScale * 0.4f);
+
+            MeshRenderer mr = spark.GetComponent<MeshRenderer>();
+            if (mr != null)
+            {
+                if (sharedSparkMaterial == null)
+                {
+                    Shader sh = Shader.Find("Universal Render Pipeline/Unlit");
+                    if (sh == null) sh = Shader.Find("Sprites/Default");
+                    if (sh != null) sharedSparkMaterial = new Material(sh);
+                }
+
+                if (sharedSparkMaterial != null)
+                {
+                    mr.sharedMaterial = sharedSparkMaterial;
+                    MaterialPropertyBlock block = new MaterialPropertyBlock();
+                    block.SetColor("_BaseColor", color);
+                    block.SetColor("_Color", color);
+                    mr.SetPropertyBlock(block);
+                }
+            }
+
+            TransientSparkVfx vfx = spark.AddComponent<TransientSparkVfx>();
+            vfx.Init(maxScale, duration);
+        }
+    }
+
+    public class TransientSparkVfx : MonoBehaviour
+    {
+        private float targetScale = 0.6f;
+        private float duration = 0.16f;
+        private float elapsed;
+
+        public void Init(float scale, float life)
+        {
+            targetScale = scale;
+            duration = Mathf.Max(0.05f, life);
+        }
+
+        private void Update()
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / duration);
+            float curScale = Mathf.Lerp(targetScale * 0.35f, targetScale, t) * (1f - t * 0.5f);
+            transform.localScale = new Vector3(curScale, curScale, 1f);
+            transform.Rotate(0f, 0f, 360f * Time.deltaTime);
+
+            if (elapsed >= duration)
+            {
+                Destroy(gameObject);
+            }
+        }
+    }
+}
