@@ -17,7 +17,7 @@ namespace CROW.Player
 
         [Header("Ground Check Settings")]
         [SerializeField] private Transform groundCheckPoint;
-        [SerializeField] private Vector2 groundCheckSize = new Vector2(0.5f, 0.1f);
+        [SerializeField] private Vector2 groundCheckSize = new Vector2(0.42f, 0.1f);
         [SerializeField] private LayerMask groundLayer;
 
         private Rigidbody2D rb;
@@ -33,17 +33,39 @@ namespace CROW.Player
             rb = GetComponent<Rigidbody2D>();
             controls = new CROW_Controls();
 
-            // Ground 레이어가 없을 경우 Default 레이어를 기본값으로 폴백
-            if (groundLayer.value == 0)
+            // 'W' 키를 Jump 액션의 보조 바인딩으로 추가
+            controls.Newactionmap.Jump.AddBinding("<Keyboard>/w");
+
+            // Ground 레이어가 설정되어 있지 않으면 Ground 레이어를 찾아 할당 (없을 경우 Default)
+            int gLayer = LayerMask.NameToLayer("Ground");
+            if (gLayer != -1)
             {
-                int gLayer = LayerMask.NameToLayer("Ground");
-                groundLayer = gLayer != -1 ? (1 << gLayer) : (1 << LayerMask.NameToLayer("Default"));
+                groundLayer = 1 << gLayer;
+            }
+            else if (groundLayer.value == 0)
+            {
+                groundLayer = 1 << LayerMask.NameToLayer("Default");
             }
 
             if (groundCheckPoint == null)
             {
                 Transform childCheck = transform.Find("GroundCheck");
                 groundCheckPoint = childCheck != null ? childCheck : transform;
+            }
+        }
+
+        private void OnValidate()
+        {
+            int gLayer = LayerMask.NameToLayer("Ground");
+            if (gLayer != -1)
+            {
+                groundLayer = 1 << gLayer;
+            }
+
+            // 바닥 감지 박스가 벽에 걸치지 않도록 너비 제한 (0.4~0.45f)
+            if (groundCheckSize.x > 0.45f)
+            {
+                groundCheckSize = new Vector2(0.42f, 0.1f);
             }
         }
 
@@ -68,11 +90,11 @@ namespace CROW.Player
 
         private void Update()
         {
-            // 입력 감지 (WASD 이동 벡터)
+            // WASD 수평/수직 입력 감지
             Vector2 moveVector = controls.Newactionmap.Newaction.ReadValue<Vector2>();
             horizontalInput = moveVector.x;
 
-            // 코요테 타임 카운트다운
+            // 코요테 타임 타이머
             if (isGrounded)
             {
                 coyoteTimeCounter = coyoteTime;
@@ -82,7 +104,7 @@ namespace CROW.Player
                 coyoteTimeCounter -= Time.deltaTime;
             }
 
-            // 점프 버퍼 카운트다운
+            // 점프 버퍼 타이머
             if (jumpBufferCounter > 0f)
             {
                 jumpBufferCounter -= Time.deltaTime;
@@ -99,7 +121,10 @@ namespace CROW.Player
         private void CheckGrounded()
         {
             Vector2 checkPosition = groundCheckPoint != null ? (Vector2)groundCheckPoint.position : (Vector2)transform.position;
-            isGrounded = Physics2D.OverlapBox(checkPosition, groundCheckSize, 0f, groundLayer);
+
+            // OverlapBox로 충돌체를 검출하되, 플레이어 본인 및 자식 콜라이더는 판정에서 제외
+            Collider2D hit = Physics2D.OverlapBox(checkPosition, groundCheckSize, 0f, groundLayer);
+            isGrounded = hit != null && hit.gameObject != gameObject && !hit.transform.IsChildOf(transform);
 
             if (isGrounded && rb.linearVelocity.y <= 0.01f)
             {
@@ -109,12 +134,13 @@ namespace CROW.Player
 
         private void HandleHorizontalMovement()
         {
-            // Zero-Slide: 즉각적인 정지 및 가속
+            // Zero-Slide: 관성 없는 즉각 가감속
             rb.linearVelocity = new Vector2(horizontalInput * moveSpeed, rb.linearVelocity.y);
         }
 
         private void HandleJump()
         {
+            // 공중 상태(코요테 타임 만료)에서는 추가 점프 불가
             if (jumpBufferCounter > 0f && coyoteTimeCounter > 0f)
             {
                 rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce);
@@ -131,7 +157,7 @@ namespace CROW.Player
 
         private void OnJumpCanceled(InputAction.CallbackContext context)
         {
-            // 가변 점프: 상승 중 버튼에서 손을 떼면 수직 속도 감쇠
+            // 가변 점프: 점프 키를 일찍 떼면 상승 속도 감쇠
             if (isJumping && rb.linearVelocity.y > 0f)
             {
                 rb.linearVelocity = new Vector2(rb.linearVelocity.x, rb.linearVelocity.y * jumpCutMultiplier);
@@ -139,13 +165,11 @@ namespace CROW.Player
             }
         }
 
-        private void OnDrawGizmosSelected()
+        private void OnDrawGizmos()
         {
-            if (groundCheckPoint != null)
-            {
-                Gizmos.color = isGrounded ? Color.green : Color.red;
-                Gizmos.DrawWireCube(groundCheckPoint.position, groundCheckSize);
-            }
+            Transform point = groundCheckPoint != null ? groundCheckPoint : transform;
+            Gizmos.color = isGrounded ? Color.green : Color.red;
+            Gizmos.DrawWireCube(point.position, groundCheckSize);
         }
     }
 }

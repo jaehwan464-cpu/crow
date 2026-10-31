@@ -118,6 +118,15 @@ public partial class @CROW_Controls: IInputActionCollection2, IDisposable
                     ""processors"": """",
                     ""interactions"": """",
                     ""initialStateCheck"": false
+                },
+                {
+                    ""name"": ""Attack"",
+                    ""type"": ""Button"",
+                    ""id"": ""dbf638ad-124c-4a5e-b027-b4a59b286fd8"",
+                    ""expectedControlType"": """",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": false
                 }
             ],
             ""bindings"": [
@@ -208,6 +217,17 @@ public partial class @CROW_Controls: IInputActionCollection2, IDisposable
                     ""action"": ""Dash"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""3628c576-b66b-4f5b-8f7f-fcbc03afd7c4"",
+                    ""path"": ""<Mouse>/leftButton"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": """",
+                    ""action"": ""Attack"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
                 }
             ]
         }
@@ -219,6 +239,7 @@ public partial class @CROW_Controls: IInputActionCollection2, IDisposable
         m_Newactionmap_Newaction = m_Newactionmap.FindAction("New action", throwIfNotFound: true);
         m_Newactionmap_Jump = m_Newactionmap.FindAction("Jump", throwIfNotFound: true);
         m_Newactionmap_Dash = m_Newactionmap.FindAction("Dash", throwIfNotFound: true);
+        m_Newactionmap_Attack = m_Newactionmap.FindAction("Attack", throwIfNotFound: true);
     }
 
     ~@CROW_Controls()
@@ -302,6 +323,7 @@ public partial class @CROW_Controls: IInputActionCollection2, IDisposable
     private readonly InputAction m_Newactionmap_Newaction;
     private readonly InputAction m_Newactionmap_Jump;
     private readonly InputAction m_Newactionmap_Dash;
+    private readonly InputAction m_Newactionmap_Attack;
     /// <summary>
     /// Provides access to input actions defined in input action map "New action map".
     /// </summary>
@@ -325,6 +347,10 @@ public partial class @CROW_Controls: IInputActionCollection2, IDisposable
         /// Provides access to the underlying input action "Newactionmap/Dash".
         /// </summary>
         public InputAction @Dash => m_Wrapper.m_Newactionmap_Dash;
+        /// <summary>
+        /// Provides access to the underlying input action "Newactionmap/Attack".
+        /// </summary>
+        public InputAction @Attack => m_Wrapper.m_Newactionmap_Attack;
         /// <summary>
         /// Provides access to the underlying input action map instance.
         /// </summary>
@@ -360,6 +386,9 @@ public partial class @CROW_Controls: IInputActionCollection2, IDisposable
             @Dash.started += instance.OnDash;
             @Dash.performed += instance.OnDash;
             @Dash.canceled += instance.OnDash;
+            @Attack.started += instance.OnAttack;
+            @Attack.performed += instance.OnAttack;
+            @Attack.canceled += instance.OnAttack;
         }
 
         /// <summary>
@@ -380,6 +409,9 @@ public partial class @CROW_Controls: IInputActionCollection2, IDisposable
             @Dash.started -= instance.OnDash;
             @Dash.performed -= instance.OnDash;
             @Dash.canceled -= instance.OnDash;
+            @Attack.started -= instance.OnAttack;
+            @Attack.performed -= instance.OnAttack;
+            @Attack.canceled -= instance.OnAttack;
         }
 
         /// <summary>
@@ -441,5 +473,12 @@ public partial class @CROW_Controls: IInputActionCollection2, IDisposable
         /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
         /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
         void OnDash(InputAction.CallbackContext context);
+        /// <summary>
+        /// Method invoked when associated input action "Attack" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+        /// </summary>
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+        void OnAttack(InputAction.CallbackContext context);
     }
 }
