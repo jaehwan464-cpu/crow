@@ -9,8 +9,9 @@ namespace CROW.Player
     public class PlayerAttack : MonoBehaviour, IDamageable
     {
         [Header("Attack Settings")]
-        [SerializeField] private float dashSpeed = 15f;
-        [SerializeField] private float dashDuration = 0.12f;
+        [SerializeField] private float dashSpeed = 11f;
+        [SerializeField] private float dashDuration = 0.1f;
+        [SerializeField] private float upwardDashMultiplier = 0.35f;
         [SerializeField] private float attackCooldown = 0.35f;
         [SerializeField] private float slashDuration = 0.1f;
         [SerializeField] private float slashRadius = 1.2f;
@@ -29,6 +30,7 @@ namespace CROW.Player
 
         private Rigidbody2D rb;
         private PlayerMovement playerMovement;
+        private PlayerDodge playerDodge;
         private KnockbackReceiver knockbackReceiver;
         private Hitbox slashHitbox;
         private CROW_Controls controls;
@@ -46,11 +48,13 @@ namespace CROW.Player
 
         public OwnerType Owner => OwnerType.Player;
         public bool IsDead => false;
+        public bool IsAttacking => isAttacking;
 
         private void Awake()
         {
             rb = GetComponent<Rigidbody2D>();
             playerMovement = GetComponent<PlayerMovement>();
+            playerDodge = GetComponent<PlayerDodge>();
             knockbackReceiver = GetComponent<KnockbackReceiver>();
             controls = new CROW_Controls();
             mainCamera = Camera.main;
@@ -147,6 +151,7 @@ namespace CROW.Player
 
         private void OnAttackPerformed(InputAction.CallbackContext context)
         {
+            if (playerDodge != null && playerDodge.IsDodging) return;
             if (playerMovement != null && playerMovement.IsStaggered) return;
             if (knockbackReceiver != null && knockbackReceiver.IsKnockedBack) return;
 
@@ -180,6 +185,11 @@ namespace CROW.Player
                 aimDirection = Vector2.right;
             }
 
+            if (playerMovement != null && Mathf.Abs(aimDirection.x) > 0.05f)
+            {
+                playerMovement.FacingDirection = aimDirection.x;
+            }
+
             float angle = Mathf.Atan2(aimDirection.y, aimDirection.x) * Mathf.Rad2Deg;
 
             // 접지 상태 확인에 따른 분기 (지상: 돌진+슬래시, 공중: 제자리 베기)
@@ -198,14 +208,18 @@ namespace CROW.Player
 
             if (isGroundedAttack)
             {
-                // [지상 공격] 미니 돌진 및 TrailRenderer 활성화
+                // [지상 공격] 미니 돌진 및 TrailRenderer 활성화 (상방 조준 시 돌진 거리 추가 감소)
                 if (playerMovement != null)
                 {
                     playerMovement.IsDashing = true;
                 }
 
+                float upwardRatio = Mathf.Clamp01(aimDirection.y);
+                float effectiveDashSpeed = dashSpeed * Mathf.Lerp(1f, upwardDashMultiplier, upwardRatio);
+                Vector2 dashVelocity = aimDirection * effectiveDashSpeed;
+
                 rb.gravityScale = 0f;
-                rb.linearVelocity = aimDirection * dashSpeed;
+                rb.linearVelocity = dashVelocity;
 
                 if (trailRenderer != null)
                 {
@@ -221,7 +235,7 @@ namespace CROW.Player
                     dashTimer -= Time.deltaTime;
                     slashTimer -= Time.deltaTime;
 
-                    rb.linearVelocity = aimDirection * dashSpeed;
+                    rb.linearVelocity = dashVelocity;
 
                     if (!slashTurnedOff && attackSlashEffect != null && attackSlashEffect.activeSelf)
                     {
@@ -256,6 +270,10 @@ namespace CROW.Player
                 }
 
                 rb.gravityScale = defaultGravityScale;
+                if (rb.linearVelocity.y > 0f)
+                {
+                    rb.linearVelocity = new Vector2(rb.linearVelocity.x, rb.linearVelocity.y * 0.2f);
+                }
 
                 if (playerMovement != null)
                 {
@@ -328,6 +346,12 @@ namespace CROW.Player
                 StopCoroutine(staggerRoutine);
             }
             staggerRoutine = StartCoroutine(PlayerFeedbackRoutine(hurtFlashColor, 0.18f));
+        }
+
+        public void CancelAttackForDodge()
+        {
+            CancelCurrentAttackState();
+            SetPlayerColor(originalColor);
         }
 
         private void CancelCurrentAttackState()
