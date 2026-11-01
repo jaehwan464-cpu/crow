@@ -428,22 +428,25 @@ namespace CROW.Enemy
         {
             yield return new WaitForSeconds(respawnDelay);
 
-            transform.position = spawnPosition;
-            if (rb != null)
-            {
-                rb.simulated = true;
-                rb.linearVelocity = Vector2.zero;
-            }
+            ResetBasePhysicsAndPosition();
+            activeAttackRoutine = null;
+            isAttacking = false;
+            groggyTimer = 0f;
+            targetVelocityX = 0f;
+            patrolWaitTimer = 0.25f;
+            patrolDir = 1f;
 
             currentGuardCount = maxGuardCount;
             NotifyArmorState(currentGuardCount > 0);
 
-            if (bodyCollider != null) bodyCollider.enabled = true;
-            if (hurtboxObject != null) hurtboxObject.SetActive(true);
+            if (meleeHitboxObject != null)
+            {
+                meleeHitboxObject.SetActive(false);
+            }
 
             FaceTowardsPlayer();
             SetState(EnemyState.Idle, true);
-            attackTimer = 1.3f;
+            attackTimer = 1.0f;
         }
 
         public override void ResetEnemy()

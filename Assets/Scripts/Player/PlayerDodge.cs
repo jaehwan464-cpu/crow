@@ -11,7 +11,8 @@ namespace CROW.Player
         [Header("Dodge Settings")]
         [SerializeField] private float dashSpeed = 18f;
         [SerializeField] private float dashDuration = 0.22f;
-        [SerializeField] private float dashCooldown = 0.6f;
+        [SerializeField] private float dashCooldown = 0.32f;
+        [SerializeField] private float dodgeBufferTime = 0.15f;
         [SerializeField] private float iFrameDuration = 0.22f;
 
         [Header("Visual & Ghost Settings")]
@@ -36,6 +37,7 @@ namespace CROW.Player
         private Color originalColor = Color.white;
         private float defaultGravityScale = 3.5f;
         private float lastDodgeTime = -999f;
+        private float dodgeBufferCounter;
         private bool isDodging;
         private Coroutine activeDodgeRoutine;
 
@@ -52,6 +54,7 @@ namespace CROW.Player
             visualFeedback = GetComponent<PlayerVisualFeedback>();
             knockbackReceiver = GetComponent<KnockbackReceiver>();
             controls = new CROW_Controls();
+            controls.Newactionmap.Dash.AddBinding("<Mouse>/rightButton");
             propBlock = new MaterialPropertyBlock();
 
             if (rb != null)
@@ -119,10 +122,38 @@ namespace CROW.Player
             controls.Dispose();
         }
 
+        private void Update()
+        {
+            if (dodgeBufferCounter > 0f)
+            {
+                dodgeBufferCounter -= Time.unscaledDeltaTime;
+                TryExecuteBufferedDodge();
+            }
+
+            // 방향키(A 또는 D)를 누르는 중에 S 키 입력 시 회피(구르기) 발동
+            Vector2 moveInput = controls.Newactionmap.Newaction.ReadValue<Vector2>();
+            bool isHoldingHorizontal = Mathf.Abs(moveInput.x) > 0.1f;
+            bool sPressedThisFrame = Keyboard.current != null && Keyboard.current.sKey.wasPressedThisFrame;
+
+            if (isHoldingHorizontal && sPressedThisFrame)
+            {
+                dodgeBufferCounter = dodgeBufferTime;
+                TryExecuteBufferedDodge();
+            }
+        }
+
         private void OnDashPerformed(InputAction.CallbackContext context)
         {
+            dodgeBufferCounter = dodgeBufferTime;
+            TryExecuteBufferedDodge();
+        }
+
+        private void TryExecuteBufferedDodge()
+        {
             if (isDodging) return;
-            if (Time.time < lastDodgeTime + dashCooldown) return;
+            if (Time.unscaledTime < lastDodgeTime + dashCooldown) return;
+
+            // 공중 회피 차단: 오직 지상(IsGrounded)에서만 발동 (체공 중 누른 입력은 착지 시 버퍼로 발동)
             if (playerMovement != null)
             {
                 playerMovement.RefreshGrounded();
@@ -136,13 +167,14 @@ namespace CROW.Player
                 playerAttack.CancelAttackForDodge();
             }
 
+            dodgeBufferCounter = 0f;
             activeDodgeRoutine = StartCoroutine(ExecuteDodgeRoutine());
         }
 
         private IEnumerator ExecuteDodgeRoutine()
         {
             isDodging = true;
-            lastDodgeTime = Time.time;
+            lastDodgeTime = Time.unscaledTime;
 
             // 1. 회피 방향 결정 (이동 입력 우선, 무입력 시 바라보는 정면 방향)
             Vector2 moveInput = controls.Newactionmap.Newaction.ReadValue<Vector2>();
@@ -257,6 +289,7 @@ namespace CROW.Player
 
             isDodging = false;
             lastDodgeTime = -999f;
+            dodgeBufferCounter = 0f;
 
             if (hurtboxObject != null)
             {

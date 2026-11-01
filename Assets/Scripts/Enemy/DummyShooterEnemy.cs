@@ -367,19 +367,17 @@ namespace CROW.Enemy
         {
             yield return new WaitForSeconds(respawnDelay);
 
-            transform.position = spawnPosition;
-            if (rb != null)
-            {
-                rb.simulated = true;
-                rb.linearVelocity = Vector2.zero;
-            }
-
-            if (bodyCollider != null) bodyCollider.enabled = true;
-            if (hurtboxObject != null) hurtboxObject.SetActive(true);
+            ResetBasePhysicsAndPosition();
+            activeFireRoutine = null;
+            isFiringSequence = false;
+            stunTimer = 0f;
+            targetVelocityX = 0f;
+            patrolWaitTimer = 0.25f;
+            patrolDir = 1f;
 
             FaceTowardsPlayer();
             SetState(EnemyState.Idle, true);
-            fireTimer = 1.5f;
+            fireTimer = 1.0f;
         }
 
         public override void ResetEnemy()

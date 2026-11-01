@@ -58,6 +58,7 @@ namespace CROW.Enemy
             groundLayer = gLayer != -1 ? (1 << gLayer) : (1 << LayerMask.NameToLayer("Default"));
 
             ConfigureBodyCollisionExclusions();
+            IgnoreStairCollisions();
 
             if (hurtboxObject == null)
             {
@@ -71,6 +72,7 @@ namespace CROW.Enemy
 
         protected virtual void Start()
         {
+            IgnoreStairCollisions();
             FindPlayerIfNeeded();
             FaceTowardsPlayer();
             SetState(EnemyState.Idle, true);
@@ -96,6 +98,21 @@ namespace CROW.Enemy
             if (pLayer != -1) mask |= (1 << pLayer);
             if (eLayer != -1) mask |= (1 << eLayer);
             col.excludeLayers = mask;
+        }
+
+        protected void IgnoreStairCollisions()
+        {
+            BoxCollider2D col = bodyCollider != null ? bodyCollider : GetComponent<BoxCollider2D>();
+            if (col == null) return;
+
+            var stairs = UnityEngine.Object.FindObjectsByType<CROW.Environment.StairPlatform>(FindObjectsSortMode.None);
+            for (int i = 0; i < stairs.Length; i++)
+            {
+                if (stairs[i] != null && stairs[i].StairCollider != null)
+                {
+                    Physics2D.IgnoreCollision(col, stairs[i].StairCollider, true);
+                }
+            }
         }
 
         protected void SetState(EnemyState newState, bool forceNotify = false)
@@ -205,6 +222,11 @@ namespace CROW.Enemy
             }
         }
 
+        public Vector3 GetSafeSpawnPosition()
+        {
+            return new Vector3(spawnPosition.x, Mathf.Max(spawnPosition.y, 0.04f), spawnPosition.z);
+        }
+
         protected void ResetBasePhysicsAndPosition()
         {
             StopAllCoroutines();
@@ -214,11 +236,12 @@ namespace CROW.Enemy
                 knockbackReceiver.ClearKnockback();
             }
 
-            transform.position = spawnPosition;
+            Vector3 safePos = GetSafeSpawnPosition();
+            transform.position = safePos;
             if (rb != null)
             {
                 rb.simulated = true;
-                rb.position = spawnPosition;
+                rb.position = safePos;
                 rb.linearVelocity = Vector2.zero;
             }
 
@@ -231,6 +254,8 @@ namespace CROW.Enemy
             {
                 hurtboxObject.SetActive(true);
             }
+
+            IgnoreStairCollisions();
         }
 
         public abstract void ResetEnemy();
