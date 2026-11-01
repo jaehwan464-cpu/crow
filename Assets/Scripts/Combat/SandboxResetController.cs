@@ -8,18 +8,31 @@ namespace CROW.Combat
 {
     public class SandboxResetController : MonoBehaviour
     {
+        public static SandboxResetController Instance { get; private set; }
+
         [Header("Scene References (Auto-Bound if Empty)")]
         [SerializeField] private PlayerMovement playerMovement;
         [SerializeField] private EnemyBase[] enemies;
 
         private PlayerAttack playerAttack;
         private PlayerDodge playerDodge;
+        private PlayerHealth playerHealth;
         private PlayerVisualFeedback playerVisualFeedback;
         private InputAction restartAction;
         private bool isResetting;
 
         private void Awake()
         {
+            if (Instance == null)
+            {
+                Instance = this;
+            }
+            else if (Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+
             restartAction = new InputAction("SandboxFastRestart", InputActionType.Button, "<Keyboard>/r");
             BindSceneReferences();
         }
@@ -34,7 +47,8 @@ namespace CROW.Combat
                 restartAction.Enable();
             }
 
-            if (playerAttack != null)
+            // PlayerHealth는 자체 DeathRoutine(0.5초 연출 후 리셋)에서 ResetSandbox를 호출하므로 중복 즉시 리셋 방지
+            if (playerHealth == null && playerAttack != null)
             {
                 playerAttack.OnPlayerDied += HandlePlayerDied;
             }
@@ -48,7 +62,7 @@ namespace CROW.Combat
                 restartAction.Disable();
             }
 
-            if (playerAttack != null)
+            if (playerHealth == null && playerAttack != null)
             {
                 playerAttack.OnPlayerDied -= HandlePlayerDied;
             }
@@ -71,6 +85,7 @@ namespace CROW.Combat
 
             if (playerMovement != null)
             {
+                if (playerHealth == null) playerHealth = playerMovement.GetComponent<PlayerHealth>();
                 if (playerAttack == null) playerAttack = playerMovement.GetComponent<PlayerAttack>();
                 if (playerDodge == null) playerDodge = playerMovement.GetComponent<PlayerDodge>();
                 if (playerVisualFeedback == null) playerVisualFeedback = playerMovement.GetComponent<PlayerVisualFeedback>();
@@ -131,6 +146,7 @@ namespace CROW.Combat
                 }
 
                 // 3. 플레이어 위치 및 액션 상태 초기화
+                if (playerHealth != null) playerHealth.ResetHealth();
                 if (playerDodge != null) playerDodge.ResetDodgeState();
                 if (playerAttack != null) playerAttack.ResetPlayerAttackState();
                 if (playerMovement != null) playerMovement.ResetToSpawn();

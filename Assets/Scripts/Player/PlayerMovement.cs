@@ -150,6 +150,15 @@ namespace CROW.Player
 
         private void Update()
         {
+            if (IsInputBlocked)
+            {
+                horizontalInput = 0f;
+                verticalInput = 0f;
+                coyoteTimeCounter = 0f;
+                jumpBufferCounter = 0f;
+                return;
+            }
+
             Vector2 moveVector = controls.Newactionmap.Newaction.ReadValue<Vector2>();
             // 2DVector 대각선 입력(W+D, S+D 등) 시 수평 속도가 0.707배로 감속되지 않도록 디지털 정규화
             horizontalInput = Mathf.Abs(moveVector.x) > 0.1f ? Mathf.Sign(moveVector.x) : 0f;
@@ -201,6 +210,7 @@ namespace CROW.Player
         public bool IsGrounded => isGrounded;
         public bool IsDashing { get; set; }
         public bool IsStaggered { get; set; }
+        public bool IsInputBlocked { get; set; }
         public float FacingDirection
         {
             get => facingDirection;
@@ -233,6 +243,7 @@ namespace CROW.Player
             isJumping = false;
             IsDashing = false;
             IsStaggered = false;
+            IsInputBlocked = false;
             facingDirection = 1f;
 
             if (knockbackReceiver != null)
@@ -573,7 +584,7 @@ namespace CROW.Player
 
         private void OnJumpStarted(InputAction.CallbackContext context)
         {
-            if (IsDashing) return;
+            if (IsDashing || IsInputBlocked) return;
 
             // 계단 1층 진입부에서 W키 입력 시 점프 대신 계단 탑승으로 전환 (Space키는 언제든 점프 가능)
             if (context.control != null && context.control.name == "w" && IsEnteringStairWithW())

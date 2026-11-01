@@ -45,6 +45,7 @@ namespace CROW.Player
         private static readonly int LegacyColorProp = Shader.PropertyToID("_Color");
 
         public bool IsDodging => isDodging;
+        public bool IsInputBlocked { get; set; }
 
         private void Awake()
         {
@@ -124,6 +125,12 @@ namespace CROW.Player
 
         private void Update()
         {
+            if (IsInputBlocked)
+            {
+                dodgeBufferCounter = 0f;
+                return;
+            }
+
             if (dodgeBufferCounter > 0f)
             {
                 dodgeBufferCounter -= Time.unscaledDeltaTime;
@@ -144,6 +151,7 @@ namespace CROW.Player
 
         private void OnDashPerformed(InputAction.CallbackContext context)
         {
+            if (IsInputBlocked) return;
             dodgeBufferCounter = dodgeBufferTime;
             TryExecuteBufferedDodge();
         }
@@ -288,6 +296,7 @@ namespace CROW.Player
             }
 
             isDodging = false;
+            IsInputBlocked = false;
             lastDodgeTime = -999f;
             dodgeBufferCounter = 0f;
 

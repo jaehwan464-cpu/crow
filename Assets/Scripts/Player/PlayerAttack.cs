@@ -7,7 +7,7 @@ using CROW.Combat;
 namespace CROW.Player
 {
     [RequireComponent(typeof(Rigidbody2D), typeof(PlayerMovement))]
-    public class PlayerAttack : MonoBehaviour, IDamageable
+    public class PlayerAttack : MonoBehaviour
     {
         [Header("Attack Settings")]
         [SerializeField] private float dashSpeed = 11f;
@@ -32,6 +32,7 @@ namespace CROW.Player
         private Rigidbody2D rb;
         private PlayerMovement playerMovement;
         private PlayerDodge playerDodge;
+        private PlayerHealth playerHealth;
         private PlayerVisualFeedback visualFeedback;
         private KnockbackReceiver knockbackReceiver;
         private Hitbox slashHitbox;
@@ -51,14 +52,16 @@ namespace CROW.Player
         public event Action OnPlayerDied;
 
         public OwnerType Owner => OwnerType.Player;
-        public bool IsDead => false;
+        public bool IsDead => playerHealth != null && playerHealth.IsDead;
         public bool IsAttacking => isAttacking;
+        public bool IsInputBlocked { get; set; }
 
         private void Awake()
         {
             rb = GetComponent<Rigidbody2D>();
             playerMovement = GetComponent<PlayerMovement>();
             playerDodge = GetComponent<PlayerDodge>();
+            playerHealth = GetComponent<PlayerHealth>();
             visualFeedback = GetComponent<PlayerVisualFeedback>();
             knockbackReceiver = GetComponent<KnockbackReceiver>();
             controls = new CROW_Controls();
@@ -163,6 +166,7 @@ namespace CROW.Player
 
         private void OnAttackPerformed(InputAction.CallbackContext context)
         {
+            if (IsInputBlocked) return;
             if (playerDodge != null && playerDodge.IsDodging) return;
             if (playerMovement != null && playerMovement.IsStaggered) return;
             if (knockbackReceiver != null && knockbackReceiver.IsKnockedBack) return;
@@ -352,6 +356,14 @@ namespace CROW.Player
         public void TakeDamage(HitInfo hitInfo)
         {
             CancelCurrentAttackState();
+
+            if (playerHealth == null) playerHealth = GetComponent<PlayerHealth>();
+            if (playerHealth != null)
+            {
+                playerHealth.TakeDamage(hitInfo);
+                return;
+            }
+
             Debug.Log($"[Player] 적 공격 피격 ({hitInfo.AttackType})");
 
             if (OnPlayerDied != null)
@@ -375,6 +387,7 @@ namespace CROW.Player
         public void ResetPlayerAttackState()
         {
             CancelCurrentAttackState();
+            IsInputBlocked = false;
 
             if (staggerRoutine != null)
             {
@@ -403,7 +416,7 @@ namespace CROW.Player
             SetPlayerColor(originalColor);
         }
 
-        private void CancelCurrentAttackState()
+        public void CancelCurrentAttackState()
         {
             if (activeAttackRoutine != null)
             {
