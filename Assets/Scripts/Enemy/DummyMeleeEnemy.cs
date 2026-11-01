@@ -1,73 +1,34 @@
 using System.Collections;
 using UnityEngine;
 using CROW.Combat;
-using CROW.Player;
 
 namespace CROW.Enemy
 {
-    [RequireComponent(typeof(Rigidbody2D), typeof(BoxCollider2D), typeof(KnockbackReceiver))]
-    public class DummyMeleeEnemy : MonoBehaviour, IDamageable
+    public class DummyMeleeEnemy : EnemyBase
     {
         [Header("Attack Pattern Settings")]
         [SerializeField] private float attackInterval = 2.5f;
         [SerializeField] private float windupDuration = 0.4f;
         [SerializeField] private float slashDuration = 0.15f;
-        [SerializeField] private Vector2 slashOffset = new Vector2(1.0f, 0.7f);
+        [SerializeField] private Vector2 slashOffset = new Vector2(0.95f, 0.65f);
 
         [Header("Clash & Respawn Settings")]
         [SerializeField] private float clashGroggyDuration = 1.5f;
         [SerializeField] private float clashKnockbackForce = 14f;
         [SerializeField] private float respawnDelay = 2.0f;
 
-        [Header("References")]
+        [Header("Melee References")]
         [SerializeField] private GameObject meleeHitboxObject;
-        [SerializeField] private GameObject hurtboxObject;
-        [SerializeField] private MeshRenderer visualRenderer;
 
-        [Header("Colors")]
-        [SerializeField] private Color normalColor = new Color(0.8f, 0.18f, 0.22f, 1f);
-        [SerializeField] private Color windupColor = new Color(1f, 0.9f, 0.1f, 1f);
-        [SerializeField] private Color groggyBlinkDimColor = new Color(0.45f, 0.4f, 0.12f, 1f);
-
-        private Rigidbody2D rb;
-        private BoxCollider2D bodyCollider;
-        private KnockbackReceiver knockbackReceiver;
         private Hitbox meleeHitbox;
-        private Transform playerTransform;
-        private MaterialPropertyBlock propBlock;
-
-        private Vector3 spawnPosition;
         private Coroutine activeAttackRoutine;
         private float attackTimer;
         private float groggyTimer;
         private bool isAttacking;
-        private bool isDead;
 
-        private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
-        private static readonly int LegacyColorProp = Shader.PropertyToID("_Color");
-
-        public OwnerType Owner => OwnerType.Enemy;
-        public bool IsDead => isDead;
-
-        private void Awake()
+        protected override void Awake()
         {
-            rb = GetComponent<Rigidbody2D>();
-            bodyCollider = GetComponent<BoxCollider2D>();
-            knockbackReceiver = GetComponent<KnockbackReceiver>();
-            propBlock = new MaterialPropertyBlock();
-            spawnPosition = transform.position;
-
-            if (visualRenderer == null)
-            {
-                Transform vis = transform.Find("Visual");
-                if (vis != null) visualRenderer = vis.GetComponent<MeshRenderer>();
-            }
-
-            if (hurtboxObject == null)
-            {
-                Transform hb = transform.Find("Hurtbox");
-                if (hb != null) hurtboxObject = hb.gameObject;
-            }
+            base.Awake();
 
             if (meleeHitboxObject == null)
             {
@@ -85,7 +46,6 @@ namespace CROW.Enemy
                 meleeHitboxObject.SetActive(false);
             }
 
-            SetBodyColor(normalColor);
             attackTimer = attackInterval * 0.6f;
         }
 
@@ -115,34 +75,26 @@ namespace CROW.Enemy
             }
         }
 
-        private void Start()
-        {
-            FindPlayerIfNeeded();
-        }
-
         private void Update()
         {
-            if (isDead) return;
+            if (IsDead) return;
 
-            FindPlayerIfNeeded();
-
-            // 그로기 상태 처리 (노란색 점멸)
             if (groggyTimer > 0f)
             {
                 groggyTimer -= Time.deltaTime;
-                bool blinkBright = Mathf.PingPong(Time.time * 14f, 1f) > 0.5f;
-                SetBodyColor(blinkBright ? windupColor : groggyBlinkDimColor);
-
                 if (groggyTimer <= 0f)
                 {
                     groggyTimer = 0f;
-                    SetBodyColor(normalColor);
                     attackTimer = 1.0f;
+                    FaceTowardsPlayer();
+                    SetState(EnemyState.Idle);
                 }
                 return;
             }
 
             if (isAttacking) return;
+
+            FaceTowardsPlayer();
 
             attackTimer -= Time.deltaTime;
             if (attackTimer <= 0f)
@@ -154,9 +106,8 @@ namespace CROW.Enemy
 
         private void FixedUpdate()
         {
-            if (isDead) return;
+            if (IsDead) return;
 
-            // 넉백 상태가 아닐 때는 수평 미끄러짐 정지
             if (knockbackReceiver == null || !knockbackReceiver.IsKnockedBack)
             {
                 rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
@@ -166,19 +117,15 @@ namespace CROW.Enemy
         private IEnumerator AttackPatternRoutine()
         {
             isAttacking = true;
+            FaceTowardsPlayer();
+            float attackDir = FacingDirection;
 
-            float facingDir = -1f;
-            if (playerTransform != null)
-            {
-                facingDir = playerTransform.position.x >= transform.position.x ? 1f : -1f;
-            }
-
-            // 1. 노란색 예비동작 (0.4초)
-            SetBodyColor(windupColor);
+            // 1. 공격 전조 (Windup)
+            SetState(EnemyState.Windup);
             float windupTimer = windupDuration;
             while (windupTimer > 0f)
             {
-                if (groggyTimer > 0f || isDead)
+                if (groggyTimer > 0f || IsDead)
                 {
                     isAttacking = false;
                     yield break;
@@ -188,25 +135,25 @@ namespace CROW.Enemy
                 yield return null;
             }
 
-            // 2. 붉은색 근접 베기 Hitbox 시전 (0.15초)
-            SetBodyColor(normalColor);
+            // 2. 근접 베기 시전 (Attack)
+            SetState(EnemyState.Attack);
             if (meleeHitboxObject != null)
             {
-                UpdateHitboxTransform(facingDir);
+                UpdateHitboxTransform(attackDir);
                 meleeHitboxObject.SetActive(true);
             }
 
             float activeTimer = slashDuration;
             while (activeTimer > 0f)
             {
-                if (groggyTimer > 0f || isDead || (meleeHitbox != null && meleeHitbox.IsCancelled))
+                if (groggyTimer > 0f || IsDead || (meleeHitbox != null && meleeHitbox.IsCancelled))
                 {
                     break;
                 }
 
                 if (meleeHitboxObject != null && meleeHitboxObject.activeSelf)
                 {
-                    UpdateHitboxTransform(facingDir);
+                    UpdateHitboxTransform(attackDir);
                 }
 
                 activeTimer -= Time.deltaTime;
@@ -220,6 +167,11 @@ namespace CROW.Enemy
 
             isAttacking = false;
             activeAttackRoutine = null;
+
+            if (!IsDead && groggyTimer <= 0f)
+            {
+                SetState(EnemyState.Idle);
+            }
         }
 
         private void UpdateHitboxTransform(float facingDir)
@@ -231,7 +183,7 @@ namespace CROW.Enemy
 
         private void HandleClash(Hitbox opposingHitbox, Vector2 clashPoint)
         {
-            if (isDead) return;
+            if (IsDead) return;
 
             if (activeAttackRoutine != null)
             {
@@ -245,10 +197,9 @@ namespace CROW.Enemy
                 meleeHitboxObject.SetActive(false);
             }
 
-            // 1.5초 큰 그로기 진입
             groggyTimer = clashGroggyDuration;
+            SetState(EnemyState.Groggy);
 
-            // 플레이어 반대 방향으로 큰 넉백 (벽 충돌 시 Wall Splat 유도)
             float awayX = 1f;
             if (opposingHitbox != null && opposingHitbox.OwnerRoot != null)
             {
@@ -263,18 +214,16 @@ namespace CROW.Enemy
 
         private void HandleWallSplat(float bonusGroggy, Vector2 impactPoint)
         {
-            if (isDead) return;
+            if (IsDead) return;
 
             groggyTimer += bonusGroggy;
-            SetBodyColor(Color.white);
+            SetState(EnemyState.Groggy);
         }
 
-        public void TakeDamage(HitInfo hitInfo)
+        public override void TakeDamage(HitInfo hitInfo)
         {
-            if (isDead) return;
+            if (IsDead) return;
 
-            // 1타 사망 (One-Hit Kill)
-            isDead = true;
             groggyTimer = 0f;
             isAttacking = false;
 
@@ -287,7 +236,6 @@ namespace CROW.Enemy
             if (meleeHitboxObject != null) meleeHitboxObject.SetActive(false);
             if (hurtboxObject != null) hurtboxObject.SetActive(false);
             if (bodyCollider != null) bodyCollider.enabled = false;
-            if (visualRenderer != null) visualRenderer.enabled = false;
             if (knockbackReceiver != null) knockbackReceiver.ClearKnockback();
 
             if (rb != null)
@@ -296,7 +244,9 @@ namespace CROW.Enemy
                 rb.simulated = false;
             }
 
-            Hitbox.SpawnSparkEffect((Vector2)transform.position + Vector2.up * 0.7f, normalColor, 0.9f, 0.2f);
+            SetState(EnemyState.Dead);
+
+            Hitbox.SpawnSparkEffect((Vector2)transform.position + Vector2.up * 0.65f, new Color(0.95f, 0.2f, 0.25f, 1f), 0.9f, 0.2f);
             Debug.Log($"[Enemy] {gameObject.name} 처치됨 ({hitInfo.AttackType}). {respawnDelay:F1}초 후 제자리 리스폰...");
 
             StartCoroutine(RespawnRoutine());
@@ -315,38 +265,10 @@ namespace CROW.Enemy
 
             if (bodyCollider != null) bodyCollider.enabled = true;
             if (hurtboxObject != null) hurtboxObject.SetActive(true);
-            if (visualRenderer != null) visualRenderer.enabled = true;
 
-            SetBodyColor(normalColor);
-            isDead = false;
+            FaceTowardsPlayer();
+            SetState(EnemyState.Idle, true);
             attackTimer = 1.2f;
-        }
-
-        private void FindPlayerIfNeeded()
-        {
-            if (playerTransform != null) return;
-
-            GameObject playerObj = GameObject.FindWithTag("Player");
-            if (playerObj != null)
-            {
-                playerTransform = playerObj.transform;
-                return;
-            }
-
-            PlayerMovement pm = Object.FindFirstObjectByType<PlayerMovement>();
-            if (pm != null)
-            {
-                playerTransform = pm.transform;
-            }
-        }
-
-        private void SetBodyColor(Color color)
-        {
-            if (visualRenderer == null) return;
-            visualRenderer.GetPropertyBlock(propBlock);
-            propBlock.SetColor(BaseColorProp, color);
-            propBlock.SetColor(LegacyColorProp, color);
-            visualRenderer.SetPropertyBlock(propBlock);
         }
     }
 }

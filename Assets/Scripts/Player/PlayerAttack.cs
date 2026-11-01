@@ -31,6 +31,7 @@ namespace CROW.Player
         private Rigidbody2D rb;
         private PlayerMovement playerMovement;
         private PlayerDodge playerDodge;
+        private PlayerVisualFeedback visualFeedback;
         private KnockbackReceiver knockbackReceiver;
         private Hitbox slashHitbox;
         private CROW_Controls controls;
@@ -55,6 +56,7 @@ namespace CROW.Player
             rb = GetComponent<Rigidbody2D>();
             playerMovement = GetComponent<PlayerMovement>();
             playerDodge = GetComponent<PlayerDodge>();
+            visualFeedback = GetComponent<PlayerVisualFeedback>();
             knockbackReceiver = GetComponent<KnockbackReceiver>();
             controls = new CROW_Controls();
             mainCamera = Camera.main;
@@ -66,10 +68,17 @@ namespace CROW.Player
 
             if (playerMeshRenderer == null)
             {
-                Transform cubeTransform = transform.Find("Cube");
-                if (cubeTransform != null)
+                if (visualFeedback != null && visualFeedback.BodyRenderer != null)
                 {
-                    playerMeshRenderer = cubeTransform.GetComponent<MeshRenderer>();
+                    playerMeshRenderer = visualFeedback.BodyRenderer;
+                }
+                else
+                {
+                    Transform cubeTransform = transform.Find("Cube");
+                    if (cubeTransform != null)
+                    {
+                        playerMeshRenderer = cubeTransform.GetComponent<MeshRenderer>();
+                    }
                 }
             }
 
@@ -203,8 +212,15 @@ namespace CROW.Player
                 attackSlashEffect.SetActive(true);
             }
 
-            // 플레이어 플래시
-            SetPlayerColor(flashColor);
+            // 플레이어 플래시 및 카타나 베기 모션
+            if (visualFeedback != null)
+            {
+                visualFeedback.PlayAttackSlash(aimDirection);
+            }
+            else
+            {
+                SetPlayerColor(flashColor);
+            }
 
             if (isGroundedAttack)
             {
@@ -405,6 +421,15 @@ namespace CROW.Player
 
         private void SetPlayerColor(Color color)
         {
+            if (visualFeedback != null)
+            {
+                if (color != originalColor)
+                {
+                    visualFeedback.TriggerColorFlash(color, 0.16f);
+                }
+                return;
+            }
+
             if (playerMeshRenderer == null) return;
             playerMeshRenderer.GetPropertyBlock(propBlock);
             propBlock.SetColor(BaseColorProp, color);

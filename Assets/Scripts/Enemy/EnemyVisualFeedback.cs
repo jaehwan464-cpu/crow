@@ -1,0 +1,626 @@
+using System;
+using System.Collections;
+using UnityEngine;
+
+namespace CROW.Enemy
+{
+    public enum EnemyWeaponStyle
+    {
+        Knife,
+        Baton,
+        Pistol
+    }
+
+    [RequireComponent(typeof(EnemyBase))]
+    public class EnemyVisualFeedback : MonoBehaviour
+    {
+        [Header("Archetype & Style")]
+        [SerializeField] private EnemyWeaponStyle weaponStyle = EnemyWeaponStyle.Knife;
+
+        [Header("Part References")]
+        [SerializeField] private Transform visualRoot;
+        [SerializeField] private MeshRenderer bodyRenderer;
+        [SerializeField] private MeshRenderer visorRenderer;
+        [SerializeField] private Transform weaponTransform;
+        [SerializeField] private MeshRenderer weaponRenderer;
+        [SerializeField] private Transform stunIndicator;
+        [SerializeField] private LineRenderer aimLaser;
+
+        [Header("Base Palette")]
+        [SerializeField] private Color bodyBaseColor = new Color(0.38f, 0.07f, 0.1f, 1f);
+        [SerializeField] private Color bodyGuardBrokenColor = new Color(0.28f, 0.45f, 0.52f, 1f);
+        [SerializeField] private Color visorBaseColor = new Color(1f, 0.2f, 0.25f, 1f);
+        [SerializeField] private Color weaponBaseColor = new Color(0.82f, 0.85f, 0.9f, 1f);
+
+        [Header("Procedural Feedback Settings")]
+        [SerializeField] private float windupBlinkSpeed = 24f;
+        [SerializeField] private float attackTweenDuration = 0.16f;
+        [SerializeField] private float groggyWobbleFrequency = 52f;
+        [SerializeField] private float groggyWobbleAngle = 5f;
+        [SerializeField] private float stunSpinSpeed = 360f;
+        [SerializeField] private float deathFlashDuration = 0.11f;
+        [SerializeField] private float laserMaxDistance = 18f;
+
+        /// <summary>
+        /// 사망 시 붉은 플래시 연출 직후 호출되는 이벤트 (추후 파편/산산조각 VFX 연동용)
+        /// </summary>
+        public event Action<Vector3> OnDeathVisualCompleted;
+
+        private EnemyBase enemyBase;
+        private MaterialPropertyBlock propBlock;
+        private MeshRenderer[] stunBarRenderers;
+
+        private Vector3 weaponIdleLocalPos;
+        private Quaternion weaponIdleLocalRot;
+        private Vector3 weaponIdleLocalScale;
+        private Vector3 visualRootIdleScale = Vector3.one;
+
+        private Coroutine deathRoutine;
+        private Coroutine guardFlashRoutine;
+
+        private float attackTweenTimer;
+        private bool isAttackTweenActive;
+        private bool hasArmor = true;
+        private int groundLayerMask;
+
+        private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
+        private static readonly int LegacyColorProp = Shader.PropertyToID("_Color");
+
+        private static readonly Color WindupYellow = new Color(1f, 0.92f, 0.15f, 1f);
+        private static readonly Color GroggyGrayBody = new Color(0.42f, 0.42f, 0.46f, 1f);
+        private static readonly Color GroggyGraySub = new Color(0.3f, 0.3f, 0.33f, 1f);
+        private static readonly Color DeathCrimson = new Color(1f, 0.15f, 0.15f, 1f);
+        private static readonly Color StunRingYellow = new Color(1f, 0.88f, 0.12f, 1f);
+
+        private void Awake()
+        {
+            enemyBase = GetComponent<EnemyBase>();
+            propBlock = new MaterialPropertyBlock();
+
+            int gLayer = LayerMask.NameToLayer("Ground");
+            groundLayerMask = gLayer != -1 ? (1 << gLayer) : 0;
+
+            AutoBindReferences();
+            CacheRestingPose();
+            ApplyFacingFlip(enemyBase != null ? enemyBase.FacingDirection : -1f);
+            ApplyIdleVisuals();
+        }
+
+        private void OnValidate()
+        {
+            AutoBindReferences();
+        }
+
+        private void OnEnable()
+        {
+            if (enemyBase == null)
+            {
+                enemyBase = GetComponent<EnemyBase>();
+            }
+
+            if (enemyBase != null)
+            {
+                enemyBase.OnStateChanged += HandleStateChanged;
+                enemyBase.OnFacingChanged += ApplyFacingFlip;
+                enemyBase.OnArmorStateChanged += HandleArmorStateChanged;
+            }
+        }
+
+        private void OnDisable()
+        {
+            if (enemyBase != null)
+            {
+                enemyBase.OnStateChanged -= HandleStateChanged;
+                enemyBase.OnFacingChanged -= ApplyFacingFlip;
+                enemyBase.OnArmorStateChanged -= HandleArmorStateChanged;
+            }
+        }
+
+        private void AutoBindReferences()
+        {
+            if (visualRoot == null)
+            {
+                visualRoot = transform.Find("VisualRoot");
+            }
+
+            if (visualRoot != null)
+            {
+                if (bodyRenderer == null)
+                {
+                    Transform b = visualRoot.Find("Body");
+                    if (b != null) bodyRenderer = b.GetComponent<MeshRenderer>();
+                }
+
+                if (visorRenderer == null)
+                {
+                    Transform v = visualRoot.Find("EyeVisor");
+                    if (v != null) visorRenderer = v.GetComponent<MeshRenderer>();
+                }
+
+                if (weaponTransform == null)
+                {
+                    Transform wk = visualRoot.Find("Weapon_Knife");
+                    if (wk == null) wk = visualRoot.Find("Weapon_Baton");
+                    if (wk == null) wk = visualRoot.Find("Weapon_Gun");
+                    weaponTransform = wk;
+                }
+            }
+
+            if (weaponTransform != null && weaponRenderer == null)
+            {
+                weaponRenderer = weaponTransform.GetComponent<MeshRenderer>();
+            }
+
+            if (weaponTransform != null && aimLaser == null)
+            {
+                aimLaser = weaponTransform.GetComponent<LineRenderer>();
+            }
+
+            if (stunIndicator == null)
+            {
+                stunIndicator = transform.Find("StunIndicator");
+            }
+
+            if (stunIndicator != null)
+            {
+                stunBarRenderers = stunIndicator.GetComponentsInChildren<MeshRenderer>(true);
+            }
+        }
+
+        private void CacheRestingPose()
+        {
+            if (visualRoot != null)
+            {
+                visualRootIdleScale = new Vector3(
+                    Mathf.Abs(visualRoot.localScale.x) > 0.001f ? Mathf.Abs(visualRoot.localScale.x) : 1f,
+                    visualRoot.localScale.y,
+                    visualRoot.localScale.z
+                );
+            }
+
+            if (weaponTransform != null)
+            {
+                weaponIdleLocalPos = weaponTransform.localPosition;
+                weaponIdleLocalRot = weaponTransform.localRotation;
+                weaponIdleLocalScale = weaponTransform.localScale;
+            }
+
+            if (stunBarRenderers != null)
+            {
+                for (int i = 0; i < stunBarRenderers.Length; i++)
+                {
+                    SetRendererColor(stunBarRenderers[i], StunRingYellow);
+                }
+            }
+        }
+
+        private void Update()
+        {
+            if (enemyBase == null) return;
+
+            EnemyState state = enemyBase.CurrentState;
+
+            if (state == EnemyState.Windup)
+            {
+                UpdateWindupFeedback();
+            }
+            else if (state == EnemyState.Groggy)
+            {
+                UpdateGroggyFeedback();
+            }
+
+            if (isAttackTweenActive)
+            {
+                UpdateAttackWeaponTween();
+            }
+
+            if (weaponStyle == EnemyWeaponStyle.Pistol && aimLaser != null)
+            {
+                UpdatePistolAimLaser(state);
+            }
+        }
+
+        private void HandleStateChanged(EnemyState newState)
+        {
+            if (deathRoutine != null && newState != EnemyState.Dead)
+            {
+                StopCoroutine(deathRoutine);
+                deathRoutine = null;
+            }
+
+            switch (newState)
+            {
+                case EnemyState.Idle:
+                    hasArmor = weaponStyle != EnemyWeaponStyle.Baton || hasArmor;
+                    isAttackTweenActive = false;
+                    ApplyIdleVisuals();
+                    break;
+
+                case EnemyState.Windup:
+                    isAttackTweenActive = false;
+                    EnsureVisualVisible();
+                    SetStunIndicatorActive(false);
+                    ResetVisualRootWobble();
+                    SetRendererColor(bodyRenderer, GetCurrentBodyColor());
+                    ApplyWindupAnticipationPose();
+                    break;
+
+                case EnemyState.Attack:
+                    EnsureVisualVisible();
+                    SetStunIndicatorActive(false);
+                    ResetVisualRootWobble();
+                    SetRendererColor(bodyRenderer, GetCurrentBodyColor());
+                    SetRendererColor(visorRenderer, visorBaseColor);
+                    SetRendererColor(weaponRenderer, Color.white);
+                    attackTweenTimer = 0f;
+                    isAttackTweenActive = true;
+                    break;
+
+                case EnemyState.Groggy:
+                    isAttackTweenActive = false;
+                    EnsureVisualVisible();
+                    RestoreWeaponRestingPose();
+                    SetRendererColor(bodyRenderer, GroggyGrayBody);
+                    SetRendererColor(visorRenderer, GroggyGraySub);
+                    SetRendererColor(weaponRenderer, GroggyGraySub);
+                    SetStunIndicatorActive(true);
+                    break;
+
+                case EnemyState.Dead:
+                    isAttackTweenActive = false;
+                    SetStunIndicatorActive(false);
+                    ResetVisualRootWobble();
+                    if (aimLaser != null) aimLaser.enabled = false;
+                    if (deathRoutine != null) StopCoroutine(deathRoutine);
+                    deathRoutine = StartCoroutine(DeathFlashRoutine());
+                    break;
+            }
+        }
+
+        private void HandleArmorStateChanged(bool armorActive)
+        {
+            bool brokeJustNow = hasArmor && !armorActive;
+            hasArmor = armorActive;
+
+            if (brokeJustNow && isActiveAndEnabled && enemyBase.CurrentState != EnemyState.Dead)
+            {
+                if (guardFlashRoutine != null) StopCoroutine(guardFlashRoutine);
+                guardFlashRoutine = StartCoroutine(GuardImpactFlashRoutine());
+            }
+            else if (enemyBase != null && enemyBase.CurrentState == EnemyState.Idle)
+            {
+                SetRendererColor(bodyRenderer, GetCurrentBodyColor());
+            }
+        }
+
+        private IEnumerator GuardImpactFlashRoutine()
+        {
+            SetRendererColor(bodyRenderer, Color.white);
+            SetRendererColor(weaponRenderer, Color.white);
+            yield return new WaitForSeconds(0.11f);
+
+            if (enemyBase != null && enemyBase.CurrentState != EnemyState.Groggy && enemyBase.CurrentState != EnemyState.Dead)
+            {
+                SetRendererColor(bodyRenderer, GetCurrentBodyColor());
+                SetRendererColor(weaponRenderer, weaponBaseColor);
+            }
+            guardFlashRoutine = null;
+        }
+
+        private void ApplyFacingFlip(float facingDir)
+        {
+            if (visualRoot == null) return;
+            float sign = facingDir >= 0f ? 1f : -1f;
+            visualRoot.localScale = new Vector3(
+                visualRootIdleScale.x * sign,
+                visualRootIdleScale.y,
+                visualRootIdleScale.z
+            );
+        }
+
+        private void ApplyIdleVisuals()
+        {
+            EnsureVisualVisible();
+            ResetVisualRootWobble();
+            RestoreWeaponRestingPose();
+            SetStunIndicatorActive(false);
+
+            SetRendererColor(bodyRenderer, GetCurrentBodyColor());
+            SetRendererColor(visorRenderer, visorBaseColor);
+            SetRendererColor(weaponRenderer, weaponBaseColor);
+        }
+
+        private void UpdateWindupFeedback()
+        {
+            bool whitePhase = Mathf.PingPong(Time.time * windupBlinkSpeed, 1f) > 0.5f;
+            Color blinkColor = whitePhase ? Color.white : WindupYellow;
+
+            SetRendererColor(visorRenderer, blinkColor);
+            SetRendererColor(weaponRenderer, blinkColor);
+        }
+
+        private void ApplyWindupAnticipationPose()
+        {
+            if (weaponTransform == null) return;
+
+            switch (weaponStyle)
+            {
+                case EnemyWeaponStyle.Knife:
+                    // 단검을 뒤로 살짝 당겨 찌르기 준비
+                    weaponTransform.localPosition = weaponIdleLocalPos + new Vector3(-0.12f, -0.02f, 0f);
+                    weaponTransform.localRotation = Quaternion.Euler(0f, 0f, 12f);
+                    weaponTransform.localScale = weaponIdleLocalScale;
+                    break;
+
+                case EnemyWeaponStyle.Baton:
+                    // 어깨 위의 진압봉을 머리 위 높이 치켜듦
+                    weaponTransform.localPosition = weaponIdleLocalPos + new Vector3(-0.06f, 0.16f, 0f);
+                    weaponTransform.localRotation = Quaternion.Euler(0f, 0f, 55f);
+                    weaponTransform.localScale = weaponIdleLocalScale;
+                    break;
+
+                case EnemyWeaponStyle.Pistol:
+                    weaponTransform.localPosition = weaponIdleLocalPos;
+                    weaponTransform.localScale = weaponIdleLocalScale;
+                    break;
+            }
+        }
+
+        private void UpdateAttackWeaponTween()
+        {
+            if (weaponTransform == null)
+            {
+                isAttackTweenActive = false;
+                return;
+            }
+
+            attackTweenTimer += Time.deltaTime;
+            float normalized = Mathf.Clamp01(attackTweenTimer / Mathf.Max(0.05f, attackTweenDuration));
+
+            // 전반 30% 구간 급격한 타격 돌출 -> 후반 70% 구간 복귀
+            float punch = normalized < 0.3f
+                ? normalized / 0.3f
+                : 1f - ((normalized - 0.3f) / 0.7f);
+            punch = Mathf.Clamp01(punch);
+
+            switch (weaponStyle)
+            {
+                case EnemyWeaponStyle.Knife:
+                    weaponTransform.localPosition = Vector3.Lerp(
+                        weaponIdleLocalPos,
+                        weaponIdleLocalPos + new Vector3(0.36f, 0.02f, 0f),
+                        punch
+                    );
+                    weaponTransform.localRotation = Quaternion.Slerp(
+                        weaponIdleLocalRot,
+                        Quaternion.Euler(0f, 0f, 0f),
+                        punch
+                    );
+                    weaponTransform.localScale = Vector3.Lerp(
+                        weaponIdleLocalScale,
+                        new Vector3(weaponIdleLocalScale.x * 1.55f, weaponIdleLocalScale.y * 0.8f, 1f),
+                        punch
+                    );
+                    break;
+
+                case EnemyWeaponStyle.Baton:
+                    weaponTransform.localPosition = Vector3.Lerp(
+                        weaponIdleLocalPos,
+                        new Vector3(0.42f, 0.02f, weaponIdleLocalPos.z),
+                        punch
+                    );
+                    weaponTransform.localRotation = Quaternion.Slerp(
+                        weaponIdleLocalRot,
+                        Quaternion.Euler(0f, 0f, -78f),
+                        punch
+                    );
+                    weaponTransform.localScale = Vector3.Lerp(
+                        weaponIdleLocalScale,
+                        new Vector3(weaponIdleLocalScale.x * 1.2f, weaponIdleLocalScale.y * 1.35f, 1f),
+                        punch
+                    );
+                    break;
+
+                case EnemyWeaponStyle.Pistol:
+                    weaponTransform.localPosition = Vector3.Lerp(
+                        weaponIdleLocalPos,
+                        weaponIdleLocalPos + new Vector3(-0.12f, 0.05f, 0f),
+                        punch
+                    );
+                    weaponTransform.localRotation = Quaternion.Slerp(
+                        weaponIdleLocalRot,
+                        Quaternion.Euler(0f, 0f, 22f),
+                        punch
+                    );
+                    weaponTransform.localScale = Vector3.Lerp(
+                        weaponIdleLocalScale,
+                        new Vector3(weaponIdleLocalScale.x * 1.25f, weaponIdleLocalScale.y * 1.3f, 1f),
+                        punch
+                    );
+                    break;
+            }
+
+            SetRendererColor(weaponRenderer, Color.Lerp(weaponBaseColor, Color.white, punch));
+
+            if (normalized >= 1f)
+            {
+                isAttackTweenActive = false;
+                if (enemyBase != null && enemyBase.CurrentState == EnemyState.Idle)
+                {
+                    RestoreWeaponRestingPose();
+                    SetRendererColor(weaponRenderer, weaponBaseColor);
+                }
+            }
+        }
+
+        private void UpdateGroggyFeedback()
+        {
+            if (visualRoot != null)
+            {
+                float angle = Mathf.Sin(Time.time * groggyWobbleFrequency) * groggyWobbleAngle;
+                visualRoot.localRotation = Quaternion.Euler(0f, 0f, angle);
+            }
+
+            if (stunIndicator != null && stunIndicator.gameObject.activeSelf)
+            {
+                stunIndicator.Rotate(0f, 0f, -stunSpinSpeed * Time.deltaTime, Space.Self);
+            }
+        }
+
+        private void UpdatePistolAimLaser(EnemyState state)
+        {
+            if (state == EnemyState.Groggy || state == EnemyState.Dead || visualRoot == null || !visualRoot.gameObject.activeSelf)
+            {
+                aimLaser.enabled = false;
+                return;
+            }
+
+            aimLaser.enabled = true;
+            aimLaser.useWorldSpace = true;
+            aimLaser.positionCount = 2;
+
+            Vector2 origin = weaponTransform != null
+                ? (Vector2)weaponTransform.position
+                : (Vector2)transform.position + new Vector2(enemyBase.FacingDirection * 0.4f, 0.75f);
+
+            Vector2 aimDir = new Vector2(enemyBase.FacingDirection, 0f);
+            if (enemyBase.PlayerTransform != null)
+            {
+                Vector2 targetPos = (Vector2)enemyBase.PlayerTransform.position + Vector2.up * 0.7f;
+                Vector2 raw = targetPos - origin;
+                if (raw.sqrMagnitude > 0.001f)
+                {
+                    aimDir = raw.normalized;
+                }
+            }
+
+            // 총신 방향도 조준 각도에 맞춰 자연스럽게 회전 (Attack 반동 중이 아닐 때)
+            if (!isAttackTweenActive && weaponTransform != null)
+            {
+                float signedLocalX = Mathf.Abs(aimDir.x);
+                float localAngle = Mathf.Clamp(Mathf.Atan2(aimDir.y, Mathf.Max(0.1f, signedLocalX)) * Mathf.Rad2Deg, -45f, 45f);
+                weaponTransform.localRotation = Quaternion.Euler(0f, 0f, localAngle);
+            }
+
+            Vector2 endPoint = origin + aimDir * laserMaxDistance;
+            if (groundLayerMask != 0)
+            {
+                RaycastHit2D hit = Physics2D.Raycast(origin, aimDir, laserMaxDistance, groundLayerMask);
+                if (hit.collider != null)
+                {
+                    endPoint = hit.point;
+                }
+            }
+
+            aimLaser.SetPosition(0, new Vector3(origin.x, origin.y, -0.15f));
+            aimLaser.SetPosition(1, new Vector3(endPoint.x, endPoint.y, -0.15f));
+
+            if (state == EnemyState.Windup)
+            {
+                bool whitePhase = Mathf.PingPong(Time.time * windupBlinkSpeed, 1f) > 0.5f;
+                Color laserCol = whitePhase ? Color.white : WindupYellow;
+                aimLaser.startWidth = 0.04f;
+                aimLaser.endWidth = 0.04f;
+                aimLaser.startColor = laserCol;
+                aimLaser.endColor = laserCol;
+            }
+            else if (state == EnemyState.Attack)
+            {
+                aimLaser.startWidth = 0.055f;
+                aimLaser.endWidth = 0.02f;
+                aimLaser.startColor = Color.white;
+                aimLaser.endColor = new Color(1f, 1f, 1f, 0.2f);
+            }
+            else
+            {
+                Color idleLaser = new Color(1f, 0.18f, 0.35f, 0.45f);
+                Color idleLaserFade = new Color(1f, 0.18f, 0.35f, 0.12f);
+                aimLaser.startWidth = 0.022f;
+                aimLaser.endWidth = 0.015f;
+                aimLaser.startColor = idleLaser;
+                aimLaser.endColor = idleLaserFade;
+            }
+        }
+
+        private IEnumerator DeathFlashRoutine()
+        {
+            EnsureVisualVisible();
+            SetRendererColor(bodyRenderer, DeathCrimson);
+            SetRendererColor(visorRenderer, Color.white);
+            SetRendererColor(weaponRenderer, DeathCrimson);
+
+            if (visualRoot != null)
+            {
+                float sign = enemyBase != null && enemyBase.FacingDirection >= 0f ? 1f : -1f;
+                visualRoot.localScale = new Vector3(visualRootIdleScale.x * 1.1f * sign, visualRootIdleScale.y * 0.9f, visualRootIdleScale.z);
+            }
+
+            yield return new WaitForSeconds(deathFlashDuration);
+
+            if (visualRoot != null)
+            {
+                ApplyFacingFlip(enemyBase != null ? enemyBase.FacingDirection : -1f);
+                visualRoot.gameObject.SetActive(false);
+            }
+
+            OnDeathVisualCompleted?.Invoke(transform.position + Vector3.up * 0.7f);
+            deathRoutine = null;
+        }
+
+        private void EnsureVisualVisible()
+        {
+            if (visualRoot != null && !visualRoot.gameObject.activeSelf)
+            {
+                visualRoot.gameObject.SetActive(true);
+            }
+        }
+
+        private void ResetVisualRootWobble()
+        {
+            if (visualRoot != null)
+            {
+                visualRoot.localRotation = Quaternion.identity;
+            }
+        }
+
+        private void RestoreWeaponRestingPose()
+        {
+            if (weaponTransform == null) return;
+            weaponTransform.localPosition = weaponIdleLocalPos;
+            weaponTransform.localRotation = weaponIdleLocalRot;
+            weaponTransform.localScale = weaponIdleLocalScale;
+        }
+
+        private void SetStunIndicatorActive(bool active)
+        {
+            if (stunIndicator != null && stunIndicator.gameObject.activeSelf != active)
+            {
+                stunIndicator.gameObject.SetActive(active);
+                if (active)
+                {
+                    stunIndicator.localRotation = Quaternion.identity;
+                }
+            }
+        }
+
+        private Color GetCurrentBodyColor()
+        {
+            if (weaponStyle == EnemyWeaponStyle.Baton && !hasArmor)
+            {
+                return bodyGuardBrokenColor;
+            }
+            return bodyBaseColor;
+        }
+
+        private void SetRendererColor(MeshRenderer renderer, Color color)
+        {
+            if (renderer == null) return;
+            if (propBlock == null) propBlock = new MaterialPropertyBlock();
+
+            renderer.GetPropertyBlock(propBlock);
+            propBlock.SetColor(BaseColorProp, color);
+            propBlock.SetColor(LegacyColorProp, color);
+            renderer.SetPropertyBlock(propBlock);
+        }
+    }
+}

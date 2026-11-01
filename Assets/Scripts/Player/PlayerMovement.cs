@@ -77,6 +77,7 @@ namespace CROW.Player
             }
 
             SyncGroundCheckWidth();
+            ConfigureBodyCollisionExclusions();
         }
 
         private void Start()
@@ -94,6 +95,20 @@ namespace CROW.Player
             }
 
             SyncGroundCheckWidth();
+            ConfigureBodyCollisionExclusions();
+        }
+
+        private void ConfigureBodyCollisionExclusions()
+        {
+            BoxCollider2D col = bodyCollider != null ? bodyCollider : GetComponent<BoxCollider2D>();
+            if (col == null) return;
+
+            int pLayer = LayerMask.NameToLayer("Player");
+            int eLayer = LayerMask.NameToLayer("Enemy");
+            int mask = 0;
+            if (pLayer != -1) mask |= (1 << pLayer);
+            if (eLayer != -1) mask |= (1 << eLayer);
+            col.excludeLayers = mask;
         }
 
         private void SyncGroundCheckWidth()

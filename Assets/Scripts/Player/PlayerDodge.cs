@@ -27,6 +27,7 @@ namespace CROW.Player
         private Rigidbody2D rb;
         private PlayerMovement playerMovement;
         private PlayerAttack playerAttack;
+        private PlayerVisualFeedback visualFeedback;
         private KnockbackReceiver knockbackReceiver;
         private MeshFilter playerMeshFilter;
         private CROW_Controls controls;
@@ -36,9 +37,6 @@ namespace CROW.Player
         private float defaultGravityScale = 3.5f;
         private float lastDodgeTime = -999f;
         private bool isDodging;
-        private bool ignoreCollisionActive;
-        private int playerLayer = -1;
-        private int enemyLayer = -1;
         private Coroutine activeDodgeRoutine;
 
         private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
@@ -51,6 +49,7 @@ namespace CROW.Player
             rb = GetComponent<Rigidbody2D>();
             playerMovement = GetComponent<PlayerMovement>();
             playerAttack = GetComponent<PlayerAttack>();
+            visualFeedback = GetComponent<PlayerVisualFeedback>();
             knockbackReceiver = GetComponent<KnockbackReceiver>();
             controls = new CROW_Controls();
             propBlock = new MaterialPropertyBlock();
@@ -60,9 +59,6 @@ namespace CROW.Player
                 defaultGravityScale = rb.gravityScale;
             }
 
-            playerLayer = LayerMask.NameToLayer("Player");
-            enemyLayer = LayerMask.NameToLayer("Enemy");
-
             if (hurtboxObject == null)
             {
                 Transform hb = transform.Find("Hurtbox");
@@ -71,10 +67,18 @@ namespace CROW.Player
 
             if (playerMeshRenderer == null)
             {
-                Transform cube = transform.Find("Cube");
-                if (cube != null)
+                if (visualFeedback != null && visualFeedback.BodyRenderer != null)
                 {
-                    playerMeshRenderer = cube.GetComponent<MeshRenderer>();
+                    playerMeshRenderer = visualFeedback.BodyRenderer;
+                }
+                else
+                {
+                    Transform body = transform.Find("VisualRoot/Body");
+                    if (body == null) body = transform.Find("Cube");
+                    if (body != null)
+                    {
+                        playerMeshRenderer = body.GetComponent<MeshRenderer>();
+                    }
                 }
             }
 
@@ -166,12 +170,11 @@ namespace CROW.Player
             rb.gravityScale = 0f;
             rb.linearVelocity = new Vector2(dodgeDir * dashSpeed, 0f);
 
-            // 3. 무적 프레임(Hurtbox 비활성화) 및 적 관통(IgnoreLayerCollision) 활성화
+            // 3. 무적 프레임(Hurtbox 비활성화) 활성화 (몸체 관통은 상시 적용됨)
             if (hurtboxObject != null)
             {
                 hurtboxObject.SetActive(false);
             }
-            SetEnemyPassThrough(true);
 
             // 4. 반투명(Alpha 0.4) 처리 및 첫 잔상 생성
             SetPlayerAlpha(dodgeAlpha);
@@ -212,12 +215,11 @@ namespace CROW.Player
                 yield return null;
             }
 
-            // 5. 회피 종료 및 물리/충돌/비주얼 완전 복원 (Zero-Slide 정지)
+            // 5. 회피 종료 및 물리/비주얼 완전 복원 (Zero-Slide 정지)
             if (hurtboxObject != null)
             {
                 hurtboxObject.SetActive(true);
             }
-            SetEnemyPassThrough(false);
             SetPlayerAlpha(1f);
 
             rb.gravityScale = defaultGravityScale;
@@ -233,25 +235,8 @@ namespace CROW.Player
             activeDodgeRoutine = null;
         }
 
-        private void SetEnemyPassThrough(bool ignore)
-        {
-            if (playerLayer < 0) playerLayer = LayerMask.NameToLayer("Player");
-            if (enemyLayer < 0) enemyLayer = LayerMask.NameToLayer("Enemy");
-
-            if (playerLayer >= 0 && enemyLayer >= 0)
-            {
-                Physics2D.IgnoreLayerCollision(playerLayer, enemyLayer, ignore);
-                ignoreCollisionActive = ignore;
-            }
-        }
-
         private void ForceRestoreState()
         {
-            if (ignoreCollisionActive)
-            {
-                SetEnemyPassThrough(false);
-            }
-
             if (isDodging)
             {
                 if (hurtboxObject != null) hurtboxObject.SetActive(true);
@@ -264,6 +249,12 @@ namespace CROW.Player
 
         private void SetPlayerAlpha(float alpha)
         {
+            if (visualFeedback != null)
+            {
+                visualFeedback.SetAlpha(alpha);
+                return;
+            }
+
             if (playerMeshRenderer == null) return;
 
             Color c = new Color(originalColor.r, originalColor.g, originalColor.b, alpha);
