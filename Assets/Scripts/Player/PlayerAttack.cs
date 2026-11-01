@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -46,6 +47,8 @@ namespace CROW.Player
 
         private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
         private static readonly int LegacyColorProp = Shader.PropertyToID("_Color");
+
+        public event Action OnPlayerDied;
 
         public OwnerType Owner => OwnerType.Player;
         public bool IsDead => false;
@@ -349,19 +352,49 @@ namespace CROW.Player
         public void TakeDamage(HitInfo hitInfo)
         {
             CancelCurrentAttackState();
+            Debug.Log($"[Player] 적 공격 피격 ({hitInfo.AttackType})");
+
+            if (OnPlayerDied != null)
+            {
+                OnPlayerDied.Invoke();
+                return;
+            }
 
             if (knockbackReceiver != null)
             {
                 knockbackReceiver.ApplyKnockback(hitInfo.HitDirection, hitInfo.KnockbackForce, 0.22f);
             }
 
-            Debug.Log($"[Player] 적 공격 피격 ({hitInfo.AttackType})");
-
             if (staggerRoutine != null)
             {
                 StopCoroutine(staggerRoutine);
             }
             staggerRoutine = StartCoroutine(PlayerFeedbackRoutine(hurtFlashColor, 0.18f));
+        }
+
+        public void ResetPlayerAttackState()
+        {
+            CancelCurrentAttackState();
+
+            if (staggerRoutine != null)
+            {
+                StopCoroutine(staggerRoutine);
+                staggerRoutine = null;
+            }
+
+            lastAttackTime = -999f;
+
+            if (playerMovement != null)
+            {
+                playerMovement.IsStaggered = false;
+            }
+
+            if (trailRenderer != null)
+            {
+                trailRenderer.Clear();
+            }
+
+            SetPlayerColor(originalColor);
         }
 
         public void CancelAttackForDodge()

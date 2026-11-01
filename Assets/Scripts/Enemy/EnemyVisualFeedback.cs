@@ -218,6 +218,13 @@ namespace CROW.Enemy
             {
                 UpdatePistolAimLaser(state);
             }
+
+            if (visualRoot != null && state != EnemyState.Groggy && state != EnemyState.Dead)
+            {
+                float vx = enemyBase.LinearVelocityX;
+                float targetAngle = Mathf.Abs(vx) > 0.1f ? -Mathf.Sign(vx) * Mathf.Clamp(Mathf.Abs(vx) * 1.3f, 1.5f, 5.5f) : 0f;
+                visualRoot.localRotation = Quaternion.Lerp(visualRoot.localRotation, Quaternion.Euler(0f, 0f, targetAngle), Time.deltaTime * 14f);
+            }
         }
 
         private void HandleStateChanged(EnemyState newState)
@@ -231,6 +238,13 @@ namespace CROW.Enemy
             switch (newState)
             {
                 case EnemyState.Idle:
+                case EnemyState.Patrol:
+                case EnemyState.Chase:
+                    if (guardFlashRoutine != null)
+                    {
+                        StopCoroutine(guardFlashRoutine);
+                        guardFlashRoutine = null;
+                    }
                     hasArmor = weaponStyle != EnemyWeaponStyle.Baton || hasArmor;
                     isAttackTweenActive = false;
                     ApplyIdleVisuals();
@@ -469,7 +483,7 @@ namespace CROW.Enemy
 
         private void UpdatePistolAimLaser(EnemyState state)
         {
-            if (state == EnemyState.Groggy || state == EnemyState.Dead || visualRoot == null || !visualRoot.gameObject.activeSelf)
+            if (state == EnemyState.Patrol || state == EnemyState.Groggy || state == EnemyState.Dead || visualRoot == null || !visualRoot.gameObject.activeSelf)
             {
                 aimLaser.enabled = false;
                 return;

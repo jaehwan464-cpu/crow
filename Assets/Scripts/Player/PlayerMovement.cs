@@ -33,6 +33,7 @@ namespace CROW.Player
         private readonly List<Collider2D> droppedPlatforms = new List<Collider2D>(8);
         private static readonly Collider2D[] OverlapResults = new Collider2D[12];
 
+        private Vector3 spawnPosition;
         private float defaultGravityScale = 3.5f;
         private float horizontalInput;
         private float verticalInput;
@@ -51,6 +52,7 @@ namespace CROW.Player
             bodyCollider = GetComponent<BoxCollider2D>();
             knockbackReceiver = GetComponent<KnockbackReceiver>();
             controls = new CROW_Controls();
+            spawnPosition = transform.position;
 
             if (rb != null)
             {
@@ -212,6 +214,41 @@ namespace CROW.Player
 
         public void RefreshGrounded()
         {
+            UpdateStairCollisions();
+            CheckGrounded();
+        }
+
+        public void ResetToSpawn()
+        {
+            if (bodyCollider == null) bodyCollider = GetComponent<BoxCollider2D>();
+            if (rb == null) rb = GetComponent<Rigidbody2D>();
+            if (knockbackReceiver == null) knockbackReceiver = GetComponent<KnockbackReceiver>();
+
+            RestoreDroppedPlatforms();
+            dropThroughTimer = 0f;
+            stairClimbEngaged = false;
+            stairEngageGraceTimer = 0f;
+            coyoteTimeCounter = 0f;
+            jumpBufferCounter = 0f;
+            isJumping = false;
+            IsDashing = false;
+            IsStaggered = false;
+            facingDirection = 1f;
+
+            if (knockbackReceiver != null)
+            {
+                knockbackReceiver.ClearKnockback();
+            }
+
+            transform.position = spawnPosition;
+            if (rb != null)
+            {
+                rb.simulated = true;
+                rb.position = spawnPosition;
+                rb.linearVelocity = Vector2.zero;
+                rb.gravityScale = defaultGravityScale;
+            }
+
             UpdateStairCollisions();
             CheckGrounded();
         }

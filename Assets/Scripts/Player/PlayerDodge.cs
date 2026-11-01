@@ -247,6 +247,35 @@ namespace CROW.Player
             }
         }
 
+        public void ResetDodgeState()
+        {
+            if (activeDodgeRoutine != null)
+            {
+                StopCoroutine(activeDodgeRoutine);
+                activeDodgeRoutine = null;
+            }
+
+            isDodging = false;
+            lastDodgeTime = -999f;
+
+            if (hurtboxObject != null)
+            {
+                hurtboxObject.SetActive(true);
+            }
+
+            SetPlayerAlpha(1f);
+
+            if (rb != null)
+            {
+                rb.gravityScale = defaultGravityScale;
+            }
+
+            if (playerMovement != null)
+            {
+                playerMovement.IsDashing = false;
+            }
+        }
+
         private void SetPlayerAlpha(float alpha)
         {
             if (visualFeedback != null)

@@ -247,6 +247,27 @@ namespace CROW.Player
             RefreshColors();
         }
 
+        public void ResetVisualState()
+        {
+            overrideFlashTimer = 0f;
+            overrideFlashColor = Color.clear;
+            attackSwingTimer = 0f;
+            currentAlpha = 1f;
+            squashStretch = Vector2.one;
+            currentLeanZ = 0f;
+            wasGrounded = true;
+
+            RestoreKatanaIdle();
+            if (visualRoot != null)
+            {
+                float facing = playerMovement != null && playerMovement.FacingDirection >= 0f ? 1f : -1f;
+                visualRoot.localScale = new Vector3(facing, 1f, 1f);
+                visualRoot.localRotation = Quaternion.identity;
+            }
+
+            RefreshColors();
+        }
+
         private void RestoreKatanaIdle()
         {
             if (katanaTransform == null) return;

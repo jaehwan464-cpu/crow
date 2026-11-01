@@ -8,6 +8,8 @@ namespace CROW.Enemy
     public enum EnemyState
     {
         Idle,
+        Patrol,
+        Chase,
         Windup,
         Attack,
         Groggy,
@@ -28,7 +30,8 @@ namespace CROW.Enemy
         protected BoxCollider2D bodyCollider;
         protected KnockbackReceiver knockbackReceiver;
         protected Transform playerTransform;
-        protected Vector3 spawnPosition;
+        [SerializeField] protected Vector3 spawnPosition;
+        protected LayerMask groundLayer;
 
         private EnemyState currentState = EnemyState.Idle;
         private float facingDirection = -1f;
@@ -38,13 +41,21 @@ namespace CROW.Enemy
         public bool IsDead => currentState == EnemyState.Dead;
         public float FacingDirection => facingDirection;
         public Transform PlayerTransform => playerTransform;
+        public float LinearVelocityX => rb != null ? rb.linearVelocity.x : 0f;
 
         protected virtual void Awake()
         {
             rb = GetComponent<Rigidbody2D>();
             bodyCollider = GetComponent<BoxCollider2D>();
             knockbackReceiver = GetComponent<KnockbackReceiver>();
-            spawnPosition = transform.position;
+
+            if (spawnPosition == Vector3.zero || !Application.isPlaying)
+            {
+                spawnPosition = transform.position;
+            }
+
+            int gLayer = LayerMask.NameToLayer("Ground");
+            groundLayer = gLayer != -1 ? (1 << gLayer) : (1 << LayerMask.NameToLayer("Default"));
 
             ConfigureBodyCollisionExclusions();
 
@@ -67,6 +78,10 @@ namespace CROW.Enemy
 
         protected virtual void OnValidate()
         {
+            if (!Application.isPlaying && transform.position != Vector3.zero)
+            {
+                spawnPosition = transform.position;
+            }
             ConfigureBodyCollisionExclusions();
         }
 
@@ -110,6 +125,63 @@ namespace CROW.Enemy
             }
         }
 
+        protected LayerMask GetGroundLayer()
+        {
+            if (groundLayer.value == 0)
+            {
+                int gLayer = LayerMask.NameToLayer("Ground");
+                groundLayer = gLayer != -1 ? (1 << gLayer) : (1 << LayerMask.NameToLayer("Default"));
+            }
+            return groundLayer;
+        }
+
+        public bool HasGroundAhead(float dirX, float forwardOffset = 0.45f, float downCheckDist = 0.9f)
+        {
+            float halfWidth = bodyCollider != null ? bodyCollider.size.x * 0.5f : 0.35f;
+            float checkDistX = Mathf.Max(forwardOffset, halfWidth + 0.1f);
+            Vector2 origin = (Vector2)transform.position + new Vector2(Mathf.Sign(dirX) * checkDistX, 0.2f);
+            RaycastHit2D hit = Physics2D.Raycast(origin, Vector2.down, downCheckDist, GetGroundLayer());
+            return hit.collider != null;
+        }
+
+        public bool HasWallAhead(float dirX, float forwardDist = 0.5f)
+        {
+            float halfWidth = bodyCollider != null ? bodyCollider.size.x * 0.5f : 0.35f;
+            float checkDistX = halfWidth + forwardDist;
+            Vector2 origin = (Vector2)transform.position + new Vector2(0f, 0.6f);
+            RaycastHit2D hit = Physics2D.Raycast(origin, new Vector2(Mathf.Sign(dirX), 0f), checkDistX, GetGroundLayer());
+            return hit.collider != null;
+        }
+
+        public float GetHorizontalDistanceToPlayer()
+        {
+            FindPlayerIfNeeded();
+            if (playerTransform == null) return float.MaxValue;
+            return Mathf.Abs(playerTransform.position.x - transform.position.x);
+        }
+
+        public float GetDirectionToPlayer()
+        {
+            FindPlayerIfNeeded();
+            if (playerTransform == null) return FacingDirection;
+            float dx = playerTransform.position.x - transform.position.x;
+            return dx >= 0f ? 1f : -1f;
+        }
+
+        public bool CanSeePlayer(float frontRange, float backRange, float maxVerticalDelta = 2.2f)
+        {
+            FindPlayerIfNeeded();
+            if (playerTransform == null) return false;
+
+            float dx = playerTransform.position.x - transform.position.x;
+            float dy = Mathf.Abs(playerTransform.position.y - transform.position.y);
+            if (dy > maxVerticalDelta) return false;
+
+            bool isFacingPlayer = (dx >= 0f && FacingDirection >= 0f) || (dx < 0f && FacingDirection < 0f);
+            float dist = Mathf.Abs(dx);
+            return isFacingPlayer ? (dist <= frontRange) : (dist <= backRange);
+        }
+
         protected void NotifyArmorState(bool hasArmor)
         {
             OnArmorStateChanged?.Invoke(hasArmor);
@@ -132,6 +204,36 @@ namespace CROW.Enemy
                 playerTransform = pm.transform;
             }
         }
+
+        protected void ResetBasePhysicsAndPosition()
+        {
+            StopAllCoroutines();
+
+            if (knockbackReceiver != null)
+            {
+                knockbackReceiver.ClearKnockback();
+            }
+
+            transform.position = spawnPosition;
+            if (rb != null)
+            {
+                rb.simulated = true;
+                rb.position = spawnPosition;
+                rb.linearVelocity = Vector2.zero;
+            }
+
+            if (bodyCollider != null)
+            {
+                bodyCollider.enabled = true;
+            }
+
+            if (hurtboxObject != null)
+            {
+                hurtboxObject.SetActive(true);
+            }
+        }
+
+        public abstract void ResetEnemy();
 
         public abstract void TakeDamage(HitInfo hitInfo);
     }

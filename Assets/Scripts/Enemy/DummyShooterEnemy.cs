@@ -14,9 +14,22 @@ namespace CROW.Enemy
         [SerializeField] private Projectile projectilePrefab;
         [SerializeField] private Transform muzzleTransform;
 
+        [Header("Movement & Sensing Settings")]
+        [SerializeField] private float patrolSpeed = 1.6f;
+        [SerializeField] private float advanceSpeed = 2.8f;
+        [SerializeField] private float retreatSpeed = 3.2f;
+        [SerializeField] private float patrolRadius = 2.0f;
+        [SerializeField] private float detectRangeFront = 11.0f;
+        [SerializeField] private float detectRangeBack = 3.0f;
+        [SerializeField] private float preferredRangeMin = 3.4f;
+        [SerializeField] private float preferredRangeMax = 7.0f;
+
         private Coroutine activeFireRoutine;
         private float fireTimer;
         private float stunTimer;
+        private float patrolWaitTimer;
+        private float patrolDir = 1f;
+        private float targetVelocityX;
         private bool isFiringSequence;
 
         protected override void Awake()
@@ -49,10 +62,15 @@ namespace CROW.Enemy
 
         private void Update()
         {
-            if (IsDead) return;
+            if (IsDead)
+            {
+                targetVelocityX = 0f;
+                return;
+            }
 
             if (stunTimer > 0f)
             {
+                targetVelocityX = 0f;
                 stunTimer -= Time.deltaTime;
                 if (stunTimer <= 0f)
                 {
@@ -63,15 +81,106 @@ namespace CROW.Enemy
                 return;
             }
 
-            if (isFiringSequence) return;
-
-            FaceTowardsPlayer();
-
-            fireTimer -= Time.deltaTime;
-            if (fireTimer <= 0f)
+            if (isFiringSequence)
             {
-                fireTimer = fireInterval;
-                activeFireRoutine = StartCoroutine(FireSequenceRoutine());
+                targetVelocityX = 0f;
+                return;
+            }
+
+            if (fireTimer > 0f)
+            {
+                fireTimer -= Time.deltaTime;
+            }
+
+            bool seesPlayer = CanSeePlayer(detectRangeFront, detectRangeBack);
+            if (seesPlayer)
+            {
+                float dist = GetHorizontalDistanceToPlayer();
+                float dirToPlayer = GetDirectionToPlayer();
+                SetFacing(dirToPlayer);
+
+                if (dist < preferredRangeMin)
+                {
+                    // 1) 너무 근접: 위험 감지 후 뒤로 후퇴(Kiting)
+                    float retreatDir = -dirToPlayer;
+                    if (HasGroundAhead(retreatDir) && !HasWallAhead(retreatDir))
+                    {
+                        targetVelocityX = retreatDir * retreatSpeed;
+                        SetState(EnemyState.Chase);
+                    }
+                    else
+                    {
+                        // 뒤가 막혔을 때 배수진 사격
+                        targetVelocityX = 0f;
+                        if (fireTimer <= 0f)
+                        {
+                            fireTimer = fireInterval;
+                            activeFireRoutine = StartCoroutine(FireSequenceRoutine());
+                        }
+                        else
+                        {
+                            SetState(EnemyState.Idle);
+                        }
+                    }
+                }
+                else if (dist > preferredRangeMax)
+                {
+                    // 2) 너무 멂: 사격 유효 거리 확보를 위해 전진
+                    SetState(EnemyState.Chase);
+                    if (HasGroundAhead(dirToPlayer) && !HasWallAhead(dirToPlayer))
+                    {
+                        targetVelocityX = dirToPlayer * advanceSpeed;
+                    }
+                    else
+                    {
+                        targetVelocityX = 0f;
+                    }
+                }
+                else
+                {
+                    // 3) 적정 사격 거리 (3.4m ~ 7.0m): 제자리 정지 후 사격
+                    targetVelocityX = 0f;
+                    if (fireTimer <= 0f)
+                    {
+                        fireTimer = fireInterval;
+                        activeFireRoutine = StartCoroutine(FireSequenceRoutine());
+                    }
+                    else
+                    {
+                        SetState(EnemyState.Idle);
+                    }
+                }
+            }
+            else
+            {
+                SetState(EnemyState.Patrol);
+                if (patrolWaitTimer > 0f)
+                {
+                    targetVelocityX = 0f;
+                    patrolWaitTimer -= Time.deltaTime;
+                }
+                else
+                {
+                    float offsetFromSpawn = transform.position.x - spawnPosition.x;
+                    if (offsetFromSpawn > patrolRadius && patrolDir > 0f)
+                    {
+                        patrolDir = -1f;
+                        patrolWaitTimer = 1.0f;
+                    }
+                    else if (offsetFromSpawn < -patrolRadius && patrolDir < 0f)
+                    {
+                        patrolDir = 1f;
+                        patrolWaitTimer = 1.0f;
+                    }
+                    else if (!HasGroundAhead(patrolDir) || HasWallAhead(patrolDir))
+                    {
+                        patrolDir = -patrolDir;
+                        patrolWaitTimer = 1.0f;
+                    }
+
+                    SetFacing(patrolDir);
+                    targetVelocityX = patrolDir * patrolSpeed;
+                }
             }
         }
 
@@ -81,7 +190,7 @@ namespace CROW.Enemy
 
             if (knockbackReceiver == null || !knockbackReceiver.IsKnockedBack)
             {
-                rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+                rb.linearVelocity = new Vector2(targetVelocityX, rb.linearVelocity.y);
             }
         }
 
@@ -271,6 +380,21 @@ namespace CROW.Enemy
             FaceTowardsPlayer();
             SetState(EnemyState.Idle, true);
             fireTimer = 1.5f;
+        }
+
+        public override void ResetEnemy()
+        {
+            ResetBasePhysicsAndPosition();
+            activeFireRoutine = null;
+            isFiringSequence = false;
+            stunTimer = 0f;
+            fireTimer = 1.5f;
+            targetVelocityX = 0f;
+            patrolWaitTimer = 0f;
+            patrolDir = 1f;
+
+            FaceTowardsPlayer();
+            SetState(EnemyState.Idle, true);
         }
     }
 }

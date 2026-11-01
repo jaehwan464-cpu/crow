@@ -316,6 +316,68 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1604901917}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &83646454
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 83646457}
+  - component: {fileID: 83646456}
+  - component: {fileID: 83646455}
+  m_Layer: 0
+  m_Name: CombatSystems
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &83646455
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 83646454}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 422731fd15ae92a4cb5db1699b8324a7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CROW.Combat.SandboxResetController
+  playerMovement: {fileID: 384424073}
+  enemies:
+  - {fileID: 1521919996}
+  - {fileID: 316762625}
+  - {fileID: 790526492}
+--- !u!114 &83646456
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 83646454}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fee95057d3b3e4f4fa9f89a8b32aea71, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CROW.Combat.TimeController
+--- !u!4 &83646457
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 83646454}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &97823636
 GameObject:
   m_ObjectHideFlags: 0
@@ -1084,12 +1146,21 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CROW.Enemy.DummyShooterEnemy
   hurtboxObject: {fileID: 1317062191}
+  spawnPosition: {x: 21, y: 0, z: 0}
   fireInterval: 3
   windupDuration: 0.45
   projectileSpeed: 9
   respawnDelay: 2
   projectilePrefab: {fileID: 2525852923244993967, guid: dcca760a26f4cff49abfabdfe94b5f6b, type: 3}
   muzzleTransform: {fileID: 454813481}
+  patrolSpeed: 1.6
+  advanceSpeed: 2.8
+  retreatSpeed: 3.2
+  patrolRadius: 2
+  detectRangeFront: 11
+  detectRangeBack: 3
+  preferredRangeMin: 3.4
+  preferredRangeMax: 7
 --- !u!114 &316762626
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2925,10 +2996,17 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CROW.Enemy.DummyMeleeEnemy
   hurtboxObject: {fileID: 873425744}
+  spawnPosition: {x: 6, y: 0, z: 0}
   attackInterval: 2.5
   windupDuration: 0.4
   slashDuration: 0.15
   slashOffset: {x: 1, y: 0.7}
+  patrolSpeed: 2
+  chaseSpeed: 4.2
+  patrolRadius: 2.5
+  detectRangeFront: 8
+  detectRangeBack: 2.5
+  attackRange: 1.15
   clashGroggyDuration: 1.5
   clashKnockbackForce: 14
   respawnDelay: 2
@@ -5338,11 +5416,20 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CROW.Enemy.DummyBatonEnemy
   hurtboxObject: {fileID: 177379434}
+  spawnPosition: {x: 16, y: 0, z: 0}
   attackInterval: 2.8
   windupDuration: 0.55
   swingDuration: 0.18
   batonKnockbackForce: 16
   swingOffset: {x: 1.1, y: 0.7}
+  patrolSpeed: 1.5
+  chaseSpeed: 2.8
+  cautiousSpeed: 1.6
+  patrolRadius: 2.2
+  detectRangeFront: 8
+  detectRangeBack: 2.5
+  attackRange: 1.35
+  cautiousRange: 1.7
   maxGuardCount: 1
   guardPushbackForce: 6.5
   clashGroggyDuration: 1.8
@@ -7022,6 +7109,67 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 9014515831813735363, guid: d55e59fdaa9fcaa4aa5f06dac994d887, type: 3}
   m_PrefabInstance: {fileID: 2137741017}
   m_PrefabAsset: {fileID: 0}
+--- !u!1001 &168152863548948512
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 6524389910497152191, guid: 55b2b1aa5bf9c0443a8a549076c21d0f, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6524389910497152191, guid: 55b2b1aa5bf9c0443a8a549076c21d0f, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 1.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 6524389910497152191, guid: 55b2b1aa5bf9c0443a8a549076c21d0f, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -0.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 6524389910497152191, guid: 55b2b1aa5bf9c0443a8a549076c21d0f, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6524389910497152191, guid: 55b2b1aa5bf9c0443a8a549076c21d0f, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6524389910497152191, guid: 55b2b1aa5bf9c0443a8a549076c21d0f, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6524389910497152191, guid: 55b2b1aa5bf9c0443a8a549076c21d0f, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6524389910497152191, guid: 55b2b1aa5bf9c0443a8a549076c21d0f, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6524389910497152191, guid: 55b2b1aa5bf9c0443a8a549076c21d0f, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6524389910497152191, guid: 55b2b1aa5bf9c0443a8a549076c21d0f, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8371021741905799236, guid: 55b2b1aa5bf9c0443a8a549076c21d0f, type: 3}
+      propertyPath: targetCamera
+      value: 
+      objectReference: {fileID: 519420031}
+    - target: {fileID: 9207769315963985451, guid: 55b2b1aa5bf9c0443a8a549076c21d0f, type: 3}
+      propertyPath: m_Name
+      value: Crosshair_NeonCyan
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 55b2b1aa5bf9c0443a8a549076c21d0f, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -7033,3 +7181,5 @@ SceneRoots:
   - {fileID: 316762624}
   - {fileID: 133748827}
   - {fileID: 1521920000}
+  - {fileID: 168152863548948512}
+  - {fileID: 83646457}

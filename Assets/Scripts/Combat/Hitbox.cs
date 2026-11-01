@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using CROW.CameraSystem;
 
 namespace CROW.Combat
 {
@@ -217,6 +218,10 @@ namespace CROW.Combat
 
                     proj.Deflect(reflectedDir);
                     SpawnSparkEffect(proj.transform.position, new Color(0.2f, 1f, 1f, 1f), 0.55f);
+
+                    if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.05f, 0.05f);
+                    if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.18f, 0.1f);
+
                     Debug.Log("[Combat] DEFLECT! 적 탄환을 반사했습니다.");
                     return true;
                 }
@@ -248,6 +253,10 @@ namespace CROW.Combat
             otherHitbox.CancelAttack();
 
             SpawnSparkEffect(clashPoint, new Color(1f, 0.92f, 0.2f, 1f), 0.75f);
+
+            if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.08f, 0.02f);
+            if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.3f, 0.14f);
+
             Debug.Log("[Combat] CLASH! 근접 공격 상쇄 발생 (상호 넉백 + 적 큰 그로기 / 플레이어 소경직)");
 
             OnClash?.Invoke(otherHitbox, clashPoint);
@@ -303,6 +312,12 @@ namespace CROW.Combat
 
             if (hurtbox.TakeHit(info))
             {
+                if (ownerType == OwnerType.Player && hurtbox.Owner == OwnerType.Enemy)
+                {
+                    if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.04f, 0.05f);
+                    if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.12f, 0.08f);
+                }
+
                 OnHitConfirmed?.Invoke(hurtbox);
             }
         }

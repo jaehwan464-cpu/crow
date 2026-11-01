@@ -13,6 +13,16 @@ namespace CROW.Enemy
         [SerializeField] private float batonKnockbackForce = 16f;
         [SerializeField] private Vector2 swingOffset = new Vector2(1.1f, 0.7f);
 
+        [Header("Movement & Sensing Settings")]
+        [SerializeField] private float patrolSpeed = 1.5f;
+        [SerializeField] private float chaseSpeed = 2.8f;
+        [SerializeField] private float cautiousSpeed = 1.6f;
+        [SerializeField] private float patrolRadius = 2.2f;
+        [SerializeField] private float detectRangeFront = 8.0f;
+        [SerializeField] private float detectRangeBack = 2.5f;
+        [SerializeField] private float attackRange = 1.35f;
+        [SerializeField] private float cautiousRange = 1.7f;
+
         [Header("Armor, Clash & Respawn Settings")]
         [SerializeField] private int maxGuardCount = 1;
         [SerializeField] private float guardPushbackForce = 6.5f;
@@ -27,6 +37,9 @@ namespace CROW.Enemy
         private Coroutine activeAttackRoutine;
         private float attackTimer;
         private float groggyTimer;
+        private float patrolWaitTimer;
+        private float patrolDir = 1f;
+        private float targetVelocityX;
         private int currentGuardCount;
         private bool isAttacking;
 
@@ -88,10 +101,15 @@ namespace CROW.Enemy
 
         private void Update()
         {
-            if (IsDead) return;
+            if (IsDead)
+            {
+                targetVelocityX = 0f;
+                return;
+            }
 
             if (groggyTimer > 0f)
             {
+                targetVelocityX = 0f;
                 groggyTimer -= Time.deltaTime;
                 if (groggyTimer <= 0f)
                 {
@@ -103,15 +121,132 @@ namespace CROW.Enemy
                 return;
             }
 
-            if (isAttacking) return;
-
-            FaceTowardsPlayer();
-
-            attackTimer -= Time.deltaTime;
-            if (attackTimer <= 0f)
+            if (isAttacking)
             {
-                attackTimer = attackInterval;
-                activeAttackRoutine = StartCoroutine(AttackPatternRoutine());
+                targetVelocityX = 0f;
+                return;
+            }
+
+            if (attackTimer > 0f)
+            {
+                attackTimer -= Time.deltaTime;
+            }
+
+            bool seesPlayer = CanSeePlayer(detectRangeFront, detectRangeBack);
+            if (seesPlayer)
+            {
+                float dist = GetHorizontalDistanceToPlayer();
+                float dirToPlayer = GetDirectionToPlayer();
+                SetFacing(dirToPlayer);
+
+                bool hasGuard = currentGuardCount > 0;
+                if (hasGuard)
+                {
+                    // 1) 가드 보유 시: 적극적 전진 압박
+                    if (dist <= attackRange)
+                    {
+                        targetVelocityX = 0f;
+                        if (attackTimer <= 0f)
+                        {
+                            attackTimer = attackInterval;
+                            activeAttackRoutine = StartCoroutine(AttackPatternRoutine());
+                        }
+                        else
+                        {
+                            SetState(EnemyState.Idle);
+                        }
+                    }
+                    else
+                    {
+                        SetState(EnemyState.Chase);
+                        if (HasGroundAhead(dirToPlayer) && !HasWallAhead(dirToPlayer))
+                        {
+                            targetVelocityX = dirToPlayer * chaseSpeed;
+                        }
+                        else
+                        {
+                            targetVelocityX = 0f;
+                        }
+                    }
+                }
+                else
+                {
+                    // 2) 가드 파괴 시: 신중한 거리 조절 (공격 가능 시 접근, 쿨다운 중엔 1.7m 유지)
+                    if (attackTimer <= 0f)
+                    {
+                        if (dist <= attackRange)
+                        {
+                            targetVelocityX = 0f;
+                            attackTimer = attackInterval;
+                            activeAttackRoutine = StartCoroutine(AttackPatternRoutine());
+                        }
+                        else
+                        {
+                            SetState(EnemyState.Chase);
+                            if (HasGroundAhead(dirToPlayer) && !HasWallAhead(dirToPlayer))
+                            {
+                                targetVelocityX = dirToPlayer * chaseSpeed;
+                            }
+                            else
+                            {
+                                targetVelocityX = 0f;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        // 쿨다운 중 거리 유지
+                        if (dist < cautiousRange)
+                        {
+                            float retreatDir = -dirToPlayer;
+                            if (HasGroundAhead(retreatDir) && !HasWallAhead(retreatDir))
+                            {
+                                targetVelocityX = retreatDir * cautiousSpeed;
+                            }
+                            else
+                            {
+                                targetVelocityX = 0f;
+                            }
+                            SetState(EnemyState.Idle);
+                        }
+                        else
+                        {
+                            targetVelocityX = 0f;
+                            SetState(EnemyState.Idle);
+                        }
+                    }
+                }
+            }
+            else
+            {
+                SetState(EnemyState.Patrol);
+                if (patrolWaitTimer > 0f)
+                {
+                    targetVelocityX = 0f;
+                    patrolWaitTimer -= Time.deltaTime;
+                }
+                else
+                {
+                    float offsetFromSpawn = transform.position.x - spawnPosition.x;
+                    if (offsetFromSpawn > patrolRadius && patrolDir > 0f)
+                    {
+                        patrolDir = -1f;
+                        patrolWaitTimer = 0.9f;
+                    }
+                    else if (offsetFromSpawn < -patrolRadius && patrolDir < 0f)
+                    {
+                        patrolDir = 1f;
+                        patrolWaitTimer = 0.9f;
+                    }
+                    else if (!HasGroundAhead(patrolDir) || HasWallAhead(patrolDir))
+                    {
+                        patrolDir = -patrolDir;
+                        patrolWaitTimer = 0.9f;
+                    }
+
+                    SetFacing(patrolDir);
+                    targetVelocityX = patrolDir * patrolSpeed;
+                }
             }
         }
 
@@ -121,7 +256,7 @@ namespace CROW.Enemy
 
             if (knockbackReceiver == null || !knockbackReceiver.IsKnockedBack)
             {
-                rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+                rb.linearVelocity = new Vector2(targetVelocityX, rb.linearVelocity.y);
             }
         }
 
@@ -309,6 +444,29 @@ namespace CROW.Enemy
             FaceTowardsPlayer();
             SetState(EnemyState.Idle, true);
             attackTimer = 1.3f;
+        }
+
+        public override void ResetEnemy()
+        {
+            ResetBasePhysicsAndPosition();
+            activeAttackRoutine = null;
+            isAttacking = false;
+            groggyTimer = 0f;
+            attackTimer = attackInterval * 0.7f;
+            targetVelocityX = 0f;
+            patrolWaitTimer = 0f;
+            patrolDir = 1f;
+
+            currentGuardCount = maxGuardCount;
+            NotifyArmorState(currentGuardCount > 0);
+
+            if (meleeHitboxObject != null)
+            {
+                meleeHitboxObject.SetActive(false);
+            }
+
+            FaceTowardsPlayer();
+            SetState(EnemyState.Idle, true);
         }
     }
 }

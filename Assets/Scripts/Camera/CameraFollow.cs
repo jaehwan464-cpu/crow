@@ -5,6 +5,8 @@ namespace CROW.CameraSystem
 {
     public class CameraFollow : MonoBehaviour
     {
+        public static CameraFollow Instance { get; private set; }
+
         [Header("Target Settings")]
         [SerializeField] private Transform target;
         [SerializeField] private Vector3 offset = new Vector3(0f, 1.0f, -10f);
@@ -13,19 +15,38 @@ namespace CROW.CameraSystem
         [SerializeField] private float smoothTime = 0.15f;
 
         private Vector3 currentVelocity;
+        private Vector3 smoothedPosition;
+        private bool initializedPosition;
+        private float shakeStartIntensity;
+        private float currentIntensity;
+        private float shakeDuration;
+        private float shakeTimer;
 
         private void Awake()
         {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(this);
+                return;
+            }
+
+            Instance = this;
             FindTargetIfNeeded();
+            smoothedPosition = transform.position;
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this)
+            {
+                Instance = null;
+            }
         }
 
         private void Start()
         {
             // 시작 시 카메라가 원점에서 서서히 이동하는 대신 플레이어 위치로 즉시 초기화
-            if (target != null)
-            {
-                transform.position = target.position + offset;
-            }
+            SnapToTarget();
         }
 
         private void LateUpdate()
@@ -36,8 +57,75 @@ namespace CROW.CameraSystem
                 if (target == null) return;
             }
 
+            if (!initializedPosition)
+            {
+                smoothedPosition = target.position + offset;
+                initializedPosition = true;
+            }
+
             Vector3 targetPosition = target.position + offset;
-            transform.position = Vector3.SmoothDamp(transform.position, targetPosition, ref currentVelocity, smoothTime);
+            smoothedPosition = Vector3.SmoothDamp(smoothedPosition, targetPosition, ref currentVelocity, smoothTime);
+
+            Vector2 shakeOffset = Vector2.zero;
+            if (shakeTimer > 0f)
+            {
+                shakeTimer -= Time.unscaledDeltaTime;
+                if (shakeTimer > 0f)
+                {
+                    float remainingRatio = shakeDuration > 0.0001f ? Mathf.Clamp01(shakeTimer / shakeDuration) : 0f;
+                    currentIntensity = shakeStartIntensity * remainingRatio;
+                    shakeOffset = Random.insideUnitCircle * currentIntensity;
+                }
+                else
+                {
+                    shakeTimer = 0f;
+                    currentIntensity = 0f;
+                }
+            }
+
+            transform.position = smoothedPosition + new Vector3(shakeOffset.x, shakeOffset.y, 0f);
+        }
+
+        public void Shake(float intensity, float duration)
+        {
+            if (intensity <= 0f || duration <= 0f)
+            {
+                return;
+            }
+
+            // 이미 더 강한 화면 흔들림이 재생 중이면 기존 강도를 유지하고 시간만 보강
+            if (shakeTimer > 0f && currentIntensity > intensity)
+            {
+                shakeTimer = Mathf.Max(shakeTimer, duration);
+                shakeDuration = Mathf.Max(shakeDuration, shakeTimer);
+                return;
+            }
+
+            shakeStartIntensity = intensity;
+            currentIntensity = intensity;
+            shakeDuration = duration;
+            shakeTimer = duration;
+        }
+
+        public void SnapToTarget()
+        {
+            FindTargetIfNeeded();
+            currentVelocity = Vector3.zero;
+            shakeStartIntensity = 0f;
+            currentIntensity = 0f;
+            shakeDuration = 0f;
+            shakeTimer = 0f;
+
+            if (target != null)
+            {
+                smoothedPosition = target.position + offset;
+                transform.position = smoothedPosition;
+                initializedPosition = true;
+            }
+            else
+            {
+                smoothedPosition = transform.position;
+            }
         }
 
         private void FindTargetIfNeeded()
