@@ -126,7 +126,8 @@ namespace CROW.Enemy
                 float dirToPlayer = GetDirectionToPlayer();
                 SetFacing(dirToPlayer);
 
-                if (dist <= attackRange)
+                float verticalDelta = playerTransform != null ? Mathf.Abs(playerTransform.position.y - transform.position.y) : 0f;
+                if (dist <= attackRange && !isClimbingStairs && verticalDelta < 1.0f)
                 {
                     targetVelocityX = 0f;
                     if (attackTimer <= 0f)
@@ -142,9 +143,10 @@ namespace CROW.Enemy
                 else
                 {
                     SetState(EnemyState.Chase);
-                    if (HasGroundAhead(dirToPlayer) && !HasWallAhead(dirToPlayer))
+                    float moveDir = GetChaseMoveDirectionX(dirToPlayer);
+                    if (HasGroundAhead(moveDir) && !HasWallAhead(moveDir))
                     {
-                        targetVelocityX = dirToPlayer * chaseSpeed;
+                        targetVelocityX = moveDir * chaseSpeed;
                     }
                     else
                     {
@@ -189,9 +191,16 @@ namespace CROW.Enemy
         {
             if (IsDead) return;
 
+            UpdateStairCollisions();
+
             if (knockbackReceiver == null || !knockbackReceiver.IsKnockedBack)
             {
-                rb.linearVelocity = new Vector2(targetVelocityX, rb.linearVelocity.y);
+                float vy = rb.linearVelocity.y;
+                if (isClimbingStairs && Mathf.Abs(targetVelocityX) > 0.05f)
+                {
+                    vy = Mathf.Max(vy, Mathf.Abs(targetVelocityX) * 0.58f);
+                }
+                rb.linearVelocity = new Vector2(targetVelocityX, vy);
             }
         }
 

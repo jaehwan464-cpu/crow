@@ -226,5 +226,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4bf9f4281d7d9484a875a12902ec4656, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CROW.UI.CrosshairController
+  cursorTexture: {fileID: 2800000, guid: 73cab6bec7d0c2e41b9b0b09e28e1e00, type: 3}
+  hotspot: {x: 16, y: 16}
+  hideWorldMesh: 1
   targetCamera: {fileID: 0}
   worldZ: -0.5

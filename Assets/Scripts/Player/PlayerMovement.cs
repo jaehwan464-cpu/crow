@@ -111,6 +111,13 @@ namespace CROW.Player
             if (pLayer != -1) mask |= (1 << pLayer);
             if (eLayer != -1) mask |= (1 << eLayer);
             col.excludeLayers = mask;
+
+            if (pLayer != -1 && eLayer != -1)
+            {
+                Physics2D.IgnoreLayerCollision(pLayer, eLayer, true);
+                Physics2D.IgnoreLayerCollision(eLayer, eLayer, true);
+                Physics2D.IgnoreLayerCollision(pLayer, pLayer, true);
+            }
         }
 
         private void SyncGroundCheckWidth()
@@ -125,6 +132,8 @@ namespace CROW.Player
 
         private void OnEnable()
         {
+            EnsureComponents();
+            if (controls == null) controls = new CROW_Controls();
             controls.Enable();
             controls.Newactionmap.Jump.started += OnJumpStarted;
             controls.Newactionmap.Jump.canceled += OnJumpCanceled;
@@ -287,8 +296,21 @@ namespace CROW.Player
             HandleJump();
         }
 
+        private void EnsureComponents()
+        {
+            if (rb == null) rb = GetComponent<Rigidbody2D>();
+            if (bodyCollider == null) bodyCollider = GetComponent<BoxCollider2D>();
+            if (knockbackReceiver == null) knockbackReceiver = GetComponent<KnockbackReceiver>();
+            if (groundCheckPoint == null)
+            {
+                Transform gc = transform.Find("GroundCheck");
+                if (gc != null) groundCheckPoint = gc;
+            }
+        }
+
         private void UpdateStairCollisions()
         {
+            EnsureComponents();
             if (bodyCollider == null) return;
             if (sceneStairs == null || sceneStairs.Length == 0)
             {
@@ -297,6 +319,8 @@ namespace CROW.Player
 
             Vector2 feetPos = transform.position;
             float halfWidth = bodyCollider.size.x * 0.5f;
+
+            bool anyStairClimbing = false;
 
             for (int i = 0; i < sceneStairs.Length; i++)
             {
@@ -311,27 +335,70 @@ namespace CROW.Player
                     continue;
                 }
 
+                Bounds sBounds = stair.StairCollider.bounds;
+                float ascendDir = stair.AscendDirectionX;
+                bool inStairHorizontal = (feetPos.x >= sBounds.min.x - 0.2f && feetPos.x <= sBounds.max.x + 0.2f);
+
                 // 1층 진입부에서 W키를 누르고 있으면 계단 탑승 활성화
                 if (verticalInput > 0.35f && stair.IsNearBottomEntry(feetPos, horizontalInput))
                 {
                     stairClimbEngaged = true;
-                    stairEngageGraceTimer = 0.25f;
+                    stairEngageGraceTimer = 0.35f;
                 }
 
                 // 박스 콜라이더 중 계단 경사면과 실제로 맞닿는 모서리 X 좌표 기준 표면 높이 계산
-                float leadingFootX = feetPos.x + stair.AscendDirectionX * halfWidth;
+                float leadingFootX = feetPos.x + ascendDir * halfWidth;
                 float surfaceY = stair.GetSurfaceYAt(leadingFootX);
-                bool aboveStairBase = feetPos.y > stair.BottomY + 0.12f;
-                bool aboveSlopeSurface = aboveStairBase && feetPos.y >= surfaceY - 0.18f;
+                bool aboveStairBase = feetPos.y > stair.BottomY + 0.04f;
+                bool nearOrAboveSlope = aboveStairBase && feetPos.y >= surfaceY - 0.22f;
 
-                // 1층 바닥으로 완전히 내려왔고 W키 입력/유예가 없다면 계단 탑승 해제 (1층 통과 모드)
+                // 이미 계단 경사면 위에 올라타 있는 경우 탑승 유지 (W키를 떼고 D키만 눌러도 자연스럽게 등판)
+                if (inStairHorizontal && nearOrAboveSlope)
+                {
+                    stairClimbEngaged = true;
+                }
+
+                // 1층 바닥으로 완전히 내려왔고 W키/유예 타이머가 없다면 계단 탑승 해제 (1층 통과 모드)
                 if (!aboveStairBase && verticalInput <= 0.35f && stairEngageGraceTimer <= 0f)
                 {
                     stairClimbEngaged = false;
                 }
 
-                bool shouldCollideWithStair = stairClimbEngaged || aboveSlopeSurface;
+                // 계단 정상에 완전히 도달하여 2층 바닥에 올라선 경우 탑승 해제 (2층 착지)
+                if (feetPos.y >= stair.TopY - 0.05f)
+                {
+                    stairClimbEngaged = false;
+                }
+
+                bool shouldCollideWithStair = stairClimbEngaged || (inStairHorizontal && nearOrAboveSlope);
                 Physics2D.IgnoreCollision(bodyCollider, stair.StairCollider, !shouldCollideWithStair);
+
+                if (shouldCollideWithStair)
+                {
+                    anyStairClimbing = true;
+                }
+            }
+
+            // 2층 관통 발판(PlatformEffector2D)과의 동적 관통 충돌 제어
+            // 계단을 등판하는 중에는 플레이어의 발이 발판 상단면에 도달하기 전까지 충돌 무시 (상향 관통)
+            if (dropThroughTimer <= 0f)
+            {
+                Vector2 scanCenter = (Vector2)transform.position + new Vector2(0f, 0.5f);
+                Vector2 scanSize = new Vector2(bodyCollider.size.x + 3.0f, bodyCollider.size.y + 2.5f);
+                int platHitCount = Physics2D.OverlapBox(scanCenter, scanSize, 0f, ContactFilter2D.noFilter, OverlapResults);
+                for (int p = 0; p < platHitCount; p++)
+                {
+                    Collider2D plat = OverlapResults[p];
+                    if (plat == null || plat == bodyCollider || plat.isTrigger) continue;
+                    if (((1 << plat.gameObject.layer) & groundLayer.value) == 0) continue;
+
+                    if (plat.usedByEffector && plat.GetComponent<StairPlatform>() == null)
+                    {
+                        bool belowPlatformTop = feetPos.y < plat.bounds.max.y - 0.05f;
+                        bool shouldIgnore = anyStairClimbing && belowPlatformTop;
+                        Physics2D.IgnoreCollision(bodyCollider, plat, shouldIgnore);
+                    }
+                }
             }
         }
 

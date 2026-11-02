@@ -109,6 +109,8 @@ namespace CROW.Player
                 {
                     slashHitbox.Configure(OwnerType.Player, AttackType.Melee, 12f, transform);
                 }
+                var mr = attackSlashEffect.GetComponent<MeshRenderer>();
+                if (mr != null) mr.enabled = true;
                 attackSlashEffect.SetActive(false);
             }
 
@@ -139,11 +141,14 @@ namespace CROW.Player
 
         private void OnEnable()
         {
+            if (controls == null) controls = new CROW_Controls();
             controls.Enable();
+            controls.Newactionmap.Attack.performed -= OnAttackPerformed;
             controls.Newactionmap.Attack.performed += OnAttackPerformed;
 
             if (slashHitbox != null)
             {
+                slashHitbox.OnClash -= HandleClash;
                 slashHitbox.OnClash += HandleClash;
             }
         }
@@ -201,6 +206,18 @@ namespace CROW.Player
                 aimDirection = Vector2.right;
             }
 
+            // 접지 상태 확인에 따른 분기 (지상: 돌진+슬래시, 공중: 제자리 베기)
+            bool isGroundedAttack = playerMovement != null && playerMovement.IsGrounded;
+
+            // 지상 또는 발판 위에서는 바닥을 파고드는 하향 공격 차단 -> 수평 전방(좌/우)으로 강제 보정
+            if (isGroundedAttack && aimDirection.y < 0f)
+            {
+                float horizontalSign = Mathf.Abs(aimDirection.x) > 0.05f
+                    ? Mathf.Sign(aimDirection.x)
+                    : (playerMovement != null ? playerMovement.FacingDirection : 1f);
+                aimDirection = new Vector2(horizontalSign, 0f).normalized;
+            }
+
             if (playerMovement != null && Mathf.Abs(aimDirection.x) > 0.05f)
             {
                 playerMovement.FacingDirection = aimDirection.x;
@@ -208,12 +225,12 @@ namespace CROW.Player
 
             float angle = Mathf.Atan2(aimDirection.y, aimDirection.x) * Mathf.Rad2Deg;
 
-            // 접지 상태 확인에 따른 분기 (지상: 돌진+슬래시, 공중: 제자리 베기)
-            bool isGroundedAttack = playerMovement != null && playerMovement.IsGrounded;
-
             // AttackSlashEffect 활성화 및 회전/위치 설정
             if (attackSlashEffect != null)
             {
+                var mr = attackSlashEffect.GetComponent<MeshRenderer>();
+                if (mr != null && !mr.enabled) mr.enabled = true;
+
                 attackSlashEffect.transform.position = (Vector2)transform.position + aimDirection * slashRadius;
                 attackSlashEffect.transform.rotation = Quaternion.Euler(0f, 0f, angle);
                 attackSlashEffect.SetActive(true);

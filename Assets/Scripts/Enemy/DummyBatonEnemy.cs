@@ -139,11 +139,15 @@ namespace CROW.Enemy
                 float dirToPlayer = GetDirectionToPlayer();
                 SetFacing(dirToPlayer);
 
+                float verticalDelta = playerTransform != null ? Mathf.Abs(playerTransform.position.y - transform.position.y) : 0f;
+                bool canReachToAttack = dist <= attackRange && !isClimbingStairs && verticalDelta < 1.0f;
+                float chaseMoveDir = GetChaseMoveDirectionX(dirToPlayer);
+
                 bool hasGuard = currentGuardCount > 0;
                 if (hasGuard)
                 {
                     // 1) 가드 보유 시: 적극적 전진 압박
-                    if (dist <= attackRange)
+                    if (canReachToAttack)
                     {
                         targetVelocityX = 0f;
                         if (attackTimer <= 0f)
@@ -159,9 +163,9 @@ namespace CROW.Enemy
                     else
                     {
                         SetState(EnemyState.Chase);
-                        if (HasGroundAhead(dirToPlayer) && !HasWallAhead(dirToPlayer))
+                        if (HasGroundAhead(chaseMoveDir) && !HasWallAhead(chaseMoveDir))
                         {
-                            targetVelocityX = dirToPlayer * chaseSpeed;
+                            targetVelocityX = chaseMoveDir * chaseSpeed;
                         }
                         else
                         {
@@ -174,7 +178,7 @@ namespace CROW.Enemy
                     // 2) 가드 파괴 시: 신중한 거리 조절 (공격 가능 시 접근, 쿨다운 중엔 1.7m 유지)
                     if (attackTimer <= 0f)
                     {
-                        if (dist <= attackRange)
+                        if (canReachToAttack)
                         {
                             targetVelocityX = 0f;
                             attackTimer = attackInterval;
@@ -183,9 +187,9 @@ namespace CROW.Enemy
                         else
                         {
                             SetState(EnemyState.Chase);
-                            if (HasGroundAhead(dirToPlayer) && !HasWallAhead(dirToPlayer))
+                            if (HasGroundAhead(chaseMoveDir) && !HasWallAhead(chaseMoveDir))
                             {
-                                targetVelocityX = dirToPlayer * chaseSpeed;
+                                targetVelocityX = chaseMoveDir * chaseSpeed;
                             }
                             else
                             {
@@ -254,9 +258,16 @@ namespace CROW.Enemy
         {
             if (IsDead) return;
 
+            UpdateStairCollisions();
+
             if (knockbackReceiver == null || !knockbackReceiver.IsKnockedBack)
             {
-                rb.linearVelocity = new Vector2(targetVelocityX, rb.linearVelocity.y);
+                float vy = rb.linearVelocity.y;
+                if (isClimbingStairs && Mathf.Abs(targetVelocityX) > 0.05f)
+                {
+                    vy = Mathf.Max(vy, Mathf.Abs(targetVelocityX) * 0.58f);
+                }
+                rb.linearVelocity = new Vector2(targetVelocityX, vy);
             }
         }
 

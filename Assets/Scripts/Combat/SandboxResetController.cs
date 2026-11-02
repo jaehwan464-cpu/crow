@@ -8,7 +8,19 @@ namespace CROW.Combat
 {
     public class SandboxResetController : MonoBehaviour
     {
-        public static SandboxResetController Instance { get; private set; }
+        private static SandboxResetController instance;
+        public static SandboxResetController Instance
+        {
+            get
+            {
+                if (instance == null)
+                {
+                    instance = Object.FindFirstObjectByType<SandboxResetController>();
+                }
+                return instance;
+            }
+            private set => instance = value;
+        }
 
         [Header("Scene References (Auto-Bound if Empty)")]
         [SerializeField] private PlayerMovement playerMovement;

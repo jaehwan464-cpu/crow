@@ -127,9 +127,10 @@ namespace CROW.Enemy
                 {
                     // 2) 너무 멂: 사격 유효 거리 확보를 위해 전진
                     SetState(EnemyState.Chase);
-                    if (HasGroundAhead(dirToPlayer) && !HasWallAhead(dirToPlayer))
+                    float advanceDir = GetChaseMoveDirectionX(dirToPlayer);
+                    if (HasGroundAhead(advanceDir) && !HasWallAhead(advanceDir))
                     {
-                        targetVelocityX = dirToPlayer * advanceSpeed;
+                        targetVelocityX = advanceDir * advanceSpeed;
                     }
                     else
                     {
@@ -188,9 +189,16 @@ namespace CROW.Enemy
         {
             if (IsDead) return;
 
+            UpdateStairCollisions();
+
             if (knockbackReceiver == null || !knockbackReceiver.IsKnockedBack)
             {
-                rb.linearVelocity = new Vector2(targetVelocityX, rb.linearVelocity.y);
+                float vy = rb.linearVelocity.y;
+                if (isClimbingStairs && Mathf.Abs(targetVelocityX) > 0.05f)
+                {
+                    vy = Mathf.Max(vy, Mathf.Abs(targetVelocityX) * 0.58f);
+                }
+                rb.linearVelocity = new Vector2(targetVelocityX, vy);
             }
         }
 
