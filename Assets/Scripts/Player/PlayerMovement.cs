@@ -9,6 +9,7 @@ namespace CROW.Player
     [RequireComponent(typeof(Rigidbody2D), typeof(BoxCollider2D))]
     public class PlayerMovement : MonoBehaviour
     {
+        #region Serialized Settings
         [Header("Movement Settings")]
         [SerializeField] private float moveSpeed = 8f;
 
@@ -23,34 +24,89 @@ namespace CROW.Player
         [SerializeField] private Transform groundCheckPoint;
         [SerializeField] private Vector2 groundCheckSize = new Vector2(0.56f, 0.12f);
         [SerializeField] private LayerMask groundLayer;
+        #endregion
 
+        #region Internal Components & Cache
         private Rigidbody2D rb;
         private BoxCollider2D bodyCollider;
         private KnockbackReceiver knockbackReceiver;
         private CROW_Controls controls;
-
         private StairPlatform[] sceneStairs;
+
         private readonly List<Collider2D> droppedPlatforms = new List<Collider2D>(8);
-        private static readonly Collider2D[] OverlapResults = new Collider2D[12];
+        private static readonly Collider2D[] OverlapResults = new Collider2D[16];
 
         private Vector3 spawnPosition;
         private float defaultGravityScale = 3.5f;
         private float horizontalInput;
         private float verticalInput;
         private float facingDirection = 1f;
+
         private float coyoteTimeCounter;
         private float jumpBufferCounter;
         private float dropThroughTimer;
         private float stairEngageGraceTimer;
+
         private bool stairClimbEngaged;
         private bool isGrounded;
         private bool isJumping;
+        #endregion
 
+        #region Public API
+        public bool IsGrounded => isGrounded;
+        public bool IsDashing { get; set; }
+        public bool IsStaggered { get; set; }
+        public bool IsInputBlocked { get; set; }
+        public float FacingDirection
+        {
+            get => facingDirection;
+            set => facingDirection = value >= 0f ? 1f : -1f;
+        }
+
+        public void ClearJumpBuffer() => jumpBufferCounter = 0f;
+
+        public void RefreshGrounded()
+        {
+            UpdateStairsAndPlatforms();
+            CheckGrounded();
+        }
+
+        public void ResetToSpawn()
+        {
+            EnsureComponents();
+            RestoreDroppedPlatforms();
+
+            dropThroughTimer = 0f;
+            stairClimbEngaged = false;
+            stairEngageGraceTimer = 0f;
+            coyoteTimeCounter = 0f;
+            jumpBufferCounter = 0f;
+            isJumping = false;
+            IsDashing = false;
+            IsStaggered = false;
+            IsInputBlocked = false;
+            facingDirection = 1f;
+
+            if (knockbackReceiver != null) knockbackReceiver.ClearKnockback();
+
+            transform.position = spawnPosition;
+            if (rb != null)
+            {
+                rb.simulated = true;
+                rb.position = spawnPosition;
+                rb.linearVelocity = Vector2.zero;
+                rb.gravityScale = defaultGravityScale;
+            }
+
+            UpdateStairsAndPlatforms();
+            CheckGrounded();
+        }
+        #endregion
+
+        #region Unity Lifecycle
         private void Awake()
         {
-            rb = GetComponent<Rigidbody2D>();
-            bodyCollider = GetComponent<BoxCollider2D>();
-            knockbackReceiver = GetComponent<KnockbackReceiver>();
+            EnsureComponents();
             controls = new CROW_Controls();
             spawnPosition = transform.position;
 
@@ -59,75 +115,22 @@ namespace CROW.Player
                 defaultGravityScale = rb.gravityScale;
             }
 
-            // 'W' 키를 Jump 액션의 보조 바인딩으로 추가
-            controls.Newactionmap.Jump.AddBinding("<Keyboard>/w");
-
-            int gLayer = LayerMask.NameToLayer("Ground");
-            if (gLayer != -1)
-            {
-                groundLayer = 1 << gLayer;
-            }
-            else if (groundLayer.value == 0)
-            {
-                groundLayer = 1 << LayerMask.NameToLayer("Default");
-            }
-
-            if (groundCheckPoint == null)
-            {
-                Transform childCheck = transform.Find("GroundCheck");
-                groundCheckPoint = childCheck != null ? childCheck : transform;
-            }
-
+            InitGroundLayer();
             SyncGroundCheckWidth();
-            ConfigureBodyCollisionExclusions();
+            ConfigureCollisionExclusions();
         }
 
         private void Start()
         {
-            sceneStairs = Object.FindObjectsByType<StairPlatform>(FindObjectsSortMode.None);
-            UpdateStairCollisions();
+            CacheSceneStairs();
+            UpdateStairsAndPlatforms();
         }
 
         private void OnValidate()
         {
-            int gLayer = LayerMask.NameToLayer("Ground");
-            if (gLayer != -1)
-            {
-                groundLayer = 1 << gLayer;
-            }
-
+            InitGroundLayer();
             SyncGroundCheckWidth();
-            ConfigureBodyCollisionExclusions();
-        }
-
-        private void ConfigureBodyCollisionExclusions()
-        {
-            BoxCollider2D col = bodyCollider != null ? bodyCollider : GetComponent<BoxCollider2D>();
-            if (col == null) return;
-
-            int pLayer = LayerMask.NameToLayer("Player");
-            int eLayer = LayerMask.NameToLayer("Enemy");
-            int mask = 0;
-            if (pLayer != -1) mask |= (1 << pLayer);
-            if (eLayer != -1) mask |= (1 << eLayer);
-            col.excludeLayers = mask;
-
-            if (pLayer != -1 && eLayer != -1)
-            {
-                Physics2D.IgnoreLayerCollision(pLayer, eLayer, true);
-                Physics2D.IgnoreLayerCollision(eLayer, eLayer, true);
-                Physics2D.IgnoreLayerCollision(pLayer, pLayer, true);
-            }
-        }
-
-        private void SyncGroundCheckWidth()
-        {
-            BoxCollider2D col = bodyCollider != null ? bodyCollider : GetComponent<BoxCollider2D>();
-            if (col != null)
-            {
-                float targetWidth = Mathf.Max(0.2f, col.size.x - 0.04f);
-                groundCheckSize = new Vector2(targetWidth, Mathf.Max(0.12f, groundCheckSize.y));
-            }
+            ConfigureCollisionExclusions();
         }
 
         private void OnEnable()
@@ -141,9 +144,12 @@ namespace CROW.Player
 
         private void OnDisable()
         {
-            controls.Newactionmap.Jump.started -= OnJumpStarted;
-            controls.Newactionmap.Jump.canceled -= OnJumpCanceled;
-            controls.Disable();
+            if (controls != null)
+            {
+                controls.Newactionmap.Jump.started -= OnJumpStarted;
+                controls.Newactionmap.Jump.canceled -= OnJumpCanceled;
+                controls.Disable();
+            }
 
             RestoreDroppedPlatforms();
             if (rb != null && !IsDashing)
@@ -154,7 +160,7 @@ namespace CROW.Player
 
         private void OnDestroy()
         {
-            controls.Dispose();
+            controls?.Dispose();
         }
 
         private void Update()
@@ -168,109 +174,14 @@ namespace CROW.Player
                 return;
             }
 
-            Vector2 moveVector = controls.Newactionmap.Newaction.ReadValue<Vector2>();
-            // 2DVector 대각선 입력(W+D, S+D 등) 시 수평 속도가 0.707배로 감속되지 않도록 디지털 정규화
-            horizontalInput = Mathf.Abs(moveVector.x) > 0.1f ? Mathf.Sign(moveVector.x) : 0f;
-            verticalInput = Mathf.Abs(moveVector.y) > 0.1f ? Mathf.Sign(moveVector.y) : 0f;
+            ReadInput();
+            UpdateTimers();
 
-            if (Mathf.Abs(horizontalInput) > 0.01f)
-            {
-                facingDirection = Mathf.Sign(horizontalInput);
-            }
-
-            if (stairEngageGraceTimer > 0f)
-            {
-                stairEngageGraceTimer -= Time.deltaTime;
-            }
-
-            // 하향 관통(S키) 타이머 갱신
-            if (dropThroughTimer > 0f)
-            {
-                dropThroughTimer -= Time.deltaTime;
-                if (dropThroughTimer <= 0f)
-                {
-                    dropThroughTimer = 0f;
-                    RestoreDroppedPlatforms();
-                    UpdateStairCollisions();
-                }
-            }
-
-            // 계단 / 계단 위 2층 발판 / 관통 발판 위에서 S키 입력 시 아래로 하향 통과
+            // S키 입력 시 하향 관통 (계단/발판 낙하)
             if (!IsDashing && !IsStaggered && verticalInput < -0.5f && dropThroughTimer <= 0f)
             {
                 TryTriggerDropThrough();
             }
-
-            if (isGrounded)
-            {
-                coyoteTimeCounter = coyoteTime;
-            }
-            else
-            {
-                coyoteTimeCounter -= Time.deltaTime;
-            }
-
-            if (jumpBufferCounter > 0f)
-            {
-                jumpBufferCounter -= Time.deltaTime;
-            }
-        }
-
-        public bool IsGrounded => isGrounded;
-        public bool IsDashing { get; set; }
-        public bool IsStaggered { get; set; }
-        public bool IsInputBlocked { get; set; }
-        public float FacingDirection
-        {
-            get => facingDirection;
-            set => facingDirection = value >= 0f ? 1f : -1f;
-        }
-
-        public void ClearJumpBuffer()
-        {
-            jumpBufferCounter = 0f;
-        }
-
-        public void RefreshGrounded()
-        {
-            UpdateStairCollisions();
-            CheckGrounded();
-        }
-
-        public void ResetToSpawn()
-        {
-            if (bodyCollider == null) bodyCollider = GetComponent<BoxCollider2D>();
-            if (rb == null) rb = GetComponent<Rigidbody2D>();
-            if (knockbackReceiver == null) knockbackReceiver = GetComponent<KnockbackReceiver>();
-
-            RestoreDroppedPlatforms();
-            dropThroughTimer = 0f;
-            stairClimbEngaged = false;
-            stairEngageGraceTimer = 0f;
-            coyoteTimeCounter = 0f;
-            jumpBufferCounter = 0f;
-            isJumping = false;
-            IsDashing = false;
-            IsStaggered = false;
-            IsInputBlocked = false;
-            facingDirection = 1f;
-
-            if (knockbackReceiver != null)
-            {
-                knockbackReceiver.ClearKnockback();
-            }
-
-            transform.position = spawnPosition;
-            if (rb != null)
-            {
-                rb.simulated = true;
-                rb.position = spawnPosition;
-                rb.linearVelocity = Vector2.zero;
-                rb.gravityScale = defaultGravityScale;
-            }
-
-            UpdateStairCollisions();
-            CheckGrounded();
         }
 
         private void FixedUpdate()
@@ -278,9 +189,10 @@ namespace CROW.Player
             if (IsDashing) return;
 
             bool wasGrounded = isGrounded;
-            UpdateStairCollisions();
+            UpdateStairsAndPlatforms();
             CheckGrounded();
 
+            // 지상에서 완만한 경사/계단을 내려갈 때 튀지 않도록 스냅
             if (wasGrounded && !isGrounded && !isJumping && dropThroughTimer <= 0f)
             {
                 TrySnapToGround();
@@ -292,95 +204,190 @@ namespace CROW.Player
                 return;
             }
 
-            HandleHorizontalMovement();
+            HandleMovement();
             HandleJump();
         }
+        #endregion
 
-        private void EnsureComponents()
+        #region Input & Timers
+        private void ReadInput()
         {
-            if (rb == null) rb = GetComponent<Rigidbody2D>();
-            if (bodyCollider == null) bodyCollider = GetComponent<BoxCollider2D>();
-            if (knockbackReceiver == null) knockbackReceiver = GetComponent<KnockbackReceiver>();
-            if (groundCheckPoint == null)
+            Vector2 raw = controls.Newactionmap.Newaction.ReadValue<Vector2>();
+            horizontalInput = Mathf.Abs(raw.x) > 0.1f ? Mathf.Sign(raw.x) : 0f;
+            verticalInput = Mathf.Abs(raw.y) > 0.1f ? Mathf.Sign(raw.y) : 0f;
+
+            if (Mathf.Abs(horizontalInput) > 0.01f)
             {
-                Transform gc = transform.Find("GroundCheck");
-                if (gc != null) groundCheckPoint = gc;
+                facingDirection = Mathf.Sign(horizontalInput);
             }
         }
 
-        private void UpdateStairCollisions()
+        private void UpdateTimers()
+        {
+            if (stairEngageGraceTimer > 0f) stairEngageGraceTimer -= Time.deltaTime;
+
+            if (dropThroughTimer > 0f)
+            {
+                dropThroughTimer -= Time.deltaTime;
+                if (dropThroughTimer <= 0f)
+                {
+                    dropThroughTimer = 0f;
+                    RestoreDroppedPlatforms();
+                    UpdateStairsAndPlatforms();
+                }
+            }
+
+            if (isGrounded) coyoteTimeCounter = coyoteTime;
+            else coyoteTimeCounter -= Time.deltaTime;
+
+            if (jumpBufferCounter > 0f) jumpBufferCounter -= Time.deltaTime;
+        }
+
+        private void OnJumpStarted(InputAction.CallbackContext context)
+        {
+            if (IsDashing || IsInputBlocked) return;
+            jumpBufferCounter = jumpBufferTime;
+        }
+
+        private void OnJumpCanceled(InputAction.CallbackContext context)
+        {
+            if (isJumping && rb.linearVelocity.y > 0f)
+            {
+                rb.linearVelocity = new Vector2(rb.linearVelocity.x, rb.linearVelocity.y * jumpCutMultiplier);
+                isJumping = false;
+            }
+        }
+        #endregion
+
+        #region Movement & Jump Solvers
+        private void HandleMovement()
+        {
+            if (isGrounded && !isJumping && dropThroughTimer <= 0f)
+            {
+                Vector2 slopeNormal = GetGroundNormal();
+                bool onSlope = slopeNormal.y < 0.995f && slopeNormal.y > 0.7f;
+
+                // 정지 시 (Zero-Slide: 미끄러짐 완전 차단)
+                if (Mathf.Abs(horizontalInput) < 0.01f)
+                {
+                    rb.gravityScale = onSlope ? 0f : defaultGravityScale;
+                    rb.linearVelocity = onSlope ? Vector2.zero : new Vector2(0f, Mathf.Min(rb.linearVelocity.y, 0f));
+                    return;
+                }
+
+                rb.gravityScale = defaultGravityScale;
+                Vector2 tangent = new Vector2(slopeNormal.y, -slopeNormal.x).normalized;
+                rb.linearVelocity = tangent * (horizontalInput * moveSpeed);
+                return;
+            }
+
+            // 공중 이동
+            rb.gravityScale = defaultGravityScale;
+            rb.linearVelocity = new Vector2(horizontalInput * moveSpeed, rb.linearVelocity.y);
+        }
+
+        private void HandleJump()
+        {
+            if (jumpBufferCounter > 0f && coyoteTimeCounter > 0f)
+            {
+                rb.gravityScale = defaultGravityScale;
+                rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce);
+                jumpBufferCounter = 0f;
+                coyoteTimeCounter = 0f;
+                isJumping = true;
+            }
+        }
+        #endregion
+
+        #region Stairs & One-Way Platform Controller
+        private void UpdateStairsAndPlatforms()
         {
             EnsureComponents();
             if (bodyCollider == null) return;
-            if (sceneStairs == null || sceneStairs.Length == 0)
-            {
-                sceneStairs = Object.FindObjectsByType<StairPlatform>(FindObjectsSortMode.None);
-            }
+            CacheSceneStairs();
 
             Vector2 feetPos = transform.position;
-            float halfWidth = bodyCollider.size.x * 0.5f;
-
             bool anyStairClimbing = false;
 
-            for (int i = 0; i < sceneStairs.Length; i++)
+            if (sceneStairs != null)
             {
-                StairPlatform stair = sceneStairs[i];
-                if (stair == null || stair.StairCollider == null) continue;
-
-                if (dropThroughTimer > 0f)
+                for (int i = 0; i < sceneStairs.Length; i++)
                 {
-                    stairClimbEngaged = false;
-                    stairEngageGraceTimer = 0f;
-                    Physics2D.IgnoreCollision(bodyCollider, stair.StairCollider, true);
-                    continue;
-                }
+                    StairPlatform stair = sceneStairs[i];
+                    if (stair == null || stair.StairCollider == null) continue;
 
-                Bounds sBounds = stair.StairCollider.bounds;
-                float ascendDir = stair.AscendDirectionX;
-                bool inStairHorizontal = (feetPos.x >= sBounds.min.x - 0.2f && feetPos.x <= sBounds.max.x + 0.2f);
+                    // 하향 낙하 중일 때는 계단 충돌 완전 무시
+                    if (dropThroughTimer > 0f)
+                    {
+                        stairClimbEngaged = false;
+                        stairEngageGraceTimer = 0f;
+                        Physics2D.IgnoreCollision(bodyCollider, stair.StairCollider, true);
+                        continue;
+                    }
 
-                // 1층 진입부에서 W키를 누르고 있으면 계단 탑승 활성화
-                if (verticalInput > 0.35f && stair.IsNearBottomEntry(feetPos, horizontalInput))
-                {
-                    stairClimbEngaged = true;
-                    stairEngageGraceTimer = 0.35f;
-                }
+                    Bounds sBounds = stair.StairCollider.bounds;
+                    float ascendDir = stair.AscendDirectionX;
+                    bool inStairHorizontal = (feetPos.x >= sBounds.min.x - 0.8f && feetPos.x <= sBounds.max.x + 0.8f);
 
-                // 박스 콜라이더 중 계단 경사면과 실제로 맞닿는 모서리 X 좌표 기준 표면 높이 계산
-                float leadingFootX = feetPos.x + ascendDir * halfWidth;
-                float surfaceY = stair.GetSurfaceYAt(leadingFootX);
-                bool aboveStairBase = feetPos.y > stair.BottomY + 0.04f;
-                bool nearOrAboveSlope = aboveStairBase && feetPos.y >= surfaceY - 0.22f;
+                    // 1. 1층 하단 진입부에서 W키 입력 시 계단 탑승 활성화
+                    if (verticalInput > 0.35f && stair.IsNearBottomEntry(feetPos, horizontalInput))
+                    {
+                        stairClimbEngaged = true;
+                        stairEngageGraceTimer = 0.5f;
+                    }
 
-                // 이미 계단 경사면 위에 올라타 있는 경우 탑승 유지 (W키를 떼고 D키만 눌러도 자연스럽게 등판)
-                if (inStairHorizontal && nearOrAboveSlope)
-                {
-                    stairClimbEngaged = true;
-                }
+                    // 2. 2층 상단 진입부에서 S키 + 계단 하강 이동 시 계단 탑승 활성화
+                    float topEntryX = ascendDir > 0f ? sBounds.max.x : sBounds.min.x;
+                    bool nearTopEntry = Mathf.Abs(feetPos.x - topEntryX) <= 1.0f && Mathf.Abs(feetPos.y - stair.TopY) <= 0.45f;
+                    bool movingDownStair = horizontalInput * -ascendDir > 0.1f;
+                    if (verticalInput < -0.35f && nearTopEntry && movingDownStair)
+                    {
+                        stairClimbEngaged = true;
+                        stairEngageGraceTimer = 0.5f;
+                    }
 
-                // 1층 바닥으로 완전히 내려왔고 W키/유예 타이머가 없다면 계단 탑승 해제 (1층 통과 모드)
-                if (!aboveStairBase && verticalInput <= 0.35f && stairEngageGraceTimer <= 0f)
-                {
-                    stairClimbEngaged = false;
-                }
+                    // 3. 점프/체공 중 계단 경사면 위로 하강 착지 시 계단 탑승 활성화 (Jump Landing)
+                    float surfaceY = stair.GetSurfaceYAt(feetPos.x);
+                    bool fallingOntoStair = (!isGrounded || isJumping || feetPos.y > stair.BottomY + 0.2f) &&
+                                            rb != null && rb.linearVelocity.y <= 0.1f &&
+                                            inStairHorizontal &&
+                                            feetPos.y >= surfaceY - 0.12f &&
+                                            feetPos.y <= surfaceY + 0.45f;
+                    if (fallingOntoStair && dropThroughTimer <= 0f)
+                    {
+                        stairClimbEngaged = true;
+                        stairEngageGraceTimer = 0.35f;
+                    }
 
-                // 계단 정상에 완전히 도달하여 2층 바닥에 올라선 경우 탑승 해제 (2층 착지)
-                if (feetPos.y >= stair.TopY - 0.05f)
-                {
-                    stairClimbEngaged = false;
-                }
+                    // 4. 계단 탑승 유지 및 탈출 조건
+                    if (stairClimbEngaged)
+                    {
+                        // 2층 정상 도착 시 탑승 해제 (2층 착지)
+                        if (feetPos.y >= stair.TopY - 0.05f && horizontalInput * ascendDir > 0.1f)
+                        {
+                            stairClimbEngaged = false;
+                        }
+                        // 계단 가로 영역을 완전히 벗어난 경우 (유예 타이머 만료 후)
+                        else if (!inStairHorizontal && stairEngageGraceTimer <= 0f)
+                        {
+                            stairClimbEngaged = false;
+                        }
+                        // 1층 바닥으로 완전히 내려와 W키도 없고 유예 타이머도 만료된 경우
+                        else if (feetPos.y <= stair.BottomY + 0.04f && verticalInput <= 0.35f && stairEngageGraceTimer <= 0f)
+                        {
+                            stairClimbEngaged = false;
+                        }
+                    }
 
-                bool shouldCollideWithStair = stairClimbEngaged || (inStairHorizontal && nearOrAboveSlope);
-                Physics2D.IgnoreCollision(bodyCollider, stair.StairCollider, !shouldCollideWithStair);
+                    // 기본값은 평지 통과(Ignore=true), W/S로 탑승했을 때만 계단 충돌 활성화(Ignore=false)
+                    bool shouldCollide = stairClimbEngaged;
+                    Physics2D.IgnoreCollision(bodyCollider, stair.StairCollider, !shouldCollide);
 
-                if (shouldCollideWithStair)
-                {
-                    anyStairClimbing = true;
+                    if (shouldCollide) anyStairClimbing = true;
                 }
             }
 
-            // 2층 관통 발판(PlatformEffector2D)과의 동적 관통 충돌 제어
-            // 계단을 등판하는 중에는 플레이어의 발이 발판 상단면에 도달하기 전까지 충돌 무시 (상향 관통)
+            // 계단을 등판하는 중에는 머리 위의 2층 관통 발판 하부 모서리에 걸리지 않도록 상향 관통 보장
             if (dropThroughTimer <= 0f)
             {
                 Vector2 scanCenter = (Vector2)transform.position + new Vector2(0f, 0.5f);
@@ -420,11 +427,7 @@ namespace CROW.Player
                 StairPlatform stair = col.GetComponent<StairPlatform>();
                 if (stair != null)
                 {
-                    // 이미 무시 중인 1층 계단 아래를 지나가는 중이면 하향 낙하 발동 대상에서 제외
-                    if (!Physics2D.GetIgnoreCollision(bodyCollider, col))
-                    {
-                        foundDropTarget = true;
-                    }
+                    if (!Physics2D.GetIgnoreCollision(bodyCollider, col)) foundDropTarget = true;
                 }
                 else if (col.usedByEffector)
                 {
@@ -435,15 +438,15 @@ namespace CROW.Player
 
             if (!foundDropTarget) return;
 
-            // 이어 붙여진 인접 2층 관통 발판 경계에서 대각선 하강 시 걸리지 않도록 주변 발판도 함께 일시 무시
+            // 인접 발판도 함께 무시
             Vector2 adjacentScanSize = new Vector2(bodyCollider.size.x + 2.5f, 0.4f);
             int adjCount = Physics2D.OverlapBox(scanCenter, adjacentScanSize, 0f, ContactFilter2D.noFilter, OverlapResults);
             for (int i = 0; i < adjCount; i++)
             {
                 Collider2D adjCol = OverlapResults[i];
-                if (adjCol == null || adjCol == bodyCollider || adjCol.isTrigger) continue;
-                if (((1 << adjCol.gameObject.layer) & groundLayer.value) == 0) continue;
-                if (adjCol.usedByEffector && adjCol.GetComponent<StairPlatform>() == null)
+                if (adjCol != null && adjCol != bodyCollider && !adjCol.isTrigger &&
+                    ((1 << adjCol.gameObject.layer) & groundLayer.value) != 0 &&
+                    adjCol.usedByEffector && adjCol.GetComponent<StairPlatform>() == null)
                 {
                     IgnorePlatformTemporarily(adjCol);
                 }
@@ -451,7 +454,7 @@ namespace CROW.Player
 
             stairClimbEngaged = false;
             dropThroughTimer = dropThroughDuration;
-            UpdateStairCollisions();
+            UpdateStairsAndPlatforms();
 
             isGrounded = false;
             isJumping = false;
@@ -464,10 +467,7 @@ namespace CROW.Player
         {
             if (platformCol == null || bodyCollider == null) return;
             Physics2D.IgnoreCollision(bodyCollider, platformCol, true);
-            if (!droppedPlatforms.Contains(platformCol))
-            {
-                droppedPlatforms.Add(platformCol);
-            }
+            if (!droppedPlatforms.Contains(platformCol)) droppedPlatforms.Add(platformCol);
         }
 
         private void RestoreDroppedPlatforms()
@@ -476,10 +476,7 @@ namespace CROW.Player
             {
                 for (int i = 0; i < droppedPlatforms.Count; i++)
                 {
-                    if (droppedPlatforms[i] != null)
-                    {
-                        Physics2D.IgnoreCollision(bodyCollider, droppedPlatforms[i], false);
-                    }
+                    if (droppedPlatforms[i] != null) Physics2D.IgnoreCollision(bodyCollider, droppedPlatforms[i], false);
                 }
             }
             droppedPlatforms.Clear();
@@ -491,7 +488,9 @@ namespace CROW.Player
             if (col.GetComponent<StairPlatform>() != null) return false;
             return col.bounds.max.y > transform.position.y + 0.05f;
         }
+        #endregion
 
+        #region Ground & Slope Detection
         private void CheckGrounded()
         {
             Vector2 checkPosition = groundCheckPoint != null ? (Vector2)groundCheckPoint.position : (Vector2)transform.position;
@@ -509,7 +508,7 @@ namespace CROW.Player
                 if (bodyCollider != null && Physics2D.GetIgnoreCollision(bodyCollider, hit)) continue;
                 if (IsOneWayAboveFeet(hit)) continue;
 
-                // 아래에서 위로 점프하여 One-Way 발판을 뚫고 올라가는 중일 때만 접지 유예
+                // 점프하여 아래에서 위로 One-Way 발판을 뚫고 통과할 때만 일시 유예
                 bool isStair = hit.GetComponent<StairPlatform>() != null;
                 if (hit.usedByEffector && !isStair && isJumping && rb.linearVelocity.y > 0.25f) continue;
 
@@ -518,11 +517,43 @@ namespace CROW.Player
             }
 
             isGrounded = foundGround;
+            if (isGrounded && rb.linearVelocity.y <= 0.05f) isJumping = false;
+        }
 
-            if (isGrounded && rb.linearVelocity.y <= 0.05f)
+        private Vector2 GetGroundNormal()
+        {
+            float castWidth = bodyCollider != null ? Mathf.Max(0.2f, bodyCollider.size.x - 0.04f) : 0.56f;
+            Vector2 origin = (Vector2)transform.position + Vector2.up * 0.25f;
+            RaycastHit2D[] hits = Physics2D.BoxCastAll(origin, new Vector2(castWidth, 0.08f), 0f, Vector2.down, 0.42f, groundLayer);
+
+            float bestDistance = float.MaxValue;
+            Vector2 bestNormal = Vector2.up;
+
+            for (int i = 0; i < hits.Length; i++)
             {
-                isJumping = false;
+                Collider2D col = hits[i].collider;
+                if (col == null || col == bodyCollider || col.isTrigger || col.transform.IsChildOf(transform)) continue;
+                if (bodyCollider != null && Physics2D.GetIgnoreCollision(bodyCollider, col)) continue;
+                if (IsOneWayAboveFeet(col)) continue;
+                if (hits[i].normal.y <= 0.7f) continue;
+
+                // 계단 탑승 중에는 계단 경사면 법선을 최우선 적용하여 등판 속도 보장
+                bool isStair = col.GetComponent<StairPlatform>() != null;
+                if (stairClimbEngaged && isStair)
+                {
+                    bestNormal = hits[i].normal;
+                    break;
+                }
+
+                if (hits[i].distance < bestDistance - 0.01f ||
+                    (Mathf.Abs(hits[i].distance - bestDistance) <= 0.01f && hits[i].normal.y > bestNormal.y))
+                {
+                    bestDistance = hits[i].distance;
+                    bestNormal = hits[i].normal;
+                }
             }
+
+            return bestNormal;
         }
 
         private void TrySnapToGround()
@@ -554,7 +585,6 @@ namespace CROW.Player
 
             if (found)
             {
-                // origin 중심(+0.1)에서 박스 하단(-0.04)이 +0.06 위치이므로, bestDistance - 0.06 만큼 아래가 실제 지면
                 float snapDeltaY = bestDistance - 0.06f;
                 if (snapDeltaY > 0.001f && snapDeltaY <= 0.2f)
                 {
@@ -563,113 +593,64 @@ namespace CROW.Player
                 }
             }
         }
+        #endregion
 
-        private void HandleHorizontalMovement()
+        #region Helpers & Physics Setup
+        private void EnsureComponents()
         {
-            if (isGrounded && !isJumping && dropThroughTimer <= 0f)
+            if (rb == null) rb = GetComponent<Rigidbody2D>();
+            if (bodyCollider == null) bodyCollider = GetComponent<BoxCollider2D>();
+            if (knockbackReceiver == null) knockbackReceiver = GetComponent<KnockbackReceiver>();
+            if (groundCheckPoint == null)
             {
-                Vector2 slopeNormal = GetGroundNormal();
-                bool onSlope = slopeNormal.y < 0.995f && slopeNormal.y > 0.7f;
-
-                if (Mathf.Abs(horizontalInput) < 0.01f)
-                {
-                    // 계단 위 정지 시 미끄러짐 완전 차단 (Zero-Slide)
-                    rb.gravityScale = onSlope ? 0f : defaultGravityScale;
-                    rb.linearVelocity = onSlope ? Vector2.zero : new Vector2(0f, Mathf.Min(rb.linearVelocity.y, 0f));
-                    return;
-                }
-
-                rb.gravityScale = defaultGravityScale;
-                Vector2 tangent = new Vector2(slopeNormal.y, -slopeNormal.x).normalized;
-                rb.linearVelocity = tangent * (horizontalInput * moveSpeed);
-                return;
-            }
-
-            rb.gravityScale = defaultGravityScale;
-            rb.linearVelocity = new Vector2(horizontalInput * moveSpeed, rb.linearVelocity.y);
-        }
-
-        private Vector2 GetGroundNormal()
-        {
-            float castWidth = bodyCollider != null ? Mathf.Max(0.2f, bodyCollider.size.x - 0.04f) : 0.56f;
-            Vector2 origin = (Vector2)transform.position + Vector2.up * 0.25f;
-            RaycastHit2D[] hits = Physics2D.BoxCastAll(origin, new Vector2(castWidth, 0.08f), 0f, Vector2.down, 0.42f, groundLayer);
-
-            float bestDistance = float.MaxValue;
-            Vector2 bestNormal = Vector2.up;
-
-            for (int i = 0; i < hits.Length; i++)
-            {
-                Collider2D col = hits[i].collider;
-                if (col == null || col == bodyCollider || col.isTrigger || col.transform.IsChildOf(transform)) continue;
-                if (bodyCollider != null && Physics2D.GetIgnoreCollision(bodyCollider, col)) continue;
-                if (IsOneWayAboveFeet(col)) continue;
-                if (hits[i].normal.y <= 0.7f) continue;
-
-                // 가장 먼저 닿는(가장 높은) 지지면의 법선을 선택하되, 동일 거리 접합부에서는 평지 법선 우선
-                if (hits[i].distance < bestDistance - 0.01f ||
-                    (Mathf.Abs(hits[i].distance - bestDistance) <= 0.01f && hits[i].normal.y > bestNormal.y))
-                {
-                    bestDistance = hits[i].distance;
-                    bestNormal = hits[i].normal;
-                }
-            }
-
-            return bestNormal;
-        }
-
-        private void HandleJump()
-        {
-            if (jumpBufferCounter > 0f && coyoteTimeCounter > 0f)
-            {
-                rb.gravityScale = defaultGravityScale;
-                rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce);
-                jumpBufferCounter = 0f;
-                coyoteTimeCounter = 0f;
-                isJumping = true;
+                Transform gc = transform.Find("GroundCheck");
+                if (gc != null) groundCheckPoint = gc;
             }
         }
 
-        private bool IsEnteringStairWithW()
+        private void CacheSceneStairs()
         {
-            if (sceneStairs == null) return false;
-            Vector2 feetPos = transform.position;
-            Vector2 rawMove = controls.Newactionmap.Newaction.ReadValue<Vector2>();
-            float moveX = Mathf.Abs(rawMove.x) > 0.1f ? Mathf.Sign(rawMove.x) : 0f;
-
-            for (int i = 0; i < sceneStairs.Length; i++)
+            if (sceneStairs == null || sceneStairs.Length == 0)
             {
-                StairPlatform stair = sceneStairs[i];
-                if (stair != null && stair.IsNearBottomEntry(feetPos, moveX))
-                {
-                    return true;
-                }
+                sceneStairs = Object.FindObjectsByType<StairPlatform>(FindObjectsSortMode.None);
             }
-
-            return false;
         }
 
-        private void OnJumpStarted(InputAction.CallbackContext context)
+        private void InitGroundLayer()
         {
-            if (IsDashing || IsInputBlocked) return;
-
-            // 계단 1층 진입부에서 W키 입력 시 점프 대신 계단 탑승으로 전환 (Space키는 언제든 점프 가능)
-            if (context.control != null && context.control.name == "w" && IsEnteringStairWithW())
-            {
-                stairClimbEngaged = true;
-                stairEngageGraceTimer = 0.25f;
-                return;
-            }
-
-            jumpBufferCounter = jumpBufferTime;
+            int gLayer = LayerMask.NameToLayer("Ground");
+            if (gLayer != -1) groundLayer = 1 << gLayer;
+            else if (groundLayer.value == 0) groundLayer = 1 << LayerMask.NameToLayer("Default");
         }
 
-        private void OnJumpCanceled(InputAction.CallbackContext context)
+        private void ConfigureCollisionExclusions()
         {
-            if (isJumping && rb.linearVelocity.y > 0f)
+            BoxCollider2D col = bodyCollider != null ? bodyCollider : GetComponent<BoxCollider2D>();
+            if (col == null) return;
+
+            int pLayer = LayerMask.NameToLayer("Player");
+            int eLayer = LayerMask.NameToLayer("Enemy");
+            int mask = 0;
+            if (pLayer != -1) mask |= (1 << pLayer);
+            if (eLayer != -1) mask |= (1 << eLayer);
+            col.excludeLayers = mask;
+
+            if (pLayer != -1 && eLayer != -1)
             {
-                rb.linearVelocity = new Vector2(rb.linearVelocity.x, rb.linearVelocity.y * jumpCutMultiplier);
-                isJumping = false;
+                Physics2D.IgnoreLayerCollision(pLayer, eLayer, true);
+                Physics2D.IgnoreLayerCollision(eLayer, eLayer, true);
+                Physics2D.IgnoreLayerCollision(pLayer, pLayer, true);
+            }
+        }
+
+        private void SyncGroundCheckWidth()
+        {
+            BoxCollider2D col = bodyCollider != null ? bodyCollider : GetComponent<BoxCollider2D>();
+            if (col != null)
+            {
+                float totalWidth = col.size.x + 2f * col.edgeRadius;
+                float targetWidth = Mathf.Max(0.2f, totalWidth - 0.04f);
+                groundCheckSize = new Vector2(targetWidth, Mathf.Max(0.12f, groundCheckSize.y));
             }
         }
 
@@ -679,5 +660,6 @@ namespace CROW.Player
             Gizmos.color = isGrounded ? Color.green : Color.red;
             Gizmos.DrawWireCube(point.position, groundCheckSize);
         }
+        #endregion
     }
 }

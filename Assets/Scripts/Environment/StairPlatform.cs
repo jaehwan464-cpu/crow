@@ -51,10 +51,10 @@ namespace CROW.Environment
             float entryX = BottomEntryX;
             float ascendDir = AscendDirectionX;
 
-            // 진입점 앞쪽 1.15m ~ 계단 안쪽 0.65m 범위 & 바닥 높이 근처
+            // 진입점 앞쪽 1.5m ~ 계단 안쪽 1.5m 범위 & 바닥 높이 근처
             float signedDeltaX = (playerFeetPos.x - entryX) * ascendDir;
-            bool inHorizontalWindow = signedDeltaX >= -1.15f && signedDeltaX <= 0.65f;
-            bool nearBottomHeight = Mathf.Abs(playerFeetPos.y - BottomY) <= 0.35f;
+            bool inHorizontalWindow = signedDeltaX >= -1.5f && signedDeltaX <= 1.5f;
+            bool nearBottomHeight = Mathf.Abs(playerFeetPos.y - BottomY) <= 0.6f;
             bool notMovingAway = moveInputX * ascendDir >= -0.1f;
 
             return inHorizontalWindow && nearBottomHeight && notMovingAway;

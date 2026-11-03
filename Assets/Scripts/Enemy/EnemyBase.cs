@@ -176,8 +176,8 @@ namespace CROW.Enemy
                     activeStair = null;
                 }
 
-                // 계단 탑승 중이거나 경사면 위에 있을 때만 충돌 활성화, 그 외 1층 평지 이동 시에는 무시(통과)
-                bool shouldCollide = isClimbingStairs || nearOrAboveSlope;
+                // 계단 탑승 중일 때만 충돌 활성화, 그 외 1층 평지 이동 시에는 무시(통과)
+                bool shouldCollide = isClimbingStairs;
                 Physics2D.IgnoreCollision(col, stair.StairCollider, !shouldCollide);
             }
 
