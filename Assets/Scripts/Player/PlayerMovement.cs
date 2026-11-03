@@ -47,7 +47,8 @@ namespace CROW.Player
         private float dropThroughTimer;
         private float stairEngageGraceTimer;
 
-        private bool stairClimbEngaged;
+        private StairPlatform activeStair;
+        private bool stairClimbEngaged => activeStair != null;
         private bool isGrounded;
         private bool isJumping;
         #endregion
@@ -77,7 +78,7 @@ namespace CROW.Player
             RestoreDroppedPlatforms();
 
             dropThroughTimer = 0f;
-            stairClimbEngaged = false;
+            activeStair = null;
             stairEngageGraceTimer = 0f;
             coyoteTimeCounter = 0f;
             jumpBufferCounter = 0f;
@@ -309,82 +310,103 @@ namespace CROW.Player
             Vector2 feetPos = transform.position;
             bool anyStairClimbing = false;
 
-            if (sceneStairs != null)
+            if (dropThroughTimer > 0f)
             {
+                activeStair = null;
+                stairEngageGraceTimer = 0f;
+                if (sceneStairs != null)
+                {
+                    for (int i = 0; i < sceneStairs.Length; i++)
+                    {
+                        if (sceneStairs[i] != null && sceneStairs[i].StairCollider != null)
+                        {
+                            Physics2D.IgnoreCollision(bodyCollider, sceneStairs[i].StairCollider, true);
+                        }
+                    }
+                }
+            }
+            else if (sceneStairs != null)
+            {
+                // 탑승 중인 계단이 없을 때는 진입 가능한 계단을 탐색
+                if (activeStair == null)
+                {
+                    for (int i = 0; i < sceneStairs.Length; i++)
+                    {
+                        StairPlatform stair = sceneStairs[i];
+                        if (stair == null || stair.StairCollider == null) continue;
+
+                        Bounds sBounds = stair.StairCollider.bounds;
+                        float ascendDir = stair.AscendDirectionX;
+                        bool inStairHorizontal = (feetPos.x >= sBounds.min.x - 0.8f && feetPos.x <= sBounds.max.x + 0.8f);
+
+                        // 1. 하단 진입부에서 W키 입력 시 계단 탑승 활성화
+                        if (verticalInput > 0.35f && stair.IsNearBottomEntry(feetPos, horizontalInput))
+                        {
+                            activeStair = stair;
+                            stairEngageGraceTimer = 0.5f;
+                            break;
+                        }
+
+                        // 2. 상단 진입부에서 S키 + 계단 하강 이동 시 계단 탑승 활성화
+                        float topEntryX = ascendDir > 0f ? sBounds.max.x : sBounds.min.x;
+                        bool nearTopEntry = Mathf.Abs(feetPos.x - topEntryX) <= 1.0f && Mathf.Abs(feetPos.y - stair.TopY) <= 0.45f;
+                        bool movingDownStair = horizontalInput * -ascendDir > 0.1f;
+                        if (verticalInput < -0.35f && nearTopEntry && movingDownStair)
+                        {
+                            activeStair = stair;
+                            stairEngageGraceTimer = 0.5f;
+                            break;
+                        }
+
+                        // 3. 점프/체공 중 계단 경사면 위로 하강 착지 시 계단 탑승 활성화 (Jump Landing)
+                        float surfaceY = stair.GetSurfaceYAt(feetPos.x);
+                        bool fallingOntoStair = (!isGrounded || isJumping || feetPos.y > stair.BottomY + 0.2f) &&
+                                                rb != null && rb.linearVelocity.y <= 0.1f &&
+                                                inStairHorizontal &&
+                                                feetPos.y >= surfaceY - 0.12f &&
+                                                feetPos.y <= surfaceY + 0.45f;
+                        if (fallingOntoStair)
+                        {
+                            activeStair = stair;
+                            stairEngageGraceTimer = 0.35f;
+                            break;
+                        }
+                    }
+                }
+                else
+                {
+                    // 현재 탑승 중인 계단 탈출/착지 조건 검사
+                    Bounds aBounds = activeStair.StairCollider.bounds;
+                    float ascendDir = activeStair.AscendDirectionX;
+                    bool inStairHorizontal = (feetPos.x >= aBounds.min.x - 0.8f && feetPos.x <= aBounds.max.x + 0.8f);
+
+                    // 계단 정상 도착 시 탑승 해제 (상단 착지)
+                    if (feetPos.y >= activeStair.TopY - 0.05f && horizontalInput * ascendDir > 0.1f)
+                    {
+                        activeStair = null;
+                    }
+                    // 계단 가로 영역을 완전히 벗어난 경우 (유예 타이머 만료 후)
+                    else if (!inStairHorizontal && stairEngageGraceTimer <= 0f)
+                    {
+                        activeStair = null;
+                    }
+                    // 바닥으로 완전히 내려와 W키도 없고 유예 타이머도 만료된 경우
+                    else if (feetPos.y <= activeStair.BottomY + 0.04f && verticalInput <= 0.35f && stairEngageGraceTimer <= 0f)
+                    {
+                        activeStair = null;
+                    }
+                }
+
+                // 현재 탑승 중인 계단만 충돌을 켜고, 나머지 계단은 모두 충돌 무시(통과)
                 for (int i = 0; i < sceneStairs.Length; i++)
                 {
                     StairPlatform stair = sceneStairs[i];
                     if (stair == null || stair.StairCollider == null) continue;
-
-                    // 하향 낙하 중일 때는 계단 충돌 완전 무시
-                    if (dropThroughTimer > 0f)
-                    {
-                        stairClimbEngaged = false;
-                        stairEngageGraceTimer = 0f;
-                        Physics2D.IgnoreCollision(bodyCollider, stair.StairCollider, true);
-                        continue;
-                    }
-
-                    Bounds sBounds = stair.StairCollider.bounds;
-                    float ascendDir = stair.AscendDirectionX;
-                    bool inStairHorizontal = (feetPos.x >= sBounds.min.x - 0.8f && feetPos.x <= sBounds.max.x + 0.8f);
-
-                    // 1. 1층 하단 진입부에서 W키 입력 시 계단 탑승 활성화
-                    if (verticalInput > 0.35f && stair.IsNearBottomEntry(feetPos, horizontalInput))
-                    {
-                        stairClimbEngaged = true;
-                        stairEngageGraceTimer = 0.5f;
-                    }
-
-                    // 2. 2층 상단 진입부에서 S키 + 계단 하강 이동 시 계단 탑승 활성화
-                    float topEntryX = ascendDir > 0f ? sBounds.max.x : sBounds.min.x;
-                    bool nearTopEntry = Mathf.Abs(feetPos.x - topEntryX) <= 1.0f && Mathf.Abs(feetPos.y - stair.TopY) <= 0.45f;
-                    bool movingDownStair = horizontalInput * -ascendDir > 0.1f;
-                    if (verticalInput < -0.35f && nearTopEntry && movingDownStair)
-                    {
-                        stairClimbEngaged = true;
-                        stairEngageGraceTimer = 0.5f;
-                    }
-
-                    // 3. 점프/체공 중 계단 경사면 위로 하강 착지 시 계단 탑승 활성화 (Jump Landing)
-                    float surfaceY = stair.GetSurfaceYAt(feetPos.x);
-                    bool fallingOntoStair = (!isGrounded || isJumping || feetPos.y > stair.BottomY + 0.2f) &&
-                                            rb != null && rb.linearVelocity.y <= 0.1f &&
-                                            inStairHorizontal &&
-                                            feetPos.y >= surfaceY - 0.12f &&
-                                            feetPos.y <= surfaceY + 0.45f;
-                    if (fallingOntoStair && dropThroughTimer <= 0f)
-                    {
-                        stairClimbEngaged = true;
-                        stairEngageGraceTimer = 0.35f;
-                    }
-
-                    // 4. 계단 탑승 유지 및 탈출 조건
-                    if (stairClimbEngaged)
-                    {
-                        // 2층 정상 도착 시 탑승 해제 (2층 착지)
-                        if (feetPos.y >= stair.TopY - 0.05f && horizontalInput * ascendDir > 0.1f)
-                        {
-                            stairClimbEngaged = false;
-                        }
-                        // 계단 가로 영역을 완전히 벗어난 경우 (유예 타이머 만료 후)
-                        else if (!inStairHorizontal && stairEngageGraceTimer <= 0f)
-                        {
-                            stairClimbEngaged = false;
-                        }
-                        // 1층 바닥으로 완전히 내려와 W키도 없고 유예 타이머도 만료된 경우
-                        else if (feetPos.y <= stair.BottomY + 0.04f && verticalInput <= 0.35f && stairEngageGraceTimer <= 0f)
-                        {
-                            stairClimbEngaged = false;
-                        }
-                    }
-
-                    // 기본값은 평지 통과(Ignore=true), W/S로 탑승했을 때만 계단 충돌 활성화(Ignore=false)
-                    bool shouldCollide = stairClimbEngaged;
+                    bool shouldCollide = (activeStair != null && stair == activeStair);
                     Physics2D.IgnoreCollision(bodyCollider, stair.StairCollider, !shouldCollide);
-
-                    if (shouldCollide) anyStairClimbing = true;
                 }
+
+                anyStairClimbing = (activeStair != null);
             }
 
             // 계단을 등판하는 중에는 머리 위의 2층 관통 발판 하부 모서리에 걸리지 않도록 상향 관통 보장
@@ -452,7 +474,7 @@ namespace CROW.Player
                 }
             }
 
-            stairClimbEngaged = false;
+            activeStair = null;
             dropThroughTimer = dropThroughDuration;
             UpdateStairsAndPlatforms();
 
@@ -537,9 +559,8 @@ namespace CROW.Player
                 if (IsOneWayAboveFeet(col)) continue;
                 if (hits[i].normal.y <= 0.7f) continue;
 
-                // 계단 탑승 중에는 계단 경사면 법선을 최우선 적용하여 등판 속도 보장
-                bool isStair = col.GetComponent<StairPlatform>() != null;
-                if (stairClimbEngaged && isStair)
+                // 활성 계단 탑승 중에는 해당 계단 경사면 법선을 최우선 적용하여 등판 속도 보장
+                if (activeStair != null && col == activeStair.StairCollider)
                 {
                     bestNormal = hits[i].normal;
                     break;

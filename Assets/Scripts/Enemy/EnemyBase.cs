@@ -135,37 +135,34 @@ namespace CROW.Enemy
             bool playerIsHigher = playerTransform != null && (playerTransform.position.y > feetPos.y + 0.45f);
             bool shouldTryClimb = playerIsHigher && (currentState == EnemyState.Chase);
 
-            for (int i = 0; i < sceneStairs.Length; i++)
+            if (activeStair == null)
             {
-                var stair = sceneStairs[i];
-                if (stair == null || stair.StairCollider == null) continue;
+                for (int i = 0; i < sceneStairs.Length; i++)
+                {
+                    var stair = sceneStairs[i];
+                    if (stair == null || stair.StairCollider == null) continue;
 
-                Bounds sBounds = stair.StairCollider.bounds;
-                float ascendDir = stair.AscendDirectionX;
-
-                // 계단 경사면과 맞닿는 발 X 좌표 기준 지표면 높이 계산
+                    float ascendDir = stair.AscendDirectionX;
+                    bool nearBottomEntry = stair.IsNearBottomEntry(feetPos, ascendDir);
+                    if (shouldTryClimb && nearBottomEntry)
+                    {
+                        isClimbingStairs = true;
+                        activeStair = stair;
+                        break;
+                    }
+                }
+            }
+            else
+            {
+                Bounds sBounds = activeStair.StairCollider.bounds;
+                float ascendDir = activeStair.AscendDirectionX;
                 float leadingFootX = feetPos.x + (ascendDir * halfWidth);
-                float surfaceY = stair.GetSurfaceYAt(leadingFootX);
+                float surfaceY = activeStair.GetSurfaceYAt(leadingFootX);
                 bool horizontallyInStair = (feetPos.x >= sBounds.min.x - 0.25f && feetPos.x <= sBounds.max.x + 0.25f);
-                bool aboveStairBase = feetPos.y > stair.BottomY + 0.08f;
-                bool nearOrAboveSlope = aboveStairBase && feetPos.y >= surfaceY - 0.25f;
+                bool nearBottomEntry = activeStair.IsNearBottomEntry(feetPos, ascendDir);
 
-                // 1) 계단 하단 진입부 근처에서 플레이어를 향해 오르려는 경우 탑승 시작
-                bool nearBottomEntry = stair.IsNearBottomEntry(feetPos, ascendDir);
-                if (shouldTryClimb && nearBottomEntry)
-                {
-                    isClimbingStairs = true;
-                    activeStair = stair;
-                }
-
-                // 2) 이미 계단 경사면 위에 있는 경우 탑승 유지
-                if (isClimbingStairs && horizontallyInStair && nearOrAboveSlope)
-                {
-                    activeStair = stair;
-                }
-
-                // 3) 계단 정상 높이(2층 바닥)에 도달했거나 계단 영역을 완전히 벗어난 경우 탑승 해제
-                if (feetPos.y >= stair.TopY - 0.05f)
+                // 정상 높이에 도달했거나 계단 영역을 벗어난 경우 탑승 해제
+                if (feetPos.y >= activeStair.TopY - 0.05f)
                 {
                     isClimbingStairs = false;
                     activeStair = null;
@@ -175,9 +172,14 @@ namespace CROW.Enemy
                     isClimbingStairs = false;
                     activeStair = null;
                 }
+            }
 
-                // 계단 탑승 중일 때만 충돌 활성화, 그 외 1층 평지 이동 시에는 무시(통과)
-                bool shouldCollide = isClimbingStairs;
+            // 활성 계단만 충돌 켜고 나머지 계단은 모두 통과
+            for (int i = 0; i < sceneStairs.Length; i++)
+            {
+                var stair = sceneStairs[i];
+                if (stair == null || stair.StairCollider == null) continue;
+                bool shouldCollide = (activeStair != null && stair == activeStair);
                 Physics2D.IgnoreCollision(col, stair.StairCollider, !shouldCollide);
             }
 
@@ -216,18 +218,29 @@ namespace CROW.Enemy
                 bool playerOnUpperLevel = playerTransform.position.y > transform.position.y + 0.6f;
                 if (playerOnUpperLevel)
                 {
+                    CROW.Environment.StairPlatform nearestStair = null;
+                    float minEntryDist = float.MaxValue;
+
                     for (int i = 0; i < sceneStairs.Length; i++)
                     {
                         var stair = sceneStairs[i];
                         if (stair == null || stair.StairCollider == null) continue;
 
-                        float bottomEntryX = stair.BottomEntryX;
-                        float distToEntry = Mathf.Abs(transform.position.x - bottomEntryX);
-                        // 적이 1층에 있고 플레이어가 상층에 있으면 계단 진입구(BottomEntryX)를 향해 이동
-                        if (distToEntry > 0.15f)
+                        // 현재 층(발 높이)에서 탑승 가능한 계단 중 가장 가까운 계단 진입구 탐색
+                        if (Mathf.Abs(transform.position.y - stair.BottomY) <= 1.2f)
                         {
-                            return Mathf.Sign(bottomEntryX - transform.position.x);
+                            float dist = Mathf.Abs(transform.position.x - stair.BottomEntryX);
+                            if (dist < minEntryDist)
+                            {
+                                minEntryDist = dist;
+                                nearestStair = stair;
+                            }
                         }
+                    }
+
+                    if (nearestStair != null && minEntryDist > 0.15f)
+                    {
+                        return Mathf.Sign(nearestStair.BottomEntryX - transform.position.x);
                     }
                 }
             }
@@ -278,7 +291,14 @@ namespace CROW.Enemy
             float checkDistX = Mathf.Max(forwardOffset, halfWidth + 0.1f);
             Vector2 origin = (Vector2)transform.position + new Vector2(Mathf.Sign(dirX) * checkDistX, 0.2f);
             RaycastHit2D hit = Physics2D.Raycast(origin, Vector2.down, downCheckDist, GetGroundLayer());
-            if (hit.collider != null) return true;
+            if (hit.collider != null)
+            {
+                if (bodyCollider != null && Physics2D.GetIgnoreCollision(bodyCollider, hit.collider))
+                {
+                    return false;
+                }
+                return true;
+            }
 
             // 계단 등판 중인 경우 바닥 결손(절벽)으로 간주하지 않음
             if (isClimbingStairs) return true;

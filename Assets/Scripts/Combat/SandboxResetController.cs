@@ -103,10 +103,8 @@ namespace CROW.Combat
                 if (playerVisualFeedback == null) playerVisualFeedback = playerMovement.GetComponent<PlayerVisualFeedback>();
             }
 
-            if (enemies == null || enemies.Length == 0)
-            {
-                enemies = Object.FindObjectsByType<EnemyBase>(FindObjectsSortMode.None);
-            }
+            // 씬 내의 모든 적을 항상 최신 상태로 탐색 및 갱신
+            enemies = Object.FindObjectsByType<EnemyBase>(FindObjectsSortMode.None);
         }
 
         private void OnRestartPerformed(InputAction.CallbackContext context)
