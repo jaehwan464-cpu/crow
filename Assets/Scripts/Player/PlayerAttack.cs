@@ -3,6 +3,7 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using CROW.Combat;
+using CROW.Environment;
 
 namespace CROW.Player
 {
@@ -269,11 +270,81 @@ namespace CROW.Player
                 float slashTimer = slashDuration;
                 float dashTimer = dashDuration;
                 bool slashTurnedOff = false;
+                StairPlatform attackStair = (playerMovement != null) ? playerMovement.ActiveStair : null;
+                if (attackStair == null && playerMovement != null)
+                {
+                    float attackDirX = Mathf.Abs(aimDirection.x) > 0.05f ? Mathf.Sign(aimDirection.x) : 0f;
+                    if (attackDirX != 0f)
+                    {
+                        attackStair = playerMovement.TryEngageStairForDash(attackDirX);
+                    }
+                }
 
                 while (dashTimer > 0f)
                 {
                     dashTimer -= Time.deltaTime;
                     slashTimer -= Time.deltaTime;
+
+                    if (attackStair == null && playerMovement != null)
+                    {
+                        float attackDirX = Mathf.Abs(aimDirection.x) > 0.05f ? Mathf.Sign(aimDirection.x) : 0f;
+                        if (attackDirX != 0f)
+                        {
+                            attackStair = playerMovement.TryEngageStairForDash(attackDirX);
+                            if (attackStair != null)
+                            {
+                                float ascendDir = attackStair.AscendDirectionX;
+                                float engagedDashSpeed = dashVelocity.magnitude;
+                                dashVelocity = new Vector2(attackDirX * engagedDashSpeed, attackDirX * ascendDir * 0.57735f * engagedDashSpeed);
+                                Vector2 currentPos = rb != null ? rb.position : (Vector2)transform.position;
+                                if (currentPos.x >= attackStair.StairCollider.bounds.min.x - 0.05f &&
+                                    currentPos.x <= attackStair.StairCollider.bounds.max.x + 0.05f)
+                                {
+                                    float surfaceY = attackStair.GetSurfaceYAt(currentPos.x);
+                                    if (rb != null)
+                                    {
+                                        rb.position = new Vector2(currentPos.x, surfaceY);
+                                        transform.position = rb.position;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (attackStair != null && attackStair.StairCollider != null)
+                    {
+                        Bounds sBounds = attackStair.StairCollider.bounds;
+                        float ascendDir = attackStair.AscendDirectionX;
+                        Vector2 currentPos = rb != null ? rb.position : (Vector2)transform.position;
+                        float topEntryX = ascendDir > 0f ? sBounds.max.x : sBounds.min.x;
+                        float bottomEntryX = ascendDir > 0f ? sBounds.min.x : sBounds.max.x;
+
+                        bool reachedTop = (ascendDir > 0f ? currentPos.x >= topEntryX : currentPos.x <= topEntryX) || (currentPos.y >= attackStair.TopY);
+                        bool reachedBottom = (ascendDir > 0f ? currentPos.x <= bottomEntryX : currentPos.x >= bottomEntryX) || (currentPos.y <= attackStair.BottomY);
+
+                        if (dashVelocity.y > 0.05f && reachedTop)
+                        {
+                            dashVelocity = new Vector2(dashVelocity.x, 0f);
+                            if (rb != null)
+                            {
+                                rb.position = new Vector2(currentPos.x, attackStair.TopY);
+                                transform.position = rb.position;
+                            }
+                            if (playerMovement != null) playerMovement.DismountStair();
+                            attackStair = null;
+                        }
+                        else if (dashVelocity.y < -0.05f && reachedBottom)
+                        {
+                            dashVelocity = new Vector2(dashVelocity.x, 0f);
+                            if (rb != null)
+                            {
+                                rb.position = new Vector2(currentPos.x, attackStair.BottomY);
+                                transform.position = rb.position;
+                            }
+                            if (playerMovement != null) playerMovement.DismountStair();
+                            attackStair = null;
+                        }
+                    }
 
                     rb.linearVelocity = dashVelocity;
 

@@ -93,13 +93,42 @@ namespace CROW.Enemy
             }
 
             bool seesPlayer = CanSeePlayer(detectRangeFront, detectRangeBack);
-            if (seesPlayer)
+            bool hasTarget = UpdateTargetMemory(seesPlayer);
+
+            if (hasTarget || isClimbingStairs)
             {
                 float dist = GetHorizontalDistanceToPlayer();
                 float dirToPlayer = GetDirectionToPlayer();
-                SetFacing(dirToPlayer);
+                float advanceDir = GetChaseMoveDirectionX(dirToPlayer);
 
-                if (dist < preferredRangeMin)
+                float verticalDelta = playerTransform != null ? Mathf.Abs(playerTransform.position.y - transform.position.y) : 0f;
+                bool differentFloor = verticalDelta > 1.2f;
+                bool hasClearShot = HasClearLineOfFire();
+
+                // 계단 등판 중이거나 층간 이동 중일 때는 이동 진행 방향 주시 (문워크 방지)
+                float facing = (isClimbingStairs || differentFloor) ? advanceDir : dirToPlayer;
+                SetFacing(facing);
+
+                if (isClimbingStairs || differentFloor)
+                {
+                    // 계단 등판 중이거나 플레이어와 층이 다를 때: 사격/카이팅 대신 계단 및 목표 층으로 지속 이동
+                    SetState(EnemyState.Chase);
+                    targetVelocityX = advanceDir * advanceSpeed;
+                }
+                else if (!hasClearShot)
+                {
+                    // 사선이 계단 경사면이나 장애물로 가로막힌 경우: 헛총을 쏘지 않고 사선 확보 위치로 전진
+                    SetState(EnemyState.Chase);
+                    if (HasGroundAhead(advanceDir) && !HasWallAhead(advanceDir))
+                    {
+                        targetVelocityX = advanceDir * advanceSpeed;
+                    }
+                    else
+                    {
+                        targetVelocityX = 0f;
+                    }
+                }
+                else if (dist < preferredRangeMin)
                 {
                     // 1) 너무 근접: 위험 감지 후 뒤로 후퇴(Kiting)
                     float retreatDir = -dirToPlayer;
@@ -127,7 +156,7 @@ namespace CROW.Enemy
                 {
                     // 2) 너무 멂: 사격 유효 거리 확보를 위해 전진
                     SetState(EnemyState.Chase);
-                    float advanceDir = GetChaseMoveDirectionX(dirToPlayer);
+                    advanceDir = GetChaseMoveDirectionX(dirToPlayer);
                     if (HasGroundAhead(advanceDir) && !HasWallAhead(advanceDir))
                     {
                         targetVelocityX = advanceDir * advanceSpeed;
@@ -190,16 +219,38 @@ namespace CROW.Enemy
             if (IsDead) return;
 
             UpdateStairCollisions();
+            ApplyMovementPhysics(targetVelocityX);
+        }
 
-            if (knockbackReceiver == null || !knockbackReceiver.IsKnockedBack)
+        public bool HasClearLineOfFire()
+        {
+            FindPlayerIfNeeded();
+            if (playerTransform == null) return false;
+
+            Vector2 spawnPos = muzzleTransform != null
+                ? (Vector2)muzzleTransform.position
+                : (Vector2)transform.position + new Vector2(FacingDirection * 0.52f, 0.75f);
+
+            Vector2 targetPos = (Vector2)playerTransform.position + Vector2.up * 0.7f;
+            Vector2 dir = targetPos - spawnPos;
+            float dist = dir.magnitude;
+            if (dist < 0.2f) return true;
+
+            RaycastHit2D[] hits = Physics2D.RaycastAll(spawnPos, dir.normalized, dist, GetGroundLayer());
+            for (int i = 0; i < hits.Length; i++)
             {
-                float vy = rb.linearVelocity.y;
-                if (isClimbingStairs && Mathf.Abs(targetVelocityX) > 0.05f)
-                {
-                    vy = Mathf.Max(vy, Mathf.Abs(targetVelocityX) * 0.58f);
-                }
-                rb.linearVelocity = new Vector2(targetVelocityX, vy);
+                var hit = hits[i];
+                if (hit.collider == null || hit.collider.isTrigger) continue;
+                if (bodyCollider != null && hit.collider == bodyCollider) continue;
+
+                // 머즐 바로 앞 미세 경계 오차 무시
+                if (hit.distance < 0.15f) continue;
+
+                // 계단 경사면, 지형 슬래브, 벽 등 장애물에 사선이 가로막힘
+                return false;
             }
+
+            return true;
         }
 
         private IEnumerator FireSequenceRoutine()

@@ -2,6 +2,7 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using CROW.Combat;
+using CROW.Environment;
 
 namespace CROW.Player
 {
@@ -144,8 +145,17 @@ namespace CROW.Player
 
             if (isHoldingHorizontal && sPressedThisFrame)
             {
-                dodgeBufferCounter = dodgeBufferTime;
-                TryExecuteBufferedDodge();
+                // 계단 등판 중이거나, 계단 상단에서 하강 진입 중이거나, 일방통행 발판 위에서 하향 낙하하려는 경우 회피 차단
+                bool isInteractingWithStairsOrPlatform = playerMovement != null &&
+                    (playerMovement.IsClimbingStairs ||
+                     playerMovement.CanDescendStair(moveInput.x) ||
+                     playerMovement.IsStandingOnOneWayPlatform());
+
+                if (!isInteractingWithStairsOrPlatform)
+                {
+                    dodgeBufferCounter = dodgeBufferTime;
+                    TryExecuteBufferedDodge();
+                }
             }
         }
 
@@ -207,8 +217,22 @@ namespace CROW.Player
                 playerMovement.IsDashing = true;
             }
 
+            StairPlatform currentStair = (playerMovement != null) ? playerMovement.ActiveStair : null;
+            if (currentStair == null && playerMovement != null)
+            {
+                currentStair = playerMovement.TryEngageStairForDash(dodgeDir);
+            }
+
+            float dashVy = 0f;
+            if (currentStair != null)
+            {
+                // 계단 탑승 중 회피 시 30도 경사면을 따라 대각선으로 자연스럽게 주행
+                float ascendDir = currentStair.AscendDirectionX;
+                dashVy = dodgeDir * ascendDir * 0.57735f * dashSpeed;
+            }
+
             rb.gravityScale = 0f;
-            rb.linearVelocity = new Vector2(dodgeDir * dashSpeed, 0f);
+            rb.linearVelocity = new Vector2(dodgeDir * dashSpeed, dashVy);
 
             // 3. 무적 프레임(Hurtbox 비활성화) 활성화 (몸체 관통은 상시 적용됨)
             if (hurtboxObject != null)
@@ -230,7 +254,104 @@ namespace CROW.Player
                 elapsed += dt;
                 ghostTimer += dt;
 
-                rb.linearVelocity = new Vector2(dodgeDir * dashSpeed, 0f);
+                // 평지에서 회피를 시작했더라도 회피 진행 중 계단 경사면 진입부에 도달한 경우 동적으로 계단 탑승
+                if (currentStair == null && playerMovement != null)
+                {
+                    currentStair = playerMovement.TryEngageStairForDash(dodgeDir);
+                    if (currentStair != null)
+                    {
+                        float ascendDir = currentStair.AscendDirectionX;
+                        dashVy = dodgeDir * ascendDir * 0.57735f * dashSpeed;
+
+                        Vector2 currentPos = rb != null ? rb.position : (Vector2)transform.position;
+                        if (currentPos.x >= currentStair.StairCollider.bounds.min.x - 0.05f &&
+                            currentPos.x <= currentStair.StairCollider.bounds.max.x + 0.05f)
+                        {
+                            float surfaceY = currentStair.GetSurfaceYAt(currentPos.x);
+                            if (rb != null)
+                            {
+                                rb.position = new Vector2(currentPos.x, surfaceY);
+                                transform.position = rb.position;
+                            }
+                        }
+                    }
+                }
+
+                // 계단 상단/하단 끝 도달 시 초과 비행(점프 발사 현상) 방지 및 평지 수평 주행 전환
+                if (currentStair != null && currentStair.StairCollider != null)
+                {
+                    Bounds sBounds = currentStair.StairCollider.bounds;
+                    float ascendDir = currentStair.AscendDirectionX;
+                    bool movingUp = (dodgeDir * ascendDir > 0.1f);
+                    bool movingDown = (dodgeDir * ascendDir < -0.1f);
+
+                    Vector2 currentPos = rb != null ? rb.position : (Vector2)transform.position;
+                    float topEntryX = ascendDir > 0f ? sBounds.max.x : sBounds.min.x;
+                    float bottomEntryX = ascendDir > 0f ? sBounds.min.x : sBounds.max.x;
+
+                    bool inStairSlope = (currentPos.x >= sBounds.min.x - 0.05f && currentPos.x <= sBounds.max.x + 0.05f);
+
+                    if (movingDown)
+                    {
+                        // 계단 상단 바닥에서 계단면으로 진입할 때 경사면 높이로 밀착
+                        if (inStairSlope)
+                        {
+                            float surfaceY = currentStair.GetSurfaceYAt(currentPos.x);
+                            if (currentPos.y > surfaceY + 0.05f)
+                            {
+                                if (rb != null)
+                                {
+                                    rb.position = new Vector2(currentPos.x, surfaceY);
+                                    transform.position = rb.position;
+                                }
+                            }
+                        }
+
+                        bool reachedBottom = (ascendDir > 0f ? currentPos.x <= bottomEntryX : currentPos.x >= bottomEntryX) || (currentPos.y <= currentStair.BottomY);
+                        if (reachedBottom)
+                        {
+                            dashVy = 0f;
+                            if (rb != null)
+                            {
+                                rb.position = new Vector2(currentPos.x, currentStair.BottomY);
+                                transform.position = rb.position;
+                            }
+                            if (playerMovement != null) playerMovement.DismountStair();
+                            currentStair = null;
+                        }
+                    }
+                    else if (movingUp)
+                    {
+                        // 계단 하단 바닥에서 등판 진입할 때 경사면 높이 추종
+                        if (inStairSlope)
+                        {
+                            float surfaceY = currentStair.GetSurfaceYAt(currentPos.x);
+                            if (currentPos.y < surfaceY - 0.05f)
+                            {
+                                if (rb != null)
+                                {
+                                    rb.position = new Vector2(currentPos.x, surfaceY);
+                                    transform.position = rb.position;
+                                }
+                            }
+                        }
+
+                        bool reachedTop = (ascendDir > 0f ? currentPos.x >= topEntryX : currentPos.x <= topEntryX) || (currentPos.y >= currentStair.TopY);
+                        if (reachedTop)
+                        {
+                            dashVy = 0f;
+                            if (rb != null)
+                            {
+                                rb.position = new Vector2(currentPos.x, currentStair.TopY);
+                                transform.position = rb.position;
+                            }
+                            if (playerMovement != null) playerMovement.DismountStair();
+                            currentStair = null;
+                        }
+                    }
+                }
+
+                rb.linearVelocity = new Vector2(dodgeDir * dashSpeed, dashVy);
 
                 if (playerMovement != null)
                 {
@@ -309,7 +430,7 @@ namespace CROW.Player
 
             if (rb != null)
             {
-                rb.gravityScale = defaultGravityScale;
+                rb.gravityScale = (playerMovement != null && playerMovement.IsClimbingStairs) ? 0f : defaultGravityScale;
             }
 
             if (playerMovement != null)

@@ -133,15 +133,26 @@ namespace CROW.Enemy
             }
 
             bool seesPlayer = CanSeePlayer(detectRangeFront, detectRangeBack);
-            if (seesPlayer)
+            bool hasTarget = UpdateTargetMemory(seesPlayer);
+
+            if (hasTarget || isClimbingStairs)
             {
                 float dist = GetHorizontalDistanceToPlayer();
                 float dirToPlayer = GetDirectionToPlayer();
-                SetFacing(dirToPlayer);
-
                 float verticalDelta = playerTransform != null ? Mathf.Abs(playerTransform.position.y - transform.position.y) : 0f;
-                bool canReachToAttack = dist <= attackRange && !isClimbingStairs && verticalDelta < 1.0f;
                 float chaseMoveDir = GetChaseMoveDirectionX(dirToPlayer);
+
+                // 계단 오르내림 중이거나 층간 이동 중일 때는 이동 진행 방향을 주시 (문워크 방지)
+                if (isClimbingStairs || verticalDelta > 1.0f)
+                {
+                    SetFacing(chaseMoveDir);
+                }
+                else
+                {
+                    SetFacing(dirToPlayer);
+                }
+
+                bool canReachToAttack = dist <= attackRange && !isClimbingStairs && verticalDelta < 0.6f;
 
                 bool hasGuard = currentGuardCount > 0;
                 if (hasGuard)
@@ -175,8 +186,13 @@ namespace CROW.Enemy
                 }
                 else
                 {
-                    // 2) 가드 파괴 시: 신중한 거리 조절 (공격 가능 시 접근, 쿨다운 중엔 1.7m 유지)
-                    if (attackTimer <= 0f)
+                    // 2) 가드 파괴 시: 계단 등판 중에는 지속 전진, 평지에서는 안전거리 조절
+                    if (isClimbingStairs)
+                    {
+                        SetState(EnemyState.Chase);
+                        targetVelocityX = chaseMoveDir * chaseSpeed;
+                    }
+                    else if (attackTimer <= 0f)
                     {
                         if (canReachToAttack)
                         {
@@ -199,8 +215,8 @@ namespace CROW.Enemy
                     }
                     else
                     {
-                        // 쿨다운 중 거리 유지
-                        if (dist < cautiousRange)
+                        // 쿨다운 중 거리 유지: 히스테리시스(1.4m ~ 2.0m) 적용으로 제자리 진동 완전 방지
+                        if (dist < cautiousRange - 0.25f)
                         {
                             float retreatDir = -dirToPlayer;
                             if (HasGroundAhead(retreatDir) && !HasWallAhead(retreatDir))
@@ -212,6 +228,18 @@ namespace CROW.Enemy
                                 targetVelocityX = 0f;
                             }
                             SetState(EnemyState.Idle);
+                        }
+                        else if (dist > cautiousRange + 0.35f)
+                        {
+                            if (HasGroundAhead(chaseMoveDir) && !HasWallAhead(chaseMoveDir))
+                            {
+                                targetVelocityX = chaseMoveDir * cautiousSpeed;
+                            }
+                            else
+                            {
+                                targetVelocityX = 0f;
+                            }
+                            SetState(EnemyState.Chase);
                         }
                         else
                         {
@@ -259,16 +287,7 @@ namespace CROW.Enemy
             if (IsDead) return;
 
             UpdateStairCollisions();
-
-            if (knockbackReceiver == null || !knockbackReceiver.IsKnockedBack)
-            {
-                float vy = rb.linearVelocity.y;
-                if (isClimbingStairs && Mathf.Abs(targetVelocityX) > 0.05f)
-                {
-                    vy = Mathf.Max(vy, Mathf.Abs(targetVelocityX) * 0.58f);
-                }
-                rb.linearVelocity = new Vector2(targetVelocityX, vy);
-            }
+            ApplyMovementPhysics(targetVelocityX);
         }
 
         private IEnumerator AttackPatternRoutine()

@@ -120,14 +120,26 @@ namespace CROW.Enemy
             }
 
             bool seesPlayer = CanSeePlayer(detectRangeFront, detectRangeBack);
-            if (seesPlayer)
+            bool hasTarget = UpdateTargetMemory(seesPlayer);
+
+            if (hasTarget || isClimbingStairs)
             {
                 float dist = GetHorizontalDistanceToPlayer();
                 float dirToPlayer = GetDirectionToPlayer();
-                SetFacing(dirToPlayer);
-
+                float moveDir = GetChaseMoveDirectionX(dirToPlayer);
                 float verticalDelta = playerTransform != null ? Mathf.Abs(playerTransform.position.y - transform.position.y) : 0f;
-                if (dist <= attackRange && !isClimbingStairs && verticalDelta < 1.0f)
+
+                // 계단 오르내림 중이거나 층간 이동 중일 때는 이동 진행 방향을 주시 (문워크 방지)
+                if (isClimbingStairs || verticalDelta > 1.0f)
+                {
+                    SetFacing(moveDir);
+                }
+                else
+                {
+                    SetFacing(dirToPlayer);
+                }
+
+                if (dist <= attackRange && !isClimbingStairs && verticalDelta < 0.6f)
                 {
                     targetVelocityX = 0f;
                     if (attackTimer <= 0f)
@@ -143,7 +155,6 @@ namespace CROW.Enemy
                 else
                 {
                     SetState(EnemyState.Chase);
-                    float moveDir = GetChaseMoveDirectionX(dirToPlayer);
                     if (HasGroundAhead(moveDir) && !HasWallAhead(moveDir))
                     {
                         targetVelocityX = moveDir * chaseSpeed;
@@ -192,16 +203,7 @@ namespace CROW.Enemy
             if (IsDead) return;
 
             UpdateStairCollisions();
-
-            if (knockbackReceiver == null || !knockbackReceiver.IsKnockedBack)
-            {
-                float vy = rb.linearVelocity.y;
-                if (isClimbingStairs && Mathf.Abs(targetVelocityX) > 0.05f)
-                {
-                    vy = Mathf.Max(vy, Mathf.Abs(targetVelocityX) * 0.58f);
-                }
-                rb.linearVelocity = new Vector2(targetVelocityX, vy);
-            }
+            ApplyMovementPhysics(targetVelocityX);
         }
 
         private IEnumerator AttackPatternRoutine()

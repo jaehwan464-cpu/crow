@@ -55,6 +55,8 @@ namespace CROW.Player
 
         #region Public API
         public bool IsGrounded => isGrounded;
+        public bool IsClimbingStairs => activeStair != null;
+        public StairPlatform ActiveStair => activeStair;
         public bool IsDashing { get; set; }
         public bool IsStaggered { get; set; }
         public bool IsInputBlocked { get; set; }
@@ -64,7 +66,119 @@ namespace CROW.Player
             set => facingDirection = value >= 0f ? 1f : -1f;
         }
 
+        /// <summary>
+        /// 플레이어가 계단 상단 진입부 부근에 위치하여 하강 진입을 시도하는 조건인지 확인합니다.
+        /// </summary>
+        public bool CanDescendStair(float horizontalDir)
+        {
+            if (activeStair != null) return true;
+            if (sceneStairs == null || sceneStairs.Length == 0)
+            {
+                sceneStairs = Object.FindObjectsByType<StairPlatform>(FindObjectsSortMode.None);
+            }
+            if (sceneStairs == null) return false;
+
+            Vector2 feetPos = transform.position;
+            for (int i = 0; i < sceneStairs.Length; i++)
+            {
+                StairPlatform stair = sceneStairs[i];
+                if (stair == null || stair.StairCollider == null) continue;
+
+                Bounds sBounds = stair.StairCollider.bounds;
+                float ascendDir = stair.AscendDirectionX;
+                float topEntryX = ascendDir > 0f ? sBounds.max.x : sBounds.min.x;
+                bool nearTopEntry = Mathf.Abs(feetPos.x - topEntryX) <= 1.0f && Mathf.Abs(feetPos.y - stair.TopY) <= 0.45f;
+                bool movingDownStair = horizontalDir * -ascendDir > 0.1f;
+                if (nearTopEntry && movingDownStair)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 플레이어가 현재 하향 관통 가능한 일방통행 발판(One-Way Platform) 위에 서 있는지 확인합니다.
+        /// </summary>
+        public bool IsStandingOnOneWayPlatform()
+        {
+            if (bodyCollider == null) return false;
+            Vector2 scanCenter = (Vector2)transform.position + new Vector2(0f, 0.02f);
+            Vector2 directScanSize = new Vector2(bodyCollider.size.x + 0.06f, 0.4f);
+            int count = Physics2D.OverlapBox(scanCenter, directScanSize, 0f, ContactFilter2D.noFilter, OverlapResults);
+            for (int i = 0; i < count; i++)
+            {
+                Collider2D col = OverlapResults[i];
+                if (col == null || col == bodyCollider || col.isTrigger || col.transform.IsChildOf(transform)) continue;
+                if (((1 << col.gameObject.layer) & groundLayer.value) == 0) continue;
+                if (col.usedByEffector && col.GetComponent<StairPlatform>() == null)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         public void ClearJumpBuffer() => jumpBufferCounter = 0f;
+
+        public void DismountStair()
+        {
+            activeStair = null;
+            stairEngageGraceTimer = 0f;
+            UpdateStairsAndPlatforms();
+        }
+
+        /// <summary>
+        /// 회피/공격 돌진 시 진입 가능한 계단을 탐색하고 탑승을 활성화합니다.
+        /// </summary>
+        public StairPlatform TryEngageStairForDash(float dashDir)
+        {
+            if (activeStair != null) return activeStair;
+            if (sceneStairs == null || sceneStairs.Length == 0)
+            {
+                sceneStairs = Object.FindObjectsByType<StairPlatform>(FindObjectsSortMode.None);
+            }
+            if (sceneStairs == null) return null;
+
+            Vector2 feetPos = rb != null ? rb.position : (Vector2)transform.position;
+            for (int i = 0; i < sceneStairs.Length; i++)
+            {
+                StairPlatform stair = sceneStairs[i];
+                if (stair == null || stair.StairCollider == null) continue;
+
+                Bounds sBounds = stair.StairCollider.bounds;
+                float ascendDir = stair.AscendDirectionX;
+                float topEntryX = ascendDir > 0f ? sBounds.max.x : sBounds.min.x;
+                float bottomEntryX = ascendDir > 0f ? sBounds.min.x : sBounds.max.x;
+
+                // 1. 상단 입구 부근 및 상단에서 계단 경사면 진입 (하강 방향 돌진/회피)
+                bool nearTopY = Mathf.Abs(feetPos.y - stair.TopY) <= 0.6f;
+                bool enteredTopSlope = ascendDir > 0f
+                    ? (feetPos.x <= topEntryX + 0.5f && feetPos.x >= sBounds.min.x - 0.2f)
+                    : (feetPos.x >= topEntryX - 0.5f && feetPos.x <= sBounds.max.x + 0.2f);
+                bool movingDown = dashDir * -ascendDir > 0.1f;
+                if (nearTopY && enteredTopSlope && movingDown)
+                {
+                    activeStair = stair;
+                    stairEngageGraceTimer = 0.5f;
+                    UpdateStairsAndPlatforms();
+                    return stair;
+                }
+
+                // 2. 하단 입구 부근에서는 오직 W키(상향 입력)를 누른 상태에서만 계단 등판 탑승
+                // (평지에서 회피를 눌렀을 때는 앞에 계단이 있더라도 바로 계단으로 올라가지 않고 평지로 직진)
+                bool movingUp = dashDir * ascendDir > 0.1f;
+                if (verticalInput > 0.35f && movingUp && stair.IsNearBottomEntry(feetPos, dashDir))
+                {
+                    activeStair = stair;
+                    stairEngageGraceTimer = 0.5f;
+                    UpdateStairsAndPlatforms();
+                    return stair;
+                }
+            }
+
+            return null;
+        }
 
         public void RefreshGrounded()
         {
@@ -449,6 +563,9 @@ namespace CROW.Player
                 StairPlatform stair = col.GetComponent<StairPlatform>();
                 if (stair != null)
                 {
+                    // 계단 상단에서 계단을 걸어 내려가려는 의도(CanDescendStair)일 때는 계단 관통 낙하 방지
+                    if (CanDescendStair(horizontalInput)) continue;
+
                     if (!Physics2D.GetIgnoreCollision(bodyCollider, col)) foundDropTarget = true;
                 }
                 else if (col.usedByEffector)
