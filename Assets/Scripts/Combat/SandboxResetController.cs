@@ -162,6 +162,9 @@ namespace CROW.Combat
                 if (playerMovement != null) playerMovement.ResetToSpawn();
                 if (playerVisualFeedback != null) playerVisualFeedback.ResetVisualState();
 
+                var dashSkill = playerMovement != null ? playerMovement.GetComponent<PlayerSkill_DashSlash>() : null;
+                if (dashSkill != null) dashSkill.ResetSkillState();
+
                 // 4. 적 3종 초기 위치, 상태(Idle), 체력/가드 초기화
                 if (enemies != null)
                 {

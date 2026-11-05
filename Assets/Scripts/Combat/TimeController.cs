@@ -8,6 +8,10 @@ namespace CROW.Combat
         public static TimeController Instance { get; private set; }
 
         private Coroutine hitStopRoutine;
+        private Coroutine slowMotionRoutine;
+        private float currentSlowMotionScale = 1.0f;
+
+        public bool IsSlowMotionActive => slowMotionRoutine != null;
 
         private void Awake()
         {
@@ -54,6 +58,35 @@ namespace CROW.Combat
             hitStopRoutine = StartCoroutine(HitStopRoutine(duration, Mathf.Clamp(scale, 0.0f, 1.0f)));
         }
 
+        public void StartSlowMotion(float scale, float maxDuration, System.Action onTimeout = null)
+        {
+            if (!isActiveAndEnabled) return;
+
+            if (slowMotionRoutine != null)
+            {
+                StopCoroutine(slowMotionRoutine);
+                slowMotionRoutine = null;
+            }
+
+            currentSlowMotionScale = Mathf.Clamp(scale, 0.01f, 1.0f);
+            slowMotionRoutine = StartCoroutine(SlowMotionRoutine(currentSlowMotionScale, maxDuration, onTimeout));
+        }
+
+        public void StopSlowMotion()
+        {
+            if (slowMotionRoutine != null)
+            {
+                StopCoroutine(slowMotionRoutine);
+                slowMotionRoutine = null;
+            }
+
+            currentSlowMotionScale = 1.0f;
+            if (hitStopRoutine == null)
+            {
+                Time.timeScale = 1.0f;
+            }
+        }
+
         public void ResetTimeScale()
         {
             if (hitStopRoutine != null)
@@ -62,6 +95,13 @@ namespace CROW.Combat
                 hitStopRoutine = null;
             }
 
+            if (slowMotionRoutine != null)
+            {
+                StopCoroutine(slowMotionRoutine);
+                slowMotionRoutine = null;
+            }
+
+            currentSlowMotionScale = 1.0f;
             Time.timeScale = 1.0f;
         }
 
@@ -69,8 +109,32 @@ namespace CROW.Combat
         {
             Time.timeScale = scale;
             yield return new WaitForSecondsRealtime(duration);
-            Time.timeScale = 1.0f;
             hitStopRoutine = null;
+            Time.timeScale = slowMotionRoutine != null ? currentSlowMotionScale : 1.0f;
+        }
+
+        private IEnumerator SlowMotionRoutine(float scale, float maxDuration, System.Action onTimeout)
+        {
+            if (hitStopRoutine == null)
+            {
+                Time.timeScale = scale;
+            }
+
+            float elapsed = 0f;
+            while (elapsed < maxDuration)
+            {
+                yield return null;
+                elapsed += Time.unscaledDeltaTime;
+            }
+
+            slowMotionRoutine = null;
+            currentSlowMotionScale = 1.0f;
+            if (hitStopRoutine == null)
+            {
+                Time.timeScale = 1.0f;
+            }
+
+            onTimeout?.Invoke();
         }
     }
 }

@@ -173,6 +173,8 @@ namespace CROW.Player
         private void OnAttackPerformed(InputAction.CallbackContext context)
         {
             if (IsInputBlocked) return;
+            var dashSkill = GetComponent<PlayerSkill_DashSlash>();
+            if (dashSkill != null && (dashSkill.IsAiming || dashSkill.IsPostDelay)) return;
             if (playerDodge != null && playerDodge.IsDodging) return;
             if (playerMovement != null && playerMovement.IsStaggered) return;
             if (knockbackReceiver != null && knockbackReceiver.IsKnockedBack) return;

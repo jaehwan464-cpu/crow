@@ -41,6 +41,7 @@ namespace CROW.Player
         private float dodgeBufferCounter;
         private bool isDodging;
         private Coroutine activeDodgeRoutine;
+        private PlayerSkill_DashSlash playerDashSkill;
 
         private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
         private static readonly int LegacyColorProp = Shader.PropertyToID("_Color");
@@ -56,7 +57,7 @@ namespace CROW.Player
             visualFeedback = GetComponent<PlayerVisualFeedback>();
             knockbackReceiver = GetComponent<KnockbackReceiver>();
             controls = new CROW_Controls();
-            controls.Newactionmap.Dash.AddBinding("<Mouse>/rightButton");
+            controls.Newactionmap.Dash.AddBinding("<Keyboard>/rightShift");
             propBlock = new MaterialPropertyBlock();
 
             if (rb != null)
@@ -126,7 +127,8 @@ namespace CROW.Player
 
         private void Update()
         {
-            if (IsInputBlocked)
+            if (playerDashSkill == null) playerDashSkill = GetComponent<PlayerSkill_DashSlash>();
+            if (IsInputBlocked || (playerDashSkill != null && (playerDashSkill.IsAiming || playerDashSkill.IsPostDelay)))
             {
                 dodgeBufferCounter = 0f;
                 return;
@@ -162,6 +164,8 @@ namespace CROW.Player
         private void OnDashPerformed(InputAction.CallbackContext context)
         {
             if (IsInputBlocked) return;
+            if (playerDashSkill == null) playerDashSkill = GetComponent<PlayerSkill_DashSlash>();
+            if (playerDashSkill != null && (playerDashSkill.IsAiming || playerDashSkill.IsPostDelay)) return;
             dodgeBufferCounter = dodgeBufferTime;
             TryExecuteBufferedDodge();
         }
@@ -170,6 +174,9 @@ namespace CROW.Player
         {
             if (isDodging) return;
             if (Time.unscaledTime < lastDodgeTime + dashCooldown) return;
+            if (playerDashSkill == null) playerDashSkill = GetComponent<PlayerSkill_DashSlash>();
+            if (playerDashSkill != null && (playerDashSkill.IsAiming || playerDashSkill.IsPostDelay)) return;
+
 
             // 공중 회피 차단: 오직 지상(IsGrounded)에서만 발동 (체공 중 누른 입력은 착지 시 버퍼로 발동)
             if (playerMovement != null)
