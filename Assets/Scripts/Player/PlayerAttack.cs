@@ -176,7 +176,7 @@ namespace CROW.Player
             var dashSkill = GetComponent<PlayerSkill_DashSlash>();
             if (dashSkill != null && (dashSkill.IsAiming || dashSkill.IsPostDelay)) return;
             if (playerDodge != null && playerDodge.IsDodging) return;
-            if (playerMovement != null && playerMovement.IsStaggered) return;
+            if (playerMovement != null && (playerMovement.IsStaggered || playerMovement.IsStunned || !playerMovement.CanMove)) return;
             if (knockbackReceiver != null && knockbackReceiver.IsKnockedBack) return;
 
             if (Time.time < lastAttackTime + attackCooldown || isAttacking)
@@ -567,6 +567,7 @@ namespace CROW.Player
             }
 
             if (playerMeshRenderer == null) return;
+            if (propBlock == null) propBlock = new MaterialPropertyBlock();
             playerMeshRenderer.GetPropertyBlock(propBlock);
             propBlock.SetColor(BaseColorProp, color);
             propBlock.SetColor(LegacyColorProp, color);

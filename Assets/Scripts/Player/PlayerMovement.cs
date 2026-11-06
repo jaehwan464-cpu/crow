@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -24,6 +25,9 @@ namespace CROW.Player
         [SerializeField] private Transform groundCheckPoint;
         [SerializeField] private Vector2 groundCheckSize = new Vector2(0.56f, 0.12f);
         [SerializeField] private LayerMask groundLayer;
+
+        [Header("Stun & Wall Splat Settings")]
+        [SerializeField] private float wallSplatStunBonus = 0.5f;
         #endregion
 
         #region Internal Components & Cache
@@ -51,6 +55,16 @@ namespace CROW.Player
         private bool stairClimbEngaged => activeStair != null;
         private bool isGrounded;
         private bool isJumping;
+
+        private bool canMove = true;
+        private bool canJump = true;
+        private bool isStunned;
+        private float stunTimer;
+        private bool allowWallSplatStunBonus;
+        private Coroutine activeStunRoutine;
+        private GameObject stunVisualRoot;
+        private Transform[] stunStarPivots;
+        private static Material sharedStunStarMaterial;
         #endregion
 
         #region Public API
@@ -60,10 +74,57 @@ namespace CROW.Player
         public bool IsDashing { get; set; }
         public bool IsStaggered { get; set; }
         public bool IsInputBlocked { get; set; }
+        public bool CanMove => canMove;
+        public bool CanJump => canJump;
+        public bool IsStunned => isStunned;
+        public float RemainingStunTime => stunTimer;
         public float FacingDirection
         {
             get => facingDirection;
             set => facingDirection = value >= 0f ? 1f : -1f;
+        }
+
+        public void ApplyStun(float duration)
+        {
+            ApplyStun(duration, true);
+        }
+
+        public void ApplyStun(float duration, bool enableWallSplatBonus)
+        {
+            if (duration <= 0f || !isActiveAndEnabled) return;
+
+            GetComponent<PlayerAttack>()?.CancelCurrentAttackState();
+            GetComponent<PlayerSkill_DashSlash>()?.CancelAiming();
+
+            if (isStunned && activeStunRoutine != null)
+            {
+                stunTimer = Mathf.Max(stunTimer, duration);
+                allowWallSplatStunBonus = enableWallSplatBonus;
+                SetStunVisualActive(true);
+                return;
+            }
+
+            if (activeStunRoutine != null)
+            {
+                StopCoroutine(activeStunRoutine);
+            }
+            activeStunRoutine = StartCoroutine(StunRoutine(duration, enableWallSplatBonus));
+        }
+
+        public void ClearStun()
+        {
+            if (activeStunRoutine != null)
+            {
+                StopCoroutine(activeStunRoutine);
+                activeStunRoutine = null;
+            }
+
+            stunTimer = 0f;
+            isStunned = false;
+            canMove = true;
+            canJump = true;
+            allowWallSplatStunBonus = false;
+            SetStunVisualActive(false);
         }
 
         /// <summary>
@@ -190,6 +251,7 @@ namespace CROW.Player
         {
             EnsureComponents();
             RestoreDroppedPlatforms();
+            ClearStun();
 
             dropThroughTimer = 0f;
             activeStair = null;
@@ -256,6 +318,12 @@ namespace CROW.Player
             controls.Enable();
             controls.Newactionmap.Jump.started += OnJumpStarted;
             controls.Newactionmap.Jump.canceled += OnJumpCanceled;
+
+            if (knockbackReceiver != null)
+            {
+                knockbackReceiver.OnWallSplat -= HandleWallSplat;
+                knockbackReceiver.OnWallSplat += HandleWallSplat;
+            }
         }
 
         private void OnDisable()
@@ -267,6 +335,12 @@ namespace CROW.Player
                 controls.Disable();
             }
 
+            if (knockbackReceiver != null)
+            {
+                knockbackReceiver.OnWallSplat -= HandleWallSplat;
+            }
+
+            ClearStun();
             RestoreDroppedPlatforms();
             if (rb != null && !IsDashing)
             {
@@ -277,11 +351,16 @@ namespace CROW.Player
         private void OnDestroy()
         {
             controls?.Dispose();
+            if (stunVisualRoot != null)
+            {
+                if (Application.isPlaying) Destroy(stunVisualRoot);
+                else DestroyImmediate(stunVisualRoot);
+            }
         }
 
         private void Update()
         {
-            if (IsInputBlocked)
+            if (IsInputBlocked || !canMove)
             {
                 horizontalInput = 0f;
                 verticalInput = 0f;
@@ -361,7 +440,7 @@ namespace CROW.Player
 
         private void OnJumpStarted(InputAction.CallbackContext context)
         {
-            if (IsDashing || IsInputBlocked) return;
+            if (IsDashing || IsInputBlocked || !canJump || isStunned) return;
             jumpBufferCounter = jumpBufferTime;
         }
 
@@ -378,13 +457,15 @@ namespace CROW.Player
         #region Movement & Jump Solvers
         private void HandleMovement()
         {
+            float effectiveHorizontal = canMove ? horizontalInput : 0f;
+
             if (isGrounded && !isJumping && dropThroughTimer <= 0f)
             {
                 Vector2 slopeNormal = GetGroundNormal();
                 bool onSlope = slopeNormal.y < 0.995f && slopeNormal.y > 0.7f;
 
                 // 정지 시 (Zero-Slide: 미끄러짐 완전 차단)
-                if (Mathf.Abs(horizontalInput) < 0.01f)
+                if (Mathf.Abs(effectiveHorizontal) < 0.01f)
                 {
                     rb.gravityScale = onSlope ? 0f : defaultGravityScale;
                     rb.linearVelocity = onSlope ? Vector2.zero : new Vector2(0f, Mathf.Min(rb.linearVelocity.y, 0f));
@@ -393,17 +474,19 @@ namespace CROW.Player
 
                 rb.gravityScale = defaultGravityScale;
                 Vector2 tangent = new Vector2(slopeNormal.y, -slopeNormal.x).normalized;
-                rb.linearVelocity = tangent * (horizontalInput * moveSpeed);
+                rb.linearVelocity = tangent * (effectiveHorizontal * moveSpeed);
                 return;
             }
 
             // 공중 이동
             rb.gravityScale = defaultGravityScale;
-            rb.linearVelocity = new Vector2(horizontalInput * moveSpeed, rb.linearVelocity.y);
+            rb.linearVelocity = new Vector2(effectiveHorizontal * moveSpeed, rb.linearVelocity.y);
         }
 
         private void HandleJump()
         {
+            if (!canJump || isStunned) return;
+
             if (jumpBufferCounter > 0f && coyoteTimeCounter > 0f)
             {
                 rb.gravityScale = defaultGravityScale;
@@ -411,6 +494,151 @@ namespace CROW.Player
                 jumpBufferCounter = 0f;
                 coyoteTimeCounter = 0f;
                 isJumping = true;
+            }
+        }
+
+        private IEnumerator StunRoutine(float duration, bool enableWallSplatBonus)
+        {
+            isStunned = true;
+            canMove = false;
+            canJump = false;
+            allowWallSplatStunBonus = enableWallSplatBonus;
+            stunTimer = duration;
+
+            horizontalInput = 0f;
+            verticalInput = 0f;
+            jumpBufferCounter = 0f;
+
+            SetStunVisualActive(true);
+
+            while (stunTimer > 0f)
+            {
+                stunTimer -= Time.deltaTime;
+                UpdateStunVisualAnimation();
+                yield return null;
+            }
+
+            stunTimer = 0f;
+            isStunned = false;
+            canMove = true;
+            canJump = true;
+            allowWallSplatStunBonus = false;
+            SetStunVisualActive(false);
+            activeStunRoutine = null;
+        }
+
+        private void HandleWallSplat(float bonusGroggy, Vector2 impactPoint)
+        {
+            if (isStunned && allowWallSplatStunBonus)
+            {
+                allowWallSplatStunBonus = false;
+                stunTimer += wallSplatStunBonus;
+                Debug.Log($"[PlayerMovement] 방패 밀치기 Wall Splat! 스턴 {wallSplatStunBonus:F1}초 추가 -> 잔여 스턴: {stunTimer:F2}초");
+            }
+        }
+
+        private void EnsureStunVisual()
+        {
+            if (!Application.isPlaying || stunVisualRoot != null) return;
+
+            stunVisualRoot = new GameObject("PlayerStun_StarsVisual");
+            stunVisualRoot.hideFlags = HideFlags.DontSave;
+            stunVisualRoot.transform.SetParent(transform, false);
+            stunVisualRoot.transform.localPosition = new Vector3(0f, 1.96f, -0.25f);
+
+            if (sharedStunStarMaterial == null)
+            {
+                Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+                if (shader == null) shader = Shader.Find("Sprites/Default");
+                sharedStunStarMaterial = new Material(shader != null ? shader : Shader.Find("Hidden/Internal-Colored"));
+                Color starYellow = new Color(1f, 0.9f, 0.15f, 1f);
+                sharedStunStarMaterial.color = starYellow;
+                if (sharedStunStarMaterial.HasProperty("_BaseColor"))
+                {
+                    sharedStunStarMaterial.SetColor("_BaseColor", starYellow);
+                }
+            }
+
+            const int starCount = 3;
+            stunStarPivots = new Transform[starCount];
+            for (int i = 0; i < starCount; i++)
+            {
+                GameObject starPivot = new GameObject($"StunStar_{i}");
+                starPivot.hideFlags = HideFlags.DontSave;
+                starPivot.transform.SetParent(stunVisualRoot.transform, false);
+
+                // 십자형 + 마름모형 4각 별 조립 (스프라이트 에셋 의존성 없음)
+                CreateStarQuad(starPivot.transform, "BladeA", new Vector3(0.18f, 0.045f, 1f), 0f);
+                CreateStarQuad(starPivot.transform, "BladeB", new Vector3(0.045f, 0.18f, 1f), 0f);
+                CreateStarQuad(starPivot.transform, "Core", new Vector3(0.09f, 0.09f, 1f), 45f);
+
+                stunStarPivots[i] = starPivot.transform;
+            }
+
+            stunVisualRoot.SetActive(false);
+        }
+
+        private static void CreateStarQuad(Transform parent, string partName, Vector3 scale, float zAngle)
+        {
+            GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name = partName;
+            quad.hideFlags = HideFlags.DontSave;
+            Collider col3D = quad.GetComponent<Collider>();
+            if (col3D != null) Destroy(col3D);
+
+            quad.transform.SetParent(parent, false);
+            quad.transform.localPosition = Vector3.zero;
+            quad.transform.localRotation = Quaternion.Euler(0f, 0f, zAngle);
+            quad.transform.localScale = scale;
+
+            MeshRenderer mr = quad.GetComponent<MeshRenderer>();
+            if (mr != null)
+            {
+                mr.sharedMaterial = sharedStunStarMaterial;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                mr.sortingOrder = 45;
+            }
+        }
+
+        private void SetStunVisualActive(bool active)
+        {
+            if (active)
+            {
+                EnsureStunVisual();
+                if (stunVisualRoot != null)
+                {
+                    stunVisualRoot.SetActive(true);
+                    UpdateStunVisualAnimation();
+                }
+            }
+            else if (stunVisualRoot != null)
+            {
+                stunVisualRoot.SetActive(false);
+            }
+        }
+
+        private void UpdateStunVisualAnimation()
+        {
+            if (stunVisualRoot == null || stunStarPivots == null) return;
+
+            float baseAngle = Time.time * 6.5f;
+            const float orbitRadiusX = 0.36f;
+            const float orbitRadiusY = 0.09f;
+
+            for (int i = 0; i < stunStarPivots.Length; i++)
+            {
+                Transform star = stunStarPivots[i];
+                if (star == null) continue;
+
+                float angle = baseAngle + (i * Mathf.PI * 2f / stunStarPivots.Length);
+                float x = Mathf.Cos(angle) * orbitRadiusX;
+                float y = Mathf.Sin(angle) * orbitRadiusY;
+                float depthScale = Mathf.Lerp(0.75f, 1.15f, (Mathf.Sin(angle) + 1f) * 0.5f);
+
+                star.localPosition = new Vector3(x, y, 0f);
+                star.localRotation = Quaternion.Euler(0f, 0f, Time.time * 280f + i * 60f);
+                star.localScale = Vector3.one * depthScale;
             }
         }
         #endregion

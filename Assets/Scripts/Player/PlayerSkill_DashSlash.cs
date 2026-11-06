@@ -1,4 +1,4 @@
-using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using CROW.CameraSystem;
@@ -8,9 +8,11 @@ using CROW.Environment;
 
 namespace CROW.Player
 {
-    [RequireComponent(typeof(PlayerMovement), typeof(Rigidbody2D))]
+    [RequireComponent(typeof(PlayerMovement))]
     public class PlayerSkill_DashSlash : MonoBehaviour
     {
+        private const float PlayerCenterOffsetY = 0.65f;
+
         [Header("Charges & Cooldown")]
         [SerializeField] private int maxCharges = 3;
         [SerializeField] private float chargeCooldown = 3.0f;
@@ -23,9 +25,7 @@ namespace CROW.Player
         [Header("Post-Delay Durations")]
         [SerializeField] private float stunSolidDuration = 1.0f;
         [SerializeField] private float stunMissDuration = 1.0f;
-
-        [Header("Visual & Ghost")]
-        [SerializeField] private Color trailColor = new Color(0.15f, 0.95f, 1f, 0.7f);
+        [SerializeField] private float stunFrontShieldDuration = 1.5f;
 
         // State properties
         public int MaxCharges => maxCharges;
@@ -35,16 +35,14 @@ namespace CROW.Player
         public bool IsPostDelay { get; private set; }
         public float PostDelayTimer { get; private set; }
         public float PostDelayDuration { get; private set; }
-        public float EffectiveCharges => CurrentCharges + (CurrentCharges < maxCharges && chargeCooldown > 0f ? Mathf.Clamp01(ChargeTimer / chargeCooldown) : 0f);
 
         private PlayerMovement playerMovement;
-        private PlayerAttack playerAttack;
-        private PlayerDodge playerDodge;
         private PlayerVisualFeedback playerVisualFeedback;
         private KnockbackReceiver knockbackReceiver;
         private DashSlashIndicator dashIndicator;
-        private Rigidbody2D rb;
         private Camera mainCamera;
+        private static Material sharedSparkMaterial;
+        private static readonly RaycastHit2D[] ShieldHitBuffer = new RaycastHit2D[16];
 
         // Post-delay cooldown visual bar
         private GameObject postDelayBarRoot;
@@ -62,11 +60,8 @@ namespace CROW.Player
         private void EnsureReferences()
         {
             if (playerMovement == null) playerMovement = GetComponent<PlayerMovement>();
-            if (playerAttack == null) playerAttack = GetComponent<PlayerAttack>();
-            if (playerDodge == null) playerDodge = GetComponent<PlayerDodge>();
             if (playerVisualFeedback == null) playerVisualFeedback = GetComponent<PlayerVisualFeedback>();
             if (knockbackReceiver == null) knockbackReceiver = GetComponent<KnockbackReceiver>();
-            if (rb == null) rb = GetComponent<Rigidbody2D>();
             if (mainCamera == null) mainCamera = Camera.main;
 
             if (dashIndicator == null)
@@ -87,7 +82,7 @@ namespace CROW.Player
             {
                 postDelayBarRoot = new GameObject("DashSlash_PostDelayUI");
                 postDelayBarRoot.transform.SetParent(transform, false);
-                postDelayBarRoot.transform.localPosition = new Vector3(0f, -0.65f, -0.2f);
+                postDelayBarRoot.transform.localPosition = new Vector3(0f, -PlayerCenterOffsetY, -0.2f);
 
                 Shader shader = Shader.Find("Sprites/Default");
                 if (shader == null) shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
@@ -129,8 +124,6 @@ namespace CROW.Player
 
         private void Update()
         {
-            EnsureReferences();
-
             // 1. Charge natural recharge loop
             if (CurrentCharges < maxCharges)
             {
@@ -174,6 +167,15 @@ namespace CROW.Player
 
         private void HandleAimingInput()
         {
+            if (playerMovement != null && (playerMovement.IsStunned || !playerMovement.CanMove))
+            {
+                if (IsAiming)
+                {
+                    CancelAiming();
+                }
+                return;
+            }
+
             bool rightMouseDown = Mouse.current != null ? Mouse.current.rightButton.wasPressedThisFrame : Input.GetMouseButtonDown(1);
             bool rightMouseHold = Mouse.current != null ? Mouse.current.rightButton.isPressed : Input.GetMouseButton(1);
             bool rightMouseUp = Mouse.current != null ? Mouse.current.rightButton.wasReleasedThisFrame : Input.GetMouseButtonUp(1);
@@ -194,15 +196,20 @@ namespace CROW.Player
                 Vector3 mouseWorld = mainCamera != null ? mainCamera.ScreenToWorldPoint(new Vector3(mouseScreen.x, mouseScreen.y, -mainCamera.transform.position.z)) : transform.position;
                 mouseWorld.z = 0f;
 
-                Vector2 playerCenter = (Vector2)transform.position + Vector2.up * 0.65f;
+                Vector2 playerCenter = (Vector2)transform.position + Vector2.up * PlayerCenterOffsetY;
                 Vector2 aimVector = (Vector2)mouseWorld - playerCenter;
                 float currentDistance = aimVector.magnitude;
                 Vector2 aimDir = currentDistance > 0.05f ? aimVector.normalized : (playerMovement != null ? new Vector2(playerMovement.FacingDirection, 0f) : Vector2.right);
                 float aimAngle = Mathf.Atan2(aimDir.y, aimDir.x) * Mathf.Rad2Deg;
 
-                // 1. Real-time trajectory scan for enemies along aim line up to maxRange
+                // 1. Check for solid obstacles along aim line up to maxRange (walls, ceilings, regular solid platforms)
+                Vector2 playerFeet = (Vector2)transform.position;
+                bool hitSolidObstacle = DetectSolidWall(playerCenter, playerFeet, aimAngle, aimDir, maxRange, out RaycastHit2D closestSolidObstacle);
+                float maxScanDist = hitSolidObstacle ? closestSolidObstacle.distance : maxRange;
+
+                // 2. Real-time trajectory scan for enemies along aim line up to solid obstacle
                 int enemyLayer = LayerMask.GetMask("Enemy");
-                RaycastHit2D[] enemyHits = Physics2D.BoxCastAll(playerCenter, new Vector2(0.6f, 1.2f), aimAngle, aimDir, maxRange, enemyLayer);
+                RaycastHit2D[] enemyHits = Physics2D.BoxCastAll(playerCenter, new Vector2(0.6f, 1.2f), aimAngle, aimDir, maxScanDist, enemyLayer);
                 bool hasTarget = false;
                 Vector2 targetEnemyPos = Vector2.zero;
                 float distToTarget = float.MaxValue;
@@ -222,7 +229,7 @@ namespace CROW.Player
                     }
                 }
 
-                // 2. Dash distance calculation: if locked on enemy, guarantee dash cuts through the target
+                // 3. Dash distance calculation: if locked on enemy, guarantee dash cuts through the target
                 float dashDistance;
                 if (hasTarget)
                 {
@@ -233,11 +240,12 @@ namespace CROW.Player
                     dashDistance = Mathf.Clamp(currentDistance, 0.4f, maxRange);
                 }
 
+                Vector2 indicatorTargetPos = playerCenter + aimDir * (hitSolidObstacle ? Mathf.Min(dashDistance, closestSolidObstacle.distance) : dashDistance);
                 Vector2 targetPos = playerCenter + aimDir * dashDistance;
 
                 if (dashIndicator != null)
                 {
-                    dashIndicator.UpdateAim(playerCenter, targetPos, maxRange, hasTarget, targetEnemyPos);
+                    dashIndicator.UpdateAim(playerCenter, indicatorTargetPos, maxRange, hasTarget, targetEnemyPos);
                 }
 
                 // Fire trigger: Left click while aiming
@@ -299,29 +307,98 @@ namespace CROW.Player
             }
 
             float aimAngle = Mathf.Atan2(aimDir.y, aimDir.x) * Mathf.Rad2Deg;
-            Vector2 playerFeet = startPos - Vector2.up * 0.65f;
+            Vector2 playerFeet = startPos - Vector2.up * PlayerCenterOffsetY;
 
-            // 1. Check for solid wall collision along trajectory
+            // 1. Check for solid wall or FrontShield collision along trajectory
+            bool hitSolidWall = DetectSolidWall(startPos, playerFeet, aimAngle, aimDir, dashDistance, out RaycastHit2D closestSolidWall);
+            bool hitFrontShield = DetectFrontShield(startPos, aimAngle, aimDir, dashDistance, out RaycastHit2D closestShieldHit, out FrontShield blockedShield);
+            bool blockedByFrontShield = hitFrontShield && (!hitSolidWall || closestShieldHit.distance <= closestSolidWall.distance);
+
+            // 2. Resolve trajectory and slice enemies prior to obstacle
+            if (blockedByFrontShield)
+            {
+                float effectiveSliceDist = Mathf.Max(0f, closestShieldHit.distance - 0.12f);
+                EnemyBase ignoredShieldOwner = blockedShield != null ? blockedShield.OwnerShield : null;
+                SliceEnemiesAlongPath(startPos, aimAngle, aimDir, effectiveSliceDist, out int _, ignoredShieldOwner);
+                HandleFrontShieldCollision(startPos, aimDir, closestShieldHit, blockedShield);
+            }
+            else if (hitSolidWall)
+            {
+                SliceEnemiesAlongPath(startPos, aimAngle, aimDir, closestSolidWall.distance, out int _);
+                HandleSolidWallCollision(startPos, aimDir, closestSolidWall);
+            }
+            else
+            {
+                int killCount = SliceEnemiesAlongPath(startPos, aimAngle, aimDir, dashDistance, out int hitCount);
+                HandleDashArrival(targetPos, killCount, hitCount);
+            }
+        }
+
+        private bool DetectFrontShield(Vector2 startPos, float aimAngle, Vector2 aimDir, float dashDistance, out RaycastHit2D closestShieldHit, out FrontShield blockedShield)
+        {
+            closestShieldHit = default;
+            blockedShield = null;
+            bool foundShield = false;
+
+            int hitCount = Physics2D.BoxCast(
+                startPos,
+                new Vector2(0.5f, 1.0f),
+                aimAngle,
+                aimDir,
+                ContactFilter2D.noFilter,
+                ShieldHitBuffer,
+                dashDistance);
+
+            for (int i = 0; i < hitCount; i++)
+            {
+                Collider2D col = ShieldHitBuffer[i].collider;
+                if (col == null || col.gameObject == gameObject) continue;
+
+                FrontShield shield = col.GetComponent<FrontShield>();
+                if (shield == null) continue;
+
+                if (!shield.BlocksDashSlash(startPos, aimDir)) continue;
+
+                if (!foundShield || ShieldHitBuffer[i].distance < closestShieldHit.distance)
+                {
+                    closestShieldHit = ShieldHitBuffer[i];
+                    blockedShield = shield;
+                    foundShield = true;
+                }
+            }
+
+            return foundShield;
+        }
+
+        private bool DetectSolidWall(Vector2 startPos, Vector2 playerFeet, float aimAngle, Vector2 aimDir, float dashDistance, out RaycastHit2D closestSolidWall)
+        {
+            closestSolidWall = default;
             int groundLayer = LayerMask.GetMask("Ground");
             RaycastHit2D[] groundHits = Physics2D.BoxCastAll(startPos, new Vector2(0.4f, 0.9f), aimAngle, aimDir, dashDistance, groundLayer);
-
-            RaycastHit2D closestSolidWall = default;
             bool hitSolidWall = false;
 
             for (int i = 0; i < groundHits.Length; i++)
             {
                 Collider2D col = groundHits[i].collider;
                 if (col == null || col.isTrigger) continue;
-                // Exclude one-way platforms and stairs
+
+                // 1. 하강 이동이 가능한 일방향 관통 발판(PlatformEffector2D) 및 계단(StairPlatform)은 관통 허용
                 if (col.usedByEffector || col.GetComponent<StairPlatform>() != null) continue;
 
-                // Exclude floor slabs/ground surfaces beneath player feet (prevents floor seam false-positive)
-                if (col.bounds.max.y <= playerFeet.y + 0.25f) continue;
-                if (groundHits[i].point.y <= playerFeet.y + 0.2f) continue;
+                // 2. 이미 겹쳐 있는 콜라이더(distance <= 0.02f)는 시작 위치 자체의 오버랩이므로 충돌 제외
+                if (groundHits[i].distance <= 0.02f) continue;
 
-                // Wall must oppose dash direction and have significant horizontal normal
-                bool isWall = Mathf.Abs(groundHits[i].normal.x) > 0.4f && Vector2.Dot(groundHits[i].normal, -aimDir) > 0.2f;
-                if (!isWall) continue;
+                // 3. 지표면 법선(normal)이 대시 진행 방향(-aimDir)과 마주보는지 확인
+                float opposition = Vector2.Dot(groundHits[i].normal, -aimDir);
+                if (opposition <= 0.15f) continue;
+
+                // 4. 지상에서 수평/완만한 대시 시 현재 서 있는 바닥 타일 이음새 오감지 방지:
+                // 표면이 상향(normal.y > 0.7f)이고, 콜라이더 상단이 발 높이 이하(col.bounds.max.y <= playerFeet.y + 0.15f)이며,
+                // 하향 각도가 급격하지 않은 경우(aimDir.y >= -0.25f)는 주행 바닥면이므로 장애물로 간주하지 않음
+                if (groundHits[i].normal.y > 0.7f && col.bounds.max.y <= playerFeet.y + 0.15f && aimDir.y >= -0.25f)
+                {
+                    continue;
+                }
 
                 if (!hitSolidWall || groundHits[i].distance < closestSolidWall.distance)
                 {
@@ -330,13 +407,20 @@ namespace CROW.Player
                 }
             }
 
-            // 2. Slice all enemies along effective trajectory (even if dashing into a wall, slice enemies en route!)
-            float effectiveSliceDist = hitSolidWall ? closestSolidWall.distance : dashDistance;
+            return hitSolidWall;
+        }
+
+        private int SliceEnemiesAlongPath(Vector2 startPos, float aimAngle, Vector2 aimDir, float effectiveSliceDist, out int hitCount, IDamageable ignoredDamageable = null)
+        {
             int enemyLayer = LayerMask.GetMask("Enemy");
             RaycastHit2D[] enemyHits = Physics2D.BoxCastAll(startPos, new Vector2(0.6f, 1.2f), aimAngle, aimDir, effectiveSliceDist, enemyLayer);
             int killCount = 0;
-            int hitCount = 0;
-            System.Collections.Generic.HashSet<IDamageable> damagedEntities = new System.Collections.Generic.HashSet<IDamageable>();
+            hitCount = 0;
+            HashSet<IDamageable> damagedEntities = new HashSet<IDamageable>();
+            if (ignoredDamageable != null)
+            {
+                damagedEntities.Add(ignoredDamageable);
+            }
 
             for (int i = 0; i < enemyHits.Length; i++)
             {
@@ -365,32 +449,88 @@ namespace CROW.Player
                 }
             }
 
-            // 3. Outcome Handling
-            // A. Solid Wall Collision Outcome (Player stops at wall, but all en-route enemies were sliced)
-            if (hitSolidWall)
+            return killCount;
+        }
+
+        private void HandleFrontShieldCollision(Vector2 startPos, Vector2 aimDir, RaycastHit2D closestShieldHit, FrontShield blockedShield)
+        {
+            float shieldStopDist = Mathf.Max(0f, closestShieldHit.distance - 0.42f);
+            Vector2 shieldStopCenter = startPos + aimDir * shieldStopDist;
+            Vector2 shieldStopFeet = shieldStopCenter - Vector2.up * PlayerCenterOffsetY;
+
+            // 방패병을 뚫고 지나가지 않도록 방패 전방 한계선으로 보정
+            if (blockedShield != null && blockedShield.OwnerShield != null)
             {
-                float wallStopDist = Mathf.Max(0.1f, closestSolidWall.distance - 0.4f);
-                Vector2 wallStopCenter = startPos + aimDir * wallStopDist;
-                Vector2 wallStopFeet = wallStopCenter - Vector2.up * 0.65f;
-                transform.position = new Vector3(wallStopFeet.x, wallStopFeet.y, transform.position.z);
-
-                // Metal sparks and camera shake
-                SpawnMetalSpark(closestSolidWall.point);
-                if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.22f, 0.15f);
-
-                // Apply recoil knockback
-                if (knockbackReceiver != null)
+                EnemyShield owner = blockedShield.OwnerShield;
+                float frontDir = owner.FacingDirection;
+                float minFrontX = owner.transform.position.x + frontDir * 0.78f;
+                if (frontDir < 0f && shieldStopFeet.x > minFrontX)
                 {
-                    knockbackReceiver.ApplyKnockback(-aimDir, 3.5f, 0.2f);
+                    shieldStopFeet.x = minFrontX;
                 }
-
-                // 1.0s Post-Delay stun on solid wall collision
-                StartPostDelay(stunSolidDuration);
-                return;
+                else if (frontDir > 0f && shieldStopFeet.x < minFrontX)
+                {
+                    shieldStopFeet.x = minFrontX;
+                }
             }
 
-            // B. Normal Movement & Post-Delay Resolution
-            Vector2 targetFeet = targetPos - Vector2.up * 0.65f;
+            transform.position = new Vector3(shieldStopFeet.x, shieldStopFeet.y, transform.position.z);
+            if (TryGetComponent<Rigidbody2D>(out Rigidbody2D rb))
+            {
+                rb.position = shieldStopFeet;
+            }
+
+            Vector2 impactPoint = closestShieldHit.point != Vector2.zero
+                ? closestShieldHit.point
+                : (blockedShield != null ? (Vector2)blockedShield.transform.position : shieldStopCenter);
+
+            SpawnMetalSpark(impactPoint);
+            if (blockedShield != null)
+            {
+                blockedShield.NotifyDashSlashBlocked(impactPoint);
+            }
+
+            if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.08f, 0.02f);
+            if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.26f, 0.16f);
+
+            // 반동 넉백
+            if (knockbackReceiver != null)
+            {
+                knockbackReceiver.ApplyKnockback(-aimDir, 3.8f, 0.2f);
+            }
+
+            // 정면 방패 충돌: 1.5초 후경직 및 스턴(행동 불가) 부여
+            StartPostDelay(stunFrontShieldDuration);
+            if (playerMovement != null)
+            {
+                playerMovement.ApplyStun(stunFrontShieldDuration, false);
+            }
+        }
+
+        private void HandleSolidWallCollision(Vector2 startPos, Vector2 aimDir, RaycastHit2D closestSolidWall)
+        {
+            float wallStopDist = Mathf.Max(0.1f, closestSolidWall.distance - 0.4f);
+            Vector2 wallStopCenter = startPos + aimDir * wallStopDist;
+            Vector2 wallStopFeet = wallStopCenter - Vector2.up * PlayerCenterOffsetY;
+            transform.position = new Vector3(wallStopFeet.x, wallStopFeet.y, transform.position.z);
+
+            // Metal sparks and camera shake
+            SpawnMetalSpark(closestSolidWall.point);
+            if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.22f, 0.15f);
+
+            // Apply recoil knockback
+            if (knockbackReceiver != null)
+            {
+                knockbackReceiver.ApplyKnockback(-aimDir, 3.5f, 0.2f);
+            }
+
+            // 1.0s Post-Delay stun on solid wall collision
+            StartPostDelay(stunSolidDuration);
+        }
+
+        private void HandleDashArrival(Vector2 targetPos, int killCount, int hitCount)
+        {
+            Vector2 targetFeet = targetPos - Vector2.up * PlayerCenterOffsetY;
             transform.position = new Vector3(targetFeet.x, targetFeet.y, transform.position.z);
 
             if (killCount > 0)
@@ -458,11 +598,7 @@ namespace CROW.Player
             spark.name = "CombatSpark_VFX";
             spark.hideFlags = HideFlags.DontSave;
             Collider col3D = spark.GetComponent<Collider>();
-            if (col3D != null)
-            {
-                if (Application.isPlaying) Destroy(col3D);
-                else DestroyImmediate(col3D);
-            }
+            if (col3D != null) Destroy(col3D);
 
             spark.transform.position = new Vector3(pos.x, pos.y, -0.2f);
             spark.transform.rotation = Quaternion.Euler(0f, 0f, 45f);
@@ -471,15 +607,17 @@ namespace CROW.Player
             MeshRenderer mr = spark.GetComponent<MeshRenderer>();
             if (mr != null)
             {
-                Shader s = Shader.Find("Sprites/Default");
-                if (s == null) s = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
-                Material mat = new Material(s != null ? s : Shader.Find("Hidden/Internal-Colored"));
-                mat.color = new Color(1f, 0.9f, 0.3f, 1f);
-                mr.material = mat;
+                if (sharedSparkMaterial == null)
+                {
+                    Shader s = Shader.Find("Sprites/Default");
+                    if (s == null) s = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
+                    sharedSparkMaterial = new Material(s != null ? s : Shader.Find("Hidden/Internal-Colored"));
+                    sharedSparkMaterial.color = new Color(1f, 0.9f, 0.3f, 1f);
+                }
+                mr.sharedMaterial = sharedSparkMaterial;
             }
 
-            if (Application.isPlaying) Destroy(spark, 0.12f);
-            else DestroyImmediate(spark);
+            Destroy(spark, 0.12f);
         }
 
         public void ResetSkillState()

@@ -1,0 +1,538 @@
+using System.Collections;
+using UnityEngine;
+using CROW.Combat;
+
+namespace CROW.Enemy
+{
+    public class EnemySMG : EnemyBase
+    {
+        [Header("SMG Combat Settings")]
+        [SerializeField] private float attackRange = 7.0f;
+        [SerializeField] private float detectionRange = 10.0f;
+        [SerializeField] private int burstCount = 3;
+        [SerializeField] private float burstInterval = 0.1f;
+        [SerializeField] private float reloadCooldown = 2.5f;
+        [SerializeField] private float aimDuration = 0.5f;
+        [SerializeField] private float projectileSpeed = 10.0f;
+        [SerializeField] private float respawnDelay = 2.0f;
+        [SerializeField] private Projectile projectilePrefab;
+        [SerializeField] private Transform muzzleTransform;
+        [SerializeField] private LineRenderer aimLaser;
+
+        [Header("Movement & Patrol Settings")]
+        [SerializeField] private float patrolSpeed = 1.5f;
+        [SerializeField] private float advanceSpeed = 2.6f;
+        [SerializeField] private float patrolRadius = 2.0f;
+        [SerializeField] private float detectRangeBack = 3.0f;
+
+        [Header("Laser Sight Settings")]
+        [SerializeField] private Color laserColor = new Color(1f, 0.15f, 0.15f, 0.45f);
+        [SerializeField] private float laserWidth = 0.035f;
+
+        private Coroutine activeAttackRoutine;
+        private float stunTimer;
+        private float reloadTimer;
+        private float patrolWaitTimer;
+        private float patrolDir = 1f;
+        private float targetVelocityX;
+        private bool isAttacking;
+        private bool isReloading;
+
+        public bool IsAttacking => isAttacking;
+        public bool IsReloading => isReloading;
+        public float AttackRange => attackRange;
+        public float DetectionRange => detectionRange;
+
+        protected override void Awake()
+        {
+            base.Awake();
+
+            if (muzzleTransform == null)
+            {
+                muzzleTransform = transform.Find("Muzzle");
+            }
+
+            if (aimLaser == null)
+            {
+                Transform gunT = transform.Find("VisualRoot/Weapon_SMG");
+                if (gunT == null) gunT = transform.Find("VisualRoot/Weapon_Gun");
+                if (gunT != null)
+                {
+                    aimLaser = gunT.GetComponent<LineRenderer>();
+                }
+            }
+
+            if (aimLaser != null)
+            {
+                aimLaser.enabled = false;
+            }
+
+            reloadTimer = 1.0f; // 초기 기습/스폰 즉시 사격 방지 유예 쿨다운
+        }
+
+        private void OnEnable()
+        {
+            if (knockbackReceiver != null)
+            {
+                knockbackReceiver.OnWallSplat += HandleWallSplat;
+            }
+        }
+
+        private void OnDisable()
+        {
+            if (knockbackReceiver != null)
+            {
+                knockbackReceiver.OnWallSplat -= HandleWallSplat;
+            }
+        }
+
+        private void Update()
+        {
+            if (IsDead)
+            {
+                targetVelocityX = 0f;
+                return;
+            }
+
+            if (stunTimer > 0f)
+            {
+                targetVelocityX = 0f;
+                stunTimer -= Time.deltaTime;
+                if (stunTimer <= 0f)
+                {
+                    stunTimer = 0f;
+                    FaceTowardsPlayer();
+                    SetState(EnemyState.Idle);
+                }
+                return;
+            }
+
+            if (isAttacking)
+            {
+                targetVelocityX = 0f;
+                return;
+            }
+
+            if (isReloading)
+            {
+                targetVelocityX = 0f;
+                reloadTimer -= Time.deltaTime;
+                if (reloadTimer <= 0f)
+                {
+                    isReloading = false;
+                    reloadTimer = 0f;
+                    SetState(EnemyState.Chase);
+                }
+                else
+                {
+                    return;
+                }
+            }
+
+            if (reloadTimer > 0f)
+            {
+                reloadTimer -= Time.deltaTime;
+                if (reloadTimer < 0f) reloadTimer = 0f;
+            }
+
+            bool seesPlayer = CanSeePlayer(detectionRange, detectRangeBack);
+            bool hasTarget = UpdateTargetMemory(seesPlayer);
+
+            if (hasTarget || isClimbingStairs)
+            {
+                float dist = GetHorizontalDistanceToPlayer();
+                float dirToPlayer = GetDirectionToPlayer();
+                float advanceDir = GetChaseMoveDirectionX(dirToPlayer);
+
+                float verticalDelta = playerTransform != null ? Mathf.Abs(playerTransform.position.y - transform.position.y) : 0f;
+                bool differentFloor = verticalDelta > 1.2f;
+                bool hasClearShot = HasClearLineOfFire();
+
+                float facing = (isClimbingStairs || differentFloor) ? advanceDir : dirToPlayer;
+                SetFacing(facing);
+
+                if (isClimbingStairs || differentFloor)
+                {
+                    SetState(EnemyState.Chase);
+                    targetVelocityX = advanceDir * advanceSpeed;
+                }
+                else if (!hasClearShot)
+                {
+                    SetState(EnemyState.Chase);
+                    if (HasGroundAhead(advanceDir) && !HasWallAhead(advanceDir))
+                    {
+                        targetVelocityX = advanceDir * advanceSpeed;
+                    }
+                    else
+                    {
+                        targetVelocityX = 0f;
+                    }
+                }
+                else if (dist > attackRange)
+                {
+                    SetState(EnemyState.Chase);
+                    if (HasGroundAhead(advanceDir) && !HasWallAhead(advanceDir))
+                    {
+                        targetVelocityX = advanceDir * advanceSpeed;
+                    }
+                    else
+                    {
+                        targetVelocityX = 0f;
+                    }
+                }
+                else
+                {
+                    // dist <= attackRange && hasClearShot: 플레이어가 시야 내(seesPlayer)에 실제로 존재할 때만 사격 루틴 개시
+                    targetVelocityX = 0f;
+                    if (seesPlayer && !isAttacking && !isReloading && reloadTimer <= 0f)
+                    {
+                        activeAttackRoutine = StartCoroutine(FireBurstSequenceRoutine());
+                    }
+                    else
+                    {
+                        SetState(EnemyState.Idle);
+                    }
+                }
+            }
+            else
+            {
+                SetState(EnemyState.Patrol);
+                if (patrolWaitTimer > 0f)
+                {
+                    targetVelocityX = 0f;
+                    patrolWaitTimer -= Time.deltaTime;
+                }
+                else
+                {
+                    float offsetFromSpawn = transform.position.x - spawnPosition.x;
+                    if (offsetFromSpawn > patrolRadius && patrolDir > 0f)
+                    {
+                        patrolDir = -1f;
+                        patrolWaitTimer = 1.0f;
+                    }
+                    else if (offsetFromSpawn < -patrolRadius && patrolDir < 0f)
+                    {
+                        patrolDir = 1f;
+                        patrolWaitTimer = 1.0f;
+                    }
+                    else if (!HasGroundAhead(patrolDir) || HasWallAhead(patrolDir))
+                    {
+                        patrolDir = -patrolDir;
+                        patrolWaitTimer = 1.0f;
+                    }
+
+                    SetFacing(patrolDir);
+                    targetVelocityX = patrolDir * patrolSpeed;
+                }
+            }
+        }
+
+        private void FixedUpdate()
+        {
+            if (IsDead) return;
+
+            UpdateStairCollisions();
+            ApplyMovementPhysics(targetVelocityX);
+        }
+
+        public bool HasClearLineOfFire()
+        {
+            FindPlayerIfNeeded();
+            if (playerTransform == null) return false;
+
+            Vector2 spawnPos = GetMuzzlePosition();
+            Vector2 targetPos = (Vector2)playerTransform.position + Vector2.up * 0.7f;
+            Vector2 dir = targetPos - spawnPos;
+            float dist = dir.magnitude;
+            if (dist < 0.2f) return true;
+
+            RaycastHit2D[] hits = Physics2D.RaycastAll(spawnPos, dir.normalized, dist, GetGroundLayer());
+            for (int i = 0; i < hits.Length; i++)
+            {
+                var hit = hits[i];
+                if (hit.collider == null || hit.collider.isTrigger) continue;
+                if (bodyCollider != null && hit.collider == bodyCollider) continue;
+                if (hit.distance < 0.15f) continue;
+
+                return false;
+            }
+
+            return true;
+        }
+
+        private IEnumerator FireBurstSequenceRoutine()
+        {
+            isAttacking = true;
+            FaceTowardsPlayer();
+
+            // 1) [조준 전조 - 0.5초]:
+            // LineRenderer를 활용하여 총구에서 플레이어를 향해 붉은 반투명 조준선(Laser Sight) 0.5초 표시
+            // 플레이어를 정면으로 바라보며 이동 정지
+            SetState(EnemyState.Windup);
+            SetLaserSight(true);
+
+            float aimTimer = aimDuration;
+            while (aimTimer > 0f)
+            {
+                if (IsDead || stunTimer > 0f)
+                {
+                    SetLaserSight(false);
+                    isAttacking = false;
+                    yield break;
+                }
+
+                FaceTowardsPlayer();
+                UpdateLaserSightPosition();
+                aimTimer -= Time.deltaTime;
+                yield return null;
+            }
+
+            // 2) [3점사 발사 - 0.3초]:
+            // 조준선 제거 후 0.1초 간격으로 탄환 3발 생성 및 발사
+            // 각 탄환은 플레이어가 서 있던 방향으로 날아감
+            SetLaserSight(false);
+            SetState(EnemyState.Attack);
+
+            for (int i = 0; i < burstCount; i++)
+            {
+                if (IsDead || stunTimer > 0f)
+                {
+                    isAttacking = false;
+                    yield break;
+                }
+
+                FaceTowardsPlayer();
+                FireSingleProjectile();
+
+                if (i < burstCount - 1)
+                {
+                    yield return new WaitForSeconds(burstInterval);
+                }
+            }
+
+            // 발사 완료 후 짧은 반동 수습 대기 (약 0.1초)
+            yield return new WaitForSeconds(0.1f);
+
+            // 3) [재장전 - 2.5초]:
+            // 사격 완료 후 2.5초간 재장전 상태(이동 및 공격 불가 딜타임) 유지
+            // 재장전 카운트다운은 Update에서 독립적으로 처리
+            SetState(EnemyState.Idle);
+            isAttacking = false;
+            isReloading = true;
+            reloadTimer = reloadCooldown;
+            activeAttackRoutine = null;
+        }
+
+        private void FireSingleProjectile()
+        {
+            FindPlayerIfNeeded();
+
+            Vector2 spawnPos = GetMuzzlePosition();
+
+            Vector2 targetPos = playerTransform != null
+                ? (Vector2)playerTransform.position + Vector2.up * 0.7f
+                : spawnPos + new Vector2(FacingDirection * 5f, 0f);
+
+            Vector2 aimDir = (targetPos - spawnPos).normalized;
+            if (aimDir.sqrMagnitude < 0.001f)
+            {
+                aimDir = new Vector2(FacingDirection, 0f);
+            }
+
+            Projectile instance = SpawnProjectileInstance(spawnPos);
+            if (instance != null)
+            {
+                instance.Initialize(aimDir, OwnerType.Enemy, projectileSpeed, transform);
+            }
+        }
+
+        private Vector2 GetMuzzlePosition()
+        {
+            float facing = FacingDirection;
+            if (muzzleTransform != null)
+            {
+                muzzleTransform.localPosition = new Vector3(facing * 0.58f, 0.75f, 0f);
+                return muzzleTransform.position;
+            }
+            return (Vector2)transform.position + new Vector2(facing * 0.58f, 0.75f);
+        }
+
+        private Projectile SpawnProjectileInstance(Vector2 spawnPos)
+        {
+            if (projectilePrefab != null)
+            {
+                Projectile spawned = Instantiate(projectilePrefab, spawnPos, Quaternion.identity);
+                spawned.gameObject.SetActive(true);
+                return spawned;
+            }
+
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            go.name = "EnemyProjectile_Runtime";
+            Collider col3D = go.GetComponent<Collider>();
+            if (col3D != null) Destroy(col3D);
+
+            go.transform.position = spawnPos;
+            go.transform.localScale = new Vector3(0.45f, 0.22f, 1f);
+
+            CircleCollider2D cc = go.AddComponent<CircleCollider2D>();
+            cc.radius = 0.25f;
+            cc.isTrigger = true;
+
+            Rigidbody2D projRb = go.AddComponent<Rigidbody2D>();
+            projRb.gravityScale = 0f;
+
+            TrailRenderer tr = go.AddComponent<TrailRenderer>();
+            Shader sh = Shader.Find("Universal Render Pipeline/Unlit");
+            if (sh != null)
+            {
+                Material mat = new Material(sh);
+                go.GetComponent<MeshRenderer>().sharedMaterial = mat;
+                tr.sharedMaterial = mat;
+            }
+
+            Hitbox hb = go.AddComponent<Hitbox>();
+            hb.Configure(OwnerType.Enemy, AttackType.Projectile, 7f, transform);
+
+            return go.AddComponent<Projectile>();
+        }
+
+        private void SetLaserSight(bool active)
+        {
+            if (aimLaser == null) return;
+
+            aimLaser.enabled = active;
+            if (active)
+            {
+                aimLaser.useWorldSpace = true;
+                aimLaser.positionCount = 2;
+                aimLaser.startWidth = laserWidth;
+                aimLaser.endWidth = laserWidth;
+                aimLaser.startColor = laserColor;
+                aimLaser.endColor = laserColor;
+                UpdateLaserSightPosition();
+            }
+        }
+
+        private void UpdateLaserSightPosition()
+        {
+            if (aimLaser == null) return;
+
+            Vector2 spawnPos = GetMuzzlePosition();
+            FindPlayerIfNeeded();
+
+            Vector2 targetPos = playerTransform != null
+                ? (Vector2)playerTransform.position + Vector2.up * 0.7f
+                : spawnPos + new Vector2(FacingDirection * attackRange, 0f);
+
+            Vector2 aimDir = (targetPos - spawnPos).normalized;
+            if (aimDir.sqrMagnitude < 0.001f)
+            {
+                aimDir = new Vector2(FacingDirection, 0f);
+            }
+
+            float maxDist = attackRange + 4f;
+            Vector2 endPoint = spawnPos + aimDir * maxDist;
+
+            RaycastHit2D hit = Physics2D.Raycast(spawnPos, aimDir, maxDist, GetGroundLayer());
+            if (hit.collider != null)
+            {
+                endPoint = hit.point;
+            }
+
+            aimLaser.useWorldSpace = true;
+            aimLaser.positionCount = 2;
+            aimLaser.SetPosition(0, new Vector3(spawnPos.x, spawnPos.y, -0.15f));
+            aimLaser.SetPosition(1, new Vector3(endPoint.x, endPoint.y, -0.15f));
+        }
+
+        private void HandleWallSplat(float bonusGroggy, Vector2 impactPoint)
+        {
+            if (IsDead) return;
+
+            if (activeAttackRoutine != null)
+            {
+                StopCoroutine(activeAttackRoutine);
+                activeAttackRoutine = null;
+            }
+            isAttacking = false;
+            isReloading = false;
+            SetLaserSight(false);
+
+            stunTimer += bonusGroggy;
+            SetState(EnemyState.Groggy);
+        }
+
+        public override void TakeDamage(HitInfo hitInfo)
+        {
+            if (IsDead) return;
+
+            stunTimer = 0f;
+            isAttacking = false;
+            isReloading = false;
+            SetLaserSight(false);
+
+            if (activeAttackRoutine != null)
+            {
+                StopCoroutine(activeAttackRoutine);
+                activeAttackRoutine = null;
+            }
+
+            if (hurtboxObject != null) hurtboxObject.SetActive(false);
+            if (bodyCollider != null) bodyCollider.enabled = false;
+            if (knockbackReceiver != null) knockbackReceiver.ClearKnockback();
+
+            if (rb != null)
+            {
+                rb.linearVelocity = Vector2.zero;
+                rb.simulated = false;
+            }
+
+            SetState(EnemyState.Dead);
+
+            Color sparkColor = hitInfo.AttackType == AttackType.Projectile
+                ? new Color(0f, 1f, 1f, 1f)
+                : new Color(0.95f, 0.45f, 0.10f, 1f);
+
+            Hitbox.SpawnSparkEffect((Vector2)transform.position + Vector2.up * 0.68f, sparkColor, 0.95f, 0.2f);
+            Debug.Log($"[EnemySMG] {gameObject.name} 처치됨 ({hitInfo.AttackType}). {respawnDelay:F1}초 후 제자리 리스폰...");
+
+            StartCoroutine(RespawnRoutine());
+        }
+
+        private IEnumerator RespawnRoutine()
+        {
+            yield return new WaitForSeconds(respawnDelay);
+
+            ResetBasePhysicsAndPosition();
+            activeAttackRoutine = null;
+            isAttacking = false;
+            isReloading = false;
+            stunTimer = 0f;
+            reloadTimer = 1.0f;
+            targetVelocityX = 0f;
+            patrolWaitTimer = 0.25f;
+            patrolDir = 1f;
+
+            SetLaserSight(false);
+            FaceTowardsPlayer();
+            SetState(EnemyState.Idle, true);
+        }
+
+        public override void ResetEnemy()
+        {
+            ResetBasePhysicsAndPosition();
+            activeAttackRoutine = null;
+            isAttacking = false;
+            isReloading = false;
+            stunTimer = 0f;
+            reloadTimer = 1.0f;
+            targetVelocityX = 0f;
+            patrolWaitTimer = 0f;
+            patrolDir = 1f;
+
+            SetLaserSight(false);
+            FaceTowardsPlayer();
+            SetState(EnemyState.Idle, true);
+        }
+    }
+}

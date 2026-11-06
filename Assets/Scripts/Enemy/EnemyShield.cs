@@ -1,0 +1,585 @@
+using System.Collections;
+using UnityEngine;
+using CROW.CameraSystem;
+using CROW.Combat;
+using CROW.Player;
+
+namespace CROW.Enemy
+{
+    public class EnemyShield : EnemyBase
+    {
+        [Header("Front Shield Guard Settings")]
+        [SerializeField] private FrontShield frontShield;
+        [SerializeField] private float shieldArcHalfAngleDeg = 45f; // 전방 90도 (±45도) 커버
+        [SerializeField] private float shieldLocalOffsetX = 0.44f;
+        [SerializeField] private float shieldLocalOffsetY = 0.72f;
+        [SerializeField] private float normalBlockPlayerKnockback = 4.5f;
+        [SerializeField] private float normalBlockRecoilDuration = 0.16f;
+
+        [Header("Shield Bash Settings")]
+        [SerializeField] private float bashTriggerRange = 1.6f;
+        [SerializeField] private float bashWindupDuration = 0.3f;
+        [SerializeField] private float bashDashDuration = 0.2f;
+        [SerializeField] private float bashDashSpeed = 8.5f;
+        [SerializeField] private float bashKnockbackForce = 8.0f;
+        [SerializeField] private float bashStunDuration = 0.8f;
+        [SerializeField] private float bashPostDelayDuration = 1.5f;
+        [SerializeField] private GameObject bashHitboxObject;
+
+        [Header("Movement, Patrol & Turn Settings")]
+        [SerializeField] private float patrolSpeed = 1.2f;
+        [SerializeField] private float chaseSpeed = 2.2f;
+        [SerializeField] private float patrolRadius = 1.8f;
+        [SerializeField] private float detectRangeFront = 8.5f;
+        [SerializeField] private float detectRangeBack = 3.5f;
+        [SerializeField] private float turnAroundDelay = 0.65f;
+        [SerializeField] private float respawnDelay = 2.0f;
+
+        private Hitbox bashHitbox;
+        private EnemyVisualFeedback visualFeedback;
+        private Coroutine activeBashRoutine;
+        private float patrolWaitTimer;
+        private float patrolDir = -1f;
+        private float turnDelayTimer;
+        private float targetVelocityX;
+        private bool isBashingSequence;
+        private bool isInBashPostDelay;
+
+        public bool IsGuardActive => !IsDead;
+        public bool IsBashingSequence => isBashingSequence;
+        public bool IsInBashPostDelay => isInBashPostDelay;
+        public FrontShield ShieldComponent => frontShield;
+        public float BashTriggerRange => bashTriggerRange;
+
+        protected override void Awake()
+        {
+            base.Awake();
+
+            visualFeedback = GetComponent<EnemyVisualFeedback>();
+            patrolDir = initialFacingDirection >= 0f ? 1f : -1f;
+
+            if (frontShield == null)
+            {
+                Transform fs = transform.Find("FrontShield");
+                if (fs != null)
+                {
+                    frontShield = fs.GetComponent<FrontShield>();
+                }
+            }
+
+            if (bashHitboxObject == null)
+            {
+                Transform bh = transform.Find("BashHitbox");
+                if (bh != null)
+                {
+                    bashHitboxObject = bh.gameObject;
+                }
+            }
+
+            if (bashHitboxObject != null)
+            {
+                bashHitbox = bashHitboxObject.GetComponent<Hitbox>();
+                if (bashHitbox != null)
+                {
+                    bashHitbox.Configure(OwnerType.Enemy, AttackType.Melee, bashKnockbackForce, transform);
+                }
+                bashHitboxObject.SetActive(false);
+            }
+
+            UpdateShieldAndHitboxTransforms(FacingDirection);
+        }
+
+        protected override void Start()
+        {
+            NotifyArmorState(true);
+            base.Start();
+            UpdateShieldAndHitboxTransforms(FacingDirection);
+        }
+
+        private void OnEnable()
+        {
+            OnFacingChanged += UpdateShieldAndHitboxTransforms;
+
+            if (bashHitbox != null)
+            {
+                bashHitbox.OnHitConfirmed -= HandleBashHitConfirmed;
+                bashHitbox.OnHitConfirmed += HandleBashHitConfirmed;
+            }
+        }
+
+        private void OnDisable()
+        {
+            OnFacingChanged -= UpdateShieldAndHitboxTransforms;
+
+            if (bashHitbox != null)
+            {
+                bashHitbox.OnHitConfirmed -= HandleBashHitConfirmed;
+            }
+        }
+
+        private void Update()
+        {
+            if (IsDead)
+            {
+                targetVelocityX = 0f;
+                return;
+            }
+
+            // 방패 밀치기 시퀀스(선딜 0.3초 -> 돌진 0.2초 -> 후딜 1.5초 방어 태세) 진행 중에는 코루틴이 제어
+            if (isBashingSequence)
+            {
+                return;
+            }
+
+            bool seesPlayer = CanSeePlayer(detectRangeFront, detectRangeBack);
+            bool hasTarget = UpdateTargetMemory(seesPlayer);
+
+            if (hasTarget || isClimbingStairs)
+            {
+                float dist = GetHorizontalDistanceToPlayer();
+                float dirToPlayer = GetDirectionToPlayer();
+                float verticalDelta = playerTransform != null ? Mathf.Abs(playerTransform.position.y - transform.position.y) : 0f;
+                float chaseMoveDir = GetChaseMoveDirectionX(dirToPlayer);
+
+                if (isClimbingStairs || verticalDelta > 1.2f)
+                {
+                    turnDelayTimer = 0f;
+                    SetFacing(chaseMoveDir);
+                    SetState(EnemyState.Chase);
+                    targetVelocityX = chaseMoveDir * chaseSpeed;
+                    return;
+                }
+
+                // 플레이어가 뒤로 돌아갔을 때 무거운 방패 회전 딜레이 적용 (점프 배후 급습 허용)
+                bool playerInFront = (dirToPlayer * FacingDirection) > 0f;
+                if (!playerInFront)
+                {
+                    targetVelocityX = 0f;
+                    SetState(EnemyState.Idle);
+                    turnDelayTimer += Time.deltaTime;
+                    if (turnDelayTimer >= turnAroundDelay)
+                    {
+                        turnDelayTimer = 0f;
+                        SetFacing(dirToPlayer);
+                    }
+                    return;
+                }
+
+                turnDelayTimer = 0f;
+
+                // 플레이어와의 거리가 1.6f 이하로 좁혀지면 방패 밀치기(Shield Bash) 즉시 발동
+                if (dist <= bashTriggerRange && verticalDelta <= 1.0f)
+                {
+                    targetVelocityX = 0f;
+                    activeBashRoutine = StartCoroutine(ShieldBashRoutine());
+                }
+                else
+                {
+                    SetState(EnemyState.Chase);
+                    if (HasGroundAhead(FacingDirection) && !HasWallAhead(FacingDirection))
+                    {
+                        targetVelocityX = FacingDirection * chaseSpeed;
+                    }
+                    else
+                    {
+                        targetVelocityX = 0f;
+                    }
+                }
+            }
+            else
+            {
+                turnDelayTimer = 0f;
+                SetState(EnemyState.Patrol);
+                if (patrolWaitTimer > 0f)
+                {
+                    targetVelocityX = 0f;
+                    patrolWaitTimer -= Time.deltaTime;
+                }
+                else
+                {
+                    float offsetFromSpawn = transform.position.x - spawnPosition.x;
+                    if (offsetFromSpawn > patrolRadius && patrolDir > 0f)
+                    {
+                        patrolDir = -1f;
+                        patrolWaitTimer = 1.0f;
+                    }
+                    else if (offsetFromSpawn < -patrolRadius && patrolDir < 0f)
+                    {
+                        patrolDir = 1f;
+                        patrolWaitTimer = 1.0f;
+                    }
+                    else if (!HasGroundAhead(patrolDir) || HasWallAhead(patrolDir))
+                    {
+                        patrolDir = -patrolDir;
+                        patrolWaitTimer = 1.0f;
+                    }
+
+                    SetFacing(patrolDir);
+                    targetVelocityX = patrolDir * patrolSpeed;
+                }
+            }
+        }
+
+        private void FixedUpdate()
+        {
+            if (IsDead) return;
+
+            UpdateStairCollisions();
+            ApplyMovementPhysics(targetVelocityX);
+        }
+
+        private IEnumerator ShieldBashRoutine()
+        {
+            isBashingSequence = true;
+            isInBashPostDelay = false;
+            targetVelocityX = 0f;
+
+            float bashDir = FacingDirection;
+            UpdateShieldAndHitboxTransforms(bashDir);
+
+            // 1) [선딜레이 0.3초]: 방패를 뒤로 살짝 뺐다가 노란색 경고 점멸
+            SetState(EnemyState.Windup);
+            float windupTimer = bashWindupDuration;
+            while (windupTimer > 0f)
+            {
+                if (IsDead)
+                {
+                    CleanupBashState();
+                    yield break;
+                }
+
+                targetVelocityX = 0f;
+                windupTimer -= Time.deltaTime;
+                yield return null;
+            }
+
+            // 2) [밀치기 돌진 0.2초]: 전방으로 0.2초간 빠르게 전진하며 Hitbox 활성화
+            SetState(EnemyState.Attack);
+            if (bashHitboxObject != null)
+            {
+                if (bashHitbox != null)
+                {
+                    bashHitbox.Configure(OwnerType.Enemy, AttackType.Melee, bashKnockbackForce, transform);
+                    bashHitbox.ResetHitRegistry();
+                }
+                UpdateShieldAndHitboxTransforms(bashDir);
+                bashHitboxObject.SetActive(true);
+            }
+
+            float dashTimer = bashDashDuration;
+            while (dashTimer > 0f)
+            {
+                if (IsDead)
+                {
+                    CleanupBashState();
+                    yield break;
+                }
+
+                if (HasGroundAhead(bashDir, 0.35f) && !HasWallAhead(bashDir, 0.35f))
+                {
+                    targetVelocityX = bashDir * bashDashSpeed;
+                }
+                else
+                {
+                    targetVelocityX = 0f;
+                }
+
+                UpdateShieldAndHitboxTransforms(bashDir);
+                dashTimer -= Time.deltaTime;
+                yield return null;
+            }
+
+            if (bashHitboxObject != null)
+            {
+                bashHitboxObject.SetActive(false);
+            }
+            targetVelocityX = 0f;
+
+            // 3) [후딜레이 1.5초]: 밀치기 완료 후 1.5초간 방패를 내리지 않고 제자리 방어 태세 유지
+            isInBashPostDelay = true;
+            SetState(EnemyState.Idle);
+
+            float postTimer = bashPostDelayDuration;
+            while (postTimer > 0f)
+            {
+                if (IsDead)
+                {
+                    CleanupBashState();
+                    yield break;
+                }
+
+                targetVelocityX = 0f;
+                postTimer -= Time.deltaTime;
+                yield return null;
+            }
+
+            isInBashPostDelay = false;
+            isBashingSequence = false;
+            activeBashRoutine = null;
+
+            if (!IsDead)
+            {
+                SetState(EnemyState.Chase);
+            }
+        }
+
+        private void CleanupBashState()
+        {
+            if (bashHitboxObject != null)
+            {
+                bashHitboxObject.SetActive(false);
+            }
+            targetVelocityX = 0f;
+            isInBashPostDelay = false;
+            isBashingSequence = false;
+            activeBashRoutine = null;
+        }
+
+        private void HandleBashHitConfirmed(Hurtbox targetHurtbox)
+        {
+            if (IsDead || targetHurtbox == null || targetHurtbox.Owner != OwnerType.Player)
+            {
+                return;
+            }
+
+            Transform playerRoot = targetHurtbox.transform.root;
+            PlayerDodge pDodge = playerRoot.GetComponent<PlayerDodge>();
+            if (pDodge != null && pDodge.IsDodging)
+            {
+                return;
+            }
+
+            PlayerHealth pHealth = playerRoot.GetComponent<PlayerHealth>();
+            if (pHealth != null && pHealth.IsDead)
+            {
+                return;
+            }
+
+            PlayerMovement pMove = playerRoot.GetComponent<PlayerMovement>();
+            KnockbackReceiver pKb = playerRoot.GetComponent<KnockbackReceiver>();
+
+            // 플레이어 조작 차단 코루틴(Stun) 0.8초 부여 (벽 충돌 시 Wall Splat +0.5초 추가 활성화)
+            if (pMove != null)
+            {
+                pMove.ApplyStun(bashStunDuration, true);
+            }
+
+            // 플레이어 뒤쪽(방패병 밀치기 전진 방향)으로 강한 넉백 (Knockback Force: 8.0f)
+            float pushDirX = FacingDirection;
+            if (pKb != null)
+            {
+                pKb.ApplyKnockback(new Vector2(pushDirX, 0.25f), bashKnockbackForce, 0.28f);
+            }
+
+            Hitbox.SpawnSparkEffect((Vector2)targetHurtbox.transform.position + Vector2.up * 0.7f, new Color(0.3f, 0.78f, 1f, 1f), 0.85f, 0.18f);
+            if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.07f, 0.02f);
+            if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.26f, 0.15f);
+
+            Debug.Log($"[EnemyShield] 방패 밀치기 적중! (체력 -1, 넉백 Force {bashKnockbackForce:F1}, 스턴 {bashStunDuration:F1}초)");
+        }
+
+        private void UpdateShieldAndHitboxTransforms(float facing)
+        {
+            float sign = facing >= 0f ? 1f : -1f;
+
+            if (frontShield != null)
+            {
+                frontShield.transform.localPosition = new Vector3(sign * shieldLocalOffsetX, shieldLocalOffsetY, 0f);
+            }
+
+            if (bashHitboxObject != null)
+            {
+                bashHitboxObject.transform.localPosition = new Vector3(sign * 0.72f, 0.72f, 0f);
+                if (bashHitboxObject.TryGetComponent<Rigidbody2D>(out Rigidbody2D bashRb))
+                {
+                    bashRb.position = bashHitboxObject.transform.position;
+                }
+            }
+        }
+
+        public Vector2 GetCenterPosition()
+        {
+            return (Vector2)transform.position + Vector2.up * 0.7f;
+        }
+
+        /// <summary>
+        /// 공격 원점(또는 타격 지점)이 방패병이 바라보는 전방 90도(±45도) 범위 내에 있는지 판정합니다.
+        /// </summary>
+        public bool IsAttackInFrontShieldArc(Vector2 attackerOriginOrHitPoint, Vector2 hitDirection)
+        {
+            if (IsDead || !IsGuardActive) return false;
+
+            Vector2 center = GetCenterPosition();
+            Vector2 forward = new Vector2(FacingDirection, 0f);
+
+            Vector2 toSource = attackerOriginOrHitPoint - center;
+            if (toSource.sqrMagnitude < 0.001f)
+            {
+                toSource = -hitDirection;
+            }
+
+            if (toSource.sqrMagnitude < 0.0001f)
+            {
+                return false;
+            }
+
+            Vector2 dirToSource = toSource.normalized;
+            float cosThreshold = Mathf.Cos(shieldArcHalfAngleDeg * Mathf.Deg2Rad); // cos(45°) ≈ 0.7071
+            float dot = Vector2.Dot(forward, dirToSource);
+            return dot >= cosThreshold;
+        }
+
+        public void NotifyDashSlashBlocked(Vector2 impactPoint)
+        {
+            if (IsDead) return;
+
+            Hitbox.SpawnSparkEffect(impactPoint, new Color(1f, 0.92f, 0.2f, 1f), 0.9f, 0.18f);
+            if (visualFeedback != null)
+            {
+                visualFeedback.TriggerGuardBlockFlash();
+            }
+
+            Debug.Log($"[EnemyShield] {gameObject.name} 정면 방패로 플레이어 돌진 베기 차단! (플레이어 1.5초 후경직 부여)");
+        }
+
+        public override void TakeDamage(HitInfo hitInfo)
+        {
+            if (IsDead) return;
+
+            FindPlayerIfNeeded();
+
+            Vector2 attackOrigin = hitInfo.HitPoint;
+            if (hitInfo.Attacker == OwnerType.Player && hitInfo.AttackType == AttackType.Melee && playerTransform != null)
+            {
+                attackOrigin = (Vector2)playerTransform.position + Vector2.up * 0.7f;
+            }
+
+            // 1. 정면 90도 방패 가드 범위 내 공격인 경우: 대미지 무효화 + Clash 이펙트 + 플레이어 약한 넉백
+            if (IsAttackInFrontShieldArc(attackOrigin, hitInfo.HitDirection))
+            {
+                HandleFrontShieldBlock(hitInfo);
+                return;
+            }
+
+            // 2. 후방(뒤통수) 또는 방패 각도(±45도)를 벗어난 공중 급습 피격: 즉시 1-Hit Kill 사망
+            Die(hitInfo);
+        }
+
+        private void HandleFrontShieldBlock(HitInfo hitInfo)
+        {
+            Vector2 clashPos = frontShield != null
+                ? (Vector2)frontShield.transform.position
+                : (Vector2)transform.position + new Vector2(FacingDirection * shieldLocalOffsetX, shieldLocalOffsetY);
+
+            Hitbox.SpawnSparkEffect(clashPos, new Color(1f, 0.92f, 0.2f, 1f), 0.8f, 0.16f);
+
+            if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.07f, 0.02f);
+            if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.22f, 0.12f);
+
+            if (visualFeedback != null)
+            {
+                visualFeedback.TriggerGuardBlockFlash();
+            }
+
+            if (hitInfo.Attacker == OwnerType.Player && hitInfo.AttackType == AttackType.Melee && playerTransform != null)
+            {
+                PlayerAttack pAttack = playerTransform.GetComponent<PlayerAttack>();
+                if (pAttack != null)
+                {
+                    pAttack.CancelCurrentAttackState();
+                }
+
+                KnockbackReceiver pKb = playerTransform.GetComponent<KnockbackReceiver>();
+                if (pKb != null)
+                {
+                    pKb.ApplyKnockback(new Vector2(FacingDirection, 0.18f), normalBlockPlayerKnockback, normalBlockRecoilDuration);
+                }
+            }
+
+            Debug.Log($"[EnemyShield] {gameObject.name} 정면 방패 가드 성공! 대미지 무효화 및 플레이어 약한 넉백 반사.");
+        }
+
+        public void Die()
+        {
+            HitInfo defaultHit = new HitInfo
+            {
+                Attacker = OwnerType.Player,
+                AttackType = AttackType.Melee,
+                HitDirection = new Vector2(-FacingDirection, 0f),
+                KnockbackForce = 6f,
+                HitPoint = GetCenterPosition()
+            };
+            Die(defaultHit);
+        }
+
+        private void Die(HitInfo hitInfo)
+        {
+            if (IsDead) return;
+
+            if (activeBashRoutine != null)
+            {
+                StopCoroutine(activeBashRoutine);
+                activeBashRoutine = null;
+            }
+            CleanupBashState();
+
+            if (frontShield != null && frontShield.ShieldCollider != null)
+            {
+                frontShield.ShieldCollider.enabled = false;
+            }
+            if (hurtboxObject != null) hurtboxObject.SetActive(false);
+            if (bodyCollider != null) bodyCollider.enabled = false;
+            if (knockbackReceiver != null) knockbackReceiver.ClearKnockback();
+
+            if (rb != null)
+            {
+                rb.linearVelocity = Vector2.zero;
+                rb.simulated = false;
+            }
+
+            SetState(EnemyState.Dead);
+
+            Color sparkColor = hitInfo.AttackType == AttackType.Projectile
+                ? new Color(0f, 1f, 1f, 1f)
+                : new Color(1f, 0.2f, 0.2f, 1f);
+
+            Hitbox.SpawnSparkEffect((Vector2)transform.position + Vector2.up * 0.7f, sparkColor, 0.95f, 0.2f);
+            Debug.Log($"[EnemyShield] {gameObject.name} 후방/사각지대 피격으로 처치됨 (1-Hit Kill). {respawnDelay:F1}초 후 제자리 리스폰...");
+
+            StartCoroutine(RespawnRoutine());
+        }
+
+        private IEnumerator RespawnRoutine()
+        {
+            yield return new WaitForSeconds(respawnDelay);
+
+            ResetEnemy();
+        }
+
+        public override void ResetEnemy()
+        {
+            if (activeBashRoutine != null)
+            {
+                StopCoroutine(activeBashRoutine);
+                activeBashRoutine = null;
+            }
+            CleanupBashState();
+
+            ResetBasePhysicsAndPosition();
+            turnDelayTimer = 0f;
+            targetVelocityX = 0f;
+            patrolWaitTimer = 0.2f;
+            patrolDir = initialFacingDirection >= 0f ? 1f : -1f;
+
+            if (frontShield != null && frontShield.ShieldCollider != null)
+            {
+                frontShield.ShieldCollider.enabled = true;
+            }
+
+            NotifyArmorState(true);
+            SetFacing(initialFacingDirection);
+            UpdateShieldAndHitboxTransforms(FacingDirection);
+            SetState(EnemyState.Idle, true);
+        }
+    }
+}

@@ -45,8 +45,23 @@ namespace CROW.Combat
                 return;
             }
 
+            // 씬 로드 시 잔여 탄환 원천 제거
+            CleanupStrayProjectiles();
+
             restartAction = new InputAction("SandboxFastRestart", InputActionType.Button, "<Keyboard>/r");
             BindSceneReferences();
+        }
+
+        private void CleanupStrayProjectiles()
+        {
+            Projectile[] activeProjectiles = Object.FindObjectsByType<Projectile>(FindObjectsSortMode.None);
+            for (int i = 0; i < activeProjectiles.Length; i++)
+            {
+                if (activeProjectiles[i] != null)
+                {
+                    Destroy(activeProjectiles[i].gameObject);
+                }
+            }
         }
 
         private void OnEnable()

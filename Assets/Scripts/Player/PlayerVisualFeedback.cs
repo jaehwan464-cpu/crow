@@ -271,7 +271,8 @@ namespace CROW.Player
 
         public void UpdateDashChargeVisual(int currentCharges, float rechargeProgress)
         {
-            float effectiveCharge = currentCharges + (currentCharges < 3 ? Mathf.Clamp01(rechargeProgress) : 0f);
+            const int MaxPaletteCharges = 3;
+            float effectiveCharge = currentCharges + (currentCharges < MaxPaletteCharges ? Mathf.Clamp01(rechargeProgress) : 0f);
             effectiveCharge = Mathf.Clamp(effectiveCharge, 0f, 3f);
 
             if (effectiveCharge >= 2f)

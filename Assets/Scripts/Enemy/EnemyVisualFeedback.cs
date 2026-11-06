@@ -8,7 +8,9 @@ namespace CROW.Enemy
     {
         Knife,
         Baton,
-        Pistol
+        Pistol,
+        SMG,
+        Shield
     }
 
     [RequireComponent(typeof(EnemyBase))]
@@ -142,6 +144,8 @@ namespace CROW.Enemy
                     Transform wk = visualRoot.Find("Weapon_Knife");
                     if (wk == null) wk = visualRoot.Find("Weapon_Baton");
                     if (wk == null) wk = visualRoot.Find("Weapon_Gun");
+                    if (wk == null) wk = visualRoot.Find("Weapon_SMG");
+                    if (wk == null) wk = visualRoot.Find("Weapon_Shield");
                     weaponTransform = wk;
                 }
             }
@@ -307,6 +311,14 @@ namespace CROW.Enemy
             }
         }
 
+        public void TriggerGuardBlockFlash()
+        {
+            if (!isActiveAndEnabled || (enemyBase != null && enemyBase.CurrentState == EnemyState.Dead)) return;
+
+            if (guardFlashRoutine != null) StopCoroutine(guardFlashRoutine);
+            guardFlashRoutine = StartCoroutine(GuardImpactFlashRoutine());
+        }
+
         private IEnumerator GuardImpactFlashRoutine()
         {
             SetRendererColor(bodyRenderer, Color.white);
@@ -375,6 +387,19 @@ namespace CROW.Enemy
 
                 case EnemyWeaponStyle.Pistol:
                     weaponTransform.localPosition = weaponIdleLocalPos;
+                    weaponTransform.localScale = weaponIdleLocalScale;
+                    break;
+
+                case EnemyWeaponStyle.SMG:
+                    weaponTransform.localPosition = weaponIdleLocalPos + new Vector3(-0.06f, 0.02f, 0f);
+                    weaponTransform.localRotation = Quaternion.Euler(0f, 0f, 8f);
+                    weaponTransform.localScale = weaponIdleLocalScale;
+                    break;
+
+                case EnemyWeaponStyle.Shield:
+                    // 방패를 뒤로 살짝 뺐다가 밀치기 돌진 준비
+                    weaponTransform.localPosition = weaponIdleLocalPos + new Vector3(-0.14f, 0.01f, 0f);
+                    weaponTransform.localRotation = Quaternion.Euler(0f, 0f, 6f);
                     weaponTransform.localScale = weaponIdleLocalScale;
                     break;
             }
@@ -449,6 +474,42 @@ namespace CROW.Enemy
                     weaponTransform.localScale = Vector3.Lerp(
                         weaponIdleLocalScale,
                         new Vector3(weaponIdleLocalScale.x * 1.25f, weaponIdleLocalScale.y * 1.3f, 1f),
+                        punch
+                    );
+                    break;
+
+                case EnemyWeaponStyle.SMG:
+                    weaponTransform.localPosition = Vector3.Lerp(
+                        weaponIdleLocalPos,
+                        weaponIdleLocalPos + new Vector3(-0.14f, 0.03f, 0f),
+                        punch
+                    );
+                    weaponTransform.localRotation = Quaternion.Slerp(
+                        weaponIdleLocalRot,
+                        Quaternion.Euler(0f, 0f, 16f),
+                        punch
+                    );
+                    weaponTransform.localScale = Vector3.Lerp(
+                        weaponIdleLocalScale,
+                        new Vector3(weaponIdleLocalScale.x * 1.15f, weaponIdleLocalScale.y * 1.25f, 1f),
+                        punch
+                    );
+                    break;
+
+                case EnemyWeaponStyle.Shield:
+                    weaponTransform.localPosition = Vector3.Lerp(
+                        weaponIdleLocalPos,
+                        weaponIdleLocalPos + new Vector3(0.32f, 0.02f, 0f),
+                        punch
+                    );
+                    weaponTransform.localRotation = Quaternion.Slerp(
+                        weaponIdleLocalRot,
+                        Quaternion.Euler(0f, 0f, -6f),
+                        punch
+                    );
+                    weaponTransform.localScale = Vector3.Lerp(
+                        weaponIdleLocalScale,
+                        new Vector3(weaponIdleLocalScale.x * 1.25f, weaponIdleLocalScale.y * 1.08f, 1f),
                         punch
                     );
                     break;

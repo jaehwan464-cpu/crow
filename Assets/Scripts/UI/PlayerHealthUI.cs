@@ -48,6 +48,9 @@ namespace CROW.UI
 
         private readonly List<FeatherSlot> featherSlots = new List<FeatherSlot>();
         private readonly List<GameObject> activeShards = new List<GameObject>();
+        private Mesh sharedSocketMesh;
+        private Mesh sharedFillMesh;
+        private Mesh sharedSpineMesh;
 
         private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorProp = Shader.PropertyToID("_Color");
@@ -78,10 +81,23 @@ namespace CROW.UI
         {
             UnbindPlayerHealth();
             CleanupShards();
+            DestroyMesh(ref sharedSocketMesh);
+            DestroyMesh(ref sharedFillMesh);
+            DestroyMesh(ref sharedSpineMesh);
             if (featherMat != null)
             {
                 if (Application.isPlaying) Destroy(featherMat);
                 else DestroyImmediate(featherMat);
+            }
+        }
+
+        private void DestroyMesh(ref Mesh m)
+        {
+            if (m != null)
+            {
+                if (Application.isPlaying) Destroy(m);
+                else DestroyImmediate(m);
+                m = null;
             }
         }
 
@@ -455,9 +471,12 @@ namespace CROW.UI
             }
             featherSlots.Clear();
 
-            Mesh socketMesh = CreateFeatherMesh(1.16f, 1.16f);
-            Mesh fillMesh = CreateFeatherMesh(1.0f, 1.0f);
-            Mesh spineMesh = CreateSpineMesh(1.0f, 1.0f);
+            if (sharedSocketMesh == null) sharedSocketMesh = CreateFeatherMesh(1.16f, 1.16f);
+            if (sharedFillMesh == null) sharedFillMesh = CreateFeatherMesh(1.0f, 1.0f);
+            if (sharedSpineMesh == null) sharedSpineMesh = CreateSpineMesh(1.0f, 1.0f);
+            Mesh socketMesh = sharedSocketMesh;
+            Mesh fillMesh = sharedFillMesh;
+            Mesh spineMesh = sharedSpineMesh;
 
             Vector3[] positions = new Vector3[]
             {
@@ -543,6 +562,7 @@ namespace CROW.UI
         private Mesh CreateFeatherMesh(float scaleX, float scaleY)
         {
             Mesh mesh = new Mesh();
+            mesh.hideFlags = HideFlags.DontSave;
             mesh.name = "FeatherBladeMesh";
 
             Vector3[] vertices = new Vector3[9];
@@ -578,6 +598,7 @@ namespace CROW.UI
         private Mesh CreateSpineMesh(float scaleX, float scaleY)
         {
             Mesh mesh = new Mesh();
+            mesh.hideFlags = HideFlags.DontSave;
             mesh.name = "FeatherSpineMesh";
 
             float halfW = 0.007f * scaleX;
