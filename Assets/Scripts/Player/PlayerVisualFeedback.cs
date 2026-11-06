@@ -14,11 +14,29 @@ namespace CROW.Player
         [SerializeField] private Transform katanaTransform;
         [SerializeField] private MeshRenderer katanaRenderer;
 
-        [Header("CROW Palette")]
-        [SerializeField] private Color bodyBaseColor = new Color(0.11f, 0.15f, 0.26f, 1f);
-        [SerializeField] private Color visorBaseColor = new Color(0.15f, 0.98f, 1f, 1f);
-        [SerializeField] private Color scarfBaseColor = new Color(0.05f, 0.85f, 0.98f, 1f);
-        [SerializeField] private Color katanaBaseColor = new Color(0.88f, 0.95f, 1f, 1f);
+        [Header("Dash Charge 3 (Full - Cool Neon Cyan)")]
+        [SerializeField] private Color bodyCharge3 = new Color(0.11f, 0.15f, 0.26f, 1f);
+        [SerializeField] private Color visorCharge3 = new Color(0.15f, 0.90f, 1f, 1f);
+        [SerializeField] private Color scarfCharge3 = new Color(0.05f, 0.90f, 1f, 1f);
+        [SerializeField] private Color katanaCharge3 = new Color(0.88f, 0.95f, 1f, 1f);
+
+        [Header("Dash Charge 2 (Neon Violet)")]
+        [SerializeField] private Color bodyCharge2 = new Color(0.16f, 0.12f, 0.24f, 1f);
+        [SerializeField] private Color visorCharge2 = new Color(0.88f, 0.23f, 1.0f, 1f);
+        [SerializeField] private Color scarfCharge2 = new Color(0.71f, 0.17f, 1.0f, 1f);
+        [SerializeField] private Color katanaCharge2 = new Color(0.92f, 0.85f, 1f, 1f);
+
+        [Header("Dash Charge 1 (Neon Orange / Amber)")]
+        [SerializeField] private Color bodyCharge1 = new Color(0.22f, 0.14f, 0.12f, 1f);
+        [SerializeField] private Color visorCharge1 = new Color(1.0f, 0.43f, 0.1f, 1f);
+        [SerializeField] private Color scarfCharge1 = new Color(1.0f, 0.33f, 0.0f, 1f);
+        [SerializeField] private Color katanaCharge1 = new Color(1.0f, 0.9f, 0.82f, 1f);
+
+        [Header("Dash Charge 0 (Critical Blood Red)")]
+        [SerializeField] private Color bodyCharge0 = new Color(0.24f, 0.10f, 0.12f, 1f);
+        [SerializeField] private Color visorCharge0 = new Color(1.0f, 0.10f, 0.21f, 1f);
+        [SerializeField] private Color scarfCharge0 = new Color(1.0f, 0.05f, 0.15f, 1f);
+        [SerializeField] private Color katanaCharge0 = new Color(1.0f, 0.82f, 0.85f, 1f);
 
         [Header("Procedural Motion Settings")]
         [SerializeField] private float runLeanAngle = 6.5f;
@@ -46,6 +64,11 @@ namespace CROW.Player
         private float currentLeanZ;
         private bool wasGrounded = true;
 
+        private Color activeBodyColor = new Color(0.11f, 0.15f, 0.26f, 1f);
+        private Color activeVisorColor = new Color(0.15f, 0.90f, 1f, 1f);
+        private Color activeScarfColor = new Color(0.05f, 0.90f, 1f, 1f);
+        private Color activeKatanaColor = new Color(0.88f, 0.95f, 1f, 1f);
+
         private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
         private static readonly int LegacyColorProp = Shader.PropertyToID("_Color");
 
@@ -57,6 +80,11 @@ namespace CROW.Player
             playerDodge = GetComponent<PlayerDodge>();
             rb = GetComponent<Rigidbody2D>();
             propBlock = new MaterialPropertyBlock();
+
+            activeBodyColor = bodyCharge3;
+            activeVisorColor = visorCharge3;
+            activeScarfColor = scarfCharge3;
+            activeKatanaColor = katanaCharge3;
 
             AutoBindReferences();
             CacheRestingPose();
@@ -241,6 +269,44 @@ namespace CROW.Player
             RefreshColors();
         }
 
+        public void UpdateDashChargeVisual(int currentCharges, float rechargeProgress)
+        {
+            float effectiveCharge = currentCharges + (currentCharges < 3 ? Mathf.Clamp01(rechargeProgress) : 0f);
+            effectiveCharge = Mathf.Clamp(effectiveCharge, 0f, 3f);
+
+            if (effectiveCharge >= 2f)
+            {
+                float t = effectiveCharge - 2f;
+                activeBodyColor = Color.Lerp(bodyCharge2, bodyCharge3, t);
+                activeVisorColor = Color.Lerp(visorCharge2, visorCharge3, t);
+                activeScarfColor = Color.Lerp(scarfCharge2, scarfCharge3, t);
+                activeKatanaColor = Color.Lerp(katanaCharge2, katanaCharge3, t);
+            }
+            else if (effectiveCharge >= 1f)
+            {
+                float t = effectiveCharge - 1f;
+                activeBodyColor = Color.Lerp(bodyCharge1, bodyCharge2, t);
+                activeVisorColor = Color.Lerp(visorCharge1, visorCharge2, t);
+                activeScarfColor = Color.Lerp(scarfCharge1, scarfCharge2, t);
+                activeKatanaColor = Color.Lerp(katanaCharge1, katanaCharge2, t);
+            }
+            else
+            {
+                float t = effectiveCharge;
+                activeBodyColor = Color.Lerp(bodyCharge0, bodyCharge1, t);
+                activeVisorColor = Color.Lerp(visorCharge0, visorCharge1, t);
+                activeScarfColor = Color.Lerp(scarfCharge0, scarfCharge1, t);
+                activeKatanaColor = Color.Lerp(katanaCharge0, katanaCharge1, t);
+            }
+
+            RefreshColors();
+        }
+
+        public void OnDashChargeRecharged()
+        {
+            TriggerColorFlash(new Color(0.35f, 0.95f, 1f, 1f), 0.12f);
+        }
+
         public void SetAlpha(float alpha)
         {
             currentAlpha = Mathf.Clamp01(alpha);
@@ -256,6 +322,11 @@ namespace CROW.Player
             squashStretch = Vector2.one;
             currentLeanZ = 0f;
             wasGrounded = true;
+
+            activeBodyColor = bodyCharge3;
+            activeVisorColor = visorCharge3;
+            activeScarfColor = scarfCharge3;
+            activeKatanaColor = katanaCharge3;
 
             RestoreKatanaIdle();
             if (visualRoot != null)
@@ -280,10 +351,10 @@ namespace CROW.Player
         {
             bool flashing = overrideFlashTimer > 0f && overrideFlashColor.a > 0.01f;
 
-            Color bCol = flashing ? Color.Lerp(bodyBaseColor, overrideFlashColor, 0.75f) : bodyBaseColor;
-            Color vCol = flashing ? Color.white : visorBaseColor;
-            Color sCol = flashing ? Color.white : scarfBaseColor;
-            Color kCol = flashing || attackSwingTimer > 0f ? Color.white : katanaBaseColor;
+            Color bCol = flashing ? Color.Lerp(activeBodyColor, overrideFlashColor, 0.75f) : activeBodyColor;
+            Color vCol = flashing ? Color.white : activeVisorColor;
+            Color sCol = flashing ? Color.white : activeScarfColor;
+            Color kCol = flashing || attackSwingTimer > 0f ? Color.white : activeKatanaColor;
 
             bCol.a = currentAlpha;
             vCol.a = currentAlpha;

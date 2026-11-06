@@ -155,6 +155,15 @@ namespace CROW.Combat
                     }
                 }
 
+                TransientSparkVfx[] activeSparks = Object.FindObjectsByType<TransientSparkVfx>(FindObjectsSortMode.None);
+                for (int i = 0; i < activeSparks.Length; i++)
+                {
+                    if (activeSparks[i] != null)
+                    {
+                        Destroy(activeSparks[i].gameObject);
+                    }
+                }
+
                 // 3. 플레이어 위치 및 액션 상태 초기화
                 if (playerHealth != null) playerHealth.ResetHealth();
                 if (playerDodge != null) playerDodge.ResetDodgeState();

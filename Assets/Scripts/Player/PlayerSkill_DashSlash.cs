@@ -14,7 +14,7 @@ namespace CROW.Player
         [Header("Charges & Cooldown")]
         [SerializeField] private int maxCharges = 3;
         [SerializeField] private float chargeCooldown = 3.0f;
-        [SerializeField] private float maxRange = 6.0f;
+        [SerializeField] private float maxRange = 7.5f;
 
         [Header("Aim & Slow-Motion Settings")]
         [SerializeField] private float slowMotionScale = 0.2f;
@@ -22,7 +22,7 @@ namespace CROW.Player
 
         [Header("Post-Delay Durations")]
         [SerializeField] private float stunSolidDuration = 1.0f;
-        [SerializeField] private float stunMissDuration = 0.5f;
+        [SerializeField] private float stunMissDuration = 1.0f;
 
         [Header("Visual & Ghost")]
         [SerializeField] private Color trailColor = new Color(0.15f, 0.95f, 1f, 0.7f);
@@ -35,10 +35,12 @@ namespace CROW.Player
         public bool IsPostDelay { get; private set; }
         public float PostDelayTimer { get; private set; }
         public float PostDelayDuration { get; private set; }
+        public float EffectiveCharges => CurrentCharges + (CurrentCharges < maxCharges && chargeCooldown > 0f ? Mathf.Clamp01(ChargeTimer / chargeCooldown) : 0f);
 
         private PlayerMovement playerMovement;
         private PlayerAttack playerAttack;
         private PlayerDodge playerDodge;
+        private PlayerVisualFeedback playerVisualFeedback;
         private KnockbackReceiver knockbackReceiver;
         private DashSlashIndicator dashIndicator;
         private Rigidbody2D rb;
@@ -62,6 +64,7 @@ namespace CROW.Player
             if (playerMovement == null) playerMovement = GetComponent<PlayerMovement>();
             if (playerAttack == null) playerAttack = GetComponent<PlayerAttack>();
             if (playerDodge == null) playerDodge = GetComponent<PlayerDodge>();
+            if (playerVisualFeedback == null) playerVisualFeedback = GetComponent<PlayerVisualFeedback>();
             if (knockbackReceiver == null) knockbackReceiver = GetComponent<KnockbackReceiver>();
             if (rb == null) rb = GetComponent<Rigidbody2D>();
             if (mainCamera == null) mainCamera = Camera.main;
@@ -136,11 +139,22 @@ namespace CROW.Player
                 {
                     ChargeTimer = 0f;
                     CurrentCharges++;
+                    if (playerVisualFeedback != null)
+                    {
+                        playerVisualFeedback.OnDashChargeRecharged();
+                    }
                 }
             }
             else
             {
                 ChargeTimer = 0f;
+            }
+
+            // Sync visual palette to current charge state
+            if (playerVisualFeedback != null)
+            {
+                float progress = chargeCooldown > 0f ? (ChargeTimer / chargeCooldown) : 0f;
+                playerVisualFeedback.UpdateDashChargeVisual(CurrentCharges, progress);
             }
 
             // 2. Post-delay timer loop
@@ -184,26 +198,42 @@ namespace CROW.Player
                 Vector2 aimVector = (Vector2)mouseWorld - playerCenter;
                 float currentDistance = aimVector.magnitude;
                 Vector2 aimDir = currentDistance > 0.05f ? aimVector.normalized : (playerMovement != null ? new Vector2(playerMovement.FacingDirection, 0f) : Vector2.right);
+                float aimAngle = Mathf.Atan2(aimDir.y, aimDir.x) * Mathf.Rad2Deg;
 
-                // Range clamping: clamp to maxRange if cursor outside; else use cursor distance
-                float dashDistance = Mathf.Clamp(currentDistance, 0.4f, maxRange);
-                Vector2 targetPos = playerCenter + aimDir * dashDistance;
-
-                // Real-time trajectory scan for enemies
+                // 1. Real-time trajectory scan for enemies along aim line up to maxRange
                 int enemyLayer = LayerMask.GetMask("Enemy");
-                RaycastHit2D[] enemyHits = Physics2D.BoxCastAll(playerCenter, new Vector2(0.6f, 1.2f), 0f, aimDir, dashDistance, enemyLayer);
+                RaycastHit2D[] enemyHits = Physics2D.BoxCastAll(playerCenter, new Vector2(0.6f, 1.2f), aimAngle, aimDir, maxRange, enemyLayer);
                 bool hasTarget = false;
                 Vector2 targetEnemyPos = Vector2.zero;
+                float distToTarget = float.MaxValue;
 
                 for (int i = 0; i < enemyHits.Length; i++)
                 {
                     if (enemyHits[i].collider != null && enemyHits[i].collider.gameObject != gameObject)
                     {
-                        hasTarget = true;
-                        targetEnemyPos = enemyHits[i].collider.bounds.center;
-                        break;
+                        IDamageable dmg = enemyHits[i].collider.GetComponentInParent<IDamageable>();
+                        if (dmg != null && !dmg.IsDead)
+                        {
+                            hasTarget = true;
+                            targetEnemyPos = enemyHits[i].collider.bounds.center;
+                            distToTarget = enemyHits[i].distance;
+                            break;
+                        }
                     }
                 }
+
+                // 2. Dash distance calculation: if locked on enemy, guarantee dash cuts through the target
+                float dashDistance;
+                if (hasTarget)
+                {
+                    dashDistance = Mathf.Clamp(Mathf.Max(currentDistance, distToTarget + 0.8f), 0.4f, maxRange);
+                }
+                else
+                {
+                    dashDistance = Mathf.Clamp(currentDistance, 0.4f, maxRange);
+                }
+
+                Vector2 targetPos = playerCenter + aimDir * dashDistance;
 
                 if (dashIndicator != null)
                 {
@@ -261,9 +291,19 @@ namespace CROW.Player
             CurrentCharges--;
             CancelAiming();
 
+            if (playerVisualFeedback != null)
+            {
+                float progress = chargeCooldown > 0f ? (ChargeTimer / chargeCooldown) : 0f;
+                playerVisualFeedback.UpdateDashChargeVisual(CurrentCharges, progress);
+                playerVisualFeedback.PlayAttackSlash(aimDir);
+            }
+
+            float aimAngle = Mathf.Atan2(aimDir.y, aimDir.x) * Mathf.Rad2Deg;
+            Vector2 playerFeet = startPos - Vector2.up * 0.65f;
+
             // 1. Check for solid wall collision along trajectory
             int groundLayer = LayerMask.GetMask("Ground");
-            RaycastHit2D[] groundHits = Physics2D.BoxCastAll(startPos, new Vector2(0.4f, 0.9f), 0f, aimDir, dashDistance, groundLayer);
+            RaycastHit2D[] groundHits = Physics2D.BoxCastAll(startPos, new Vector2(0.4f, 0.9f), aimAngle, aimDir, dashDistance, groundLayer);
 
             RaycastHit2D closestSolidWall = default;
             bool hitSolidWall = false;
@@ -274,6 +314,10 @@ namespace CROW.Player
                 if (col == null || col.isTrigger) continue;
                 // Exclude one-way platforms and stairs
                 if (col.usedByEffector || col.GetComponent<StairPlatform>() != null) continue;
+
+                // Exclude floor slabs/ground surfaces beneath player feet (prevents floor seam false-positive)
+                if (col.bounds.max.y <= playerFeet.y + 0.25f) continue;
+                if (groundHits[i].point.y <= playerFeet.y + 0.2f) continue;
 
                 // Wall must oppose dash direction and have significant horizontal normal
                 bool isWall = Mathf.Abs(groundHits[i].normal.x) > 0.4f && Vector2.Dot(groundHits[i].normal, -aimDir) > 0.2f;
@@ -286,7 +330,43 @@ namespace CROW.Player
                 }
             }
 
-            // A. Solid Wall Collision Outcome
+            // 2. Slice all enemies along effective trajectory (even if dashing into a wall, slice enemies en route!)
+            float effectiveSliceDist = hitSolidWall ? closestSolidWall.distance : dashDistance;
+            int enemyLayer = LayerMask.GetMask("Enemy");
+            RaycastHit2D[] enemyHits = Physics2D.BoxCastAll(startPos, new Vector2(0.6f, 1.2f), aimAngle, aimDir, effectiveSliceDist, enemyLayer);
+            int killCount = 0;
+            int hitCount = 0;
+            System.Collections.Generic.HashSet<IDamageable> damagedEntities = new System.Collections.Generic.HashSet<IDamageable>();
+
+            for (int i = 0; i < enemyHits.Length; i++)
+            {
+                Collider2D col = enemyHits[i].collider;
+                if (col == null || col.gameObject == gameObject) continue;
+
+                IDamageable damageable = col.GetComponentInParent<IDamageable>();
+                if (damageable != null && !damageable.IsDead && damagedEntities.Add(damageable))
+                {
+                    HitInfo hit = new HitInfo
+                    {
+                        Attacker = OwnerType.Player,
+                        AttackType = AttackType.Melee,
+                        HitDirection = aimDir,
+                        KnockbackForce = 6.0f,
+                        HitPoint = col.bounds.center
+                    };
+                    damageable.TakeDamage(hit);
+                    hitCount++;
+
+                    // Only count as kill if the enemy is actually dead!
+                    if (damageable.IsDead)
+                    {
+                        killCount++;
+                    }
+                }
+            }
+
+            // 3. Outcome Handling
+            // A. Solid Wall Collision Outcome (Player stops at wall, but all en-route enemies were sliced)
             if (hitSolidWall)
             {
                 float wallStopDist = Mathf.Max(0.1f, closestSolidWall.distance - 0.4f);
@@ -304,38 +384,12 @@ namespace CROW.Player
                     knockbackReceiver.ApplyKnockback(-aimDir, 3.5f, 0.2f);
                 }
 
-                // 1.0s Post-Delay
+                // 1.0s Post-Delay stun on solid wall collision
                 StartPostDelay(stunSolidDuration);
                 return;
             }
 
-            // B. Enemy Slicing Outcome
-            int enemyLayer = LayerMask.GetMask("Enemy");
-            RaycastHit2D[] enemyHits = Physics2D.BoxCastAll(startPos, new Vector2(0.6f, 1.2f), 0f, aimDir, dashDistance, enemyLayer);
-            int killCount = 0;
-
-            for (int i = 0; i < enemyHits.Length; i++)
-            {
-                Collider2D col = enemyHits[i].collider;
-                if (col == null || col.gameObject == gameObject) continue;
-
-                IDamageable damageable = col.GetComponentInParent<IDamageable>();
-                if (damageable != null && !damageable.IsDead)
-                {
-                    HitInfo hit = new HitInfo
-                    {
-                        Attacker = OwnerType.Player,
-                        AttackType = AttackType.Melee,
-                        HitDirection = aimDir,
-                        KnockbackForce = 6.0f,
-                        HitPoint = col.bounds.center
-                    };
-                    damageable.TakeDamage(hit);
-                    killCount++;
-                }
-            }
-
-            // Move player to target position
+            // B. Normal Movement & Post-Delay Resolution
             Vector2 targetFeet = targetPos - Vector2.up * 0.65f;
             transform.position = new Vector3(targetFeet.x, targetFeet.y, transform.position.z);
 
@@ -349,8 +403,9 @@ namespace CROW.Player
             }
             else
             {
-                // Missed (Air): 0.5s Post-Delay
-                if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.08f, 0.05f);
+                // Failed to Kill (Missed Air OR Guard Blocked/Survived): 1.0s Post-Delay!
+                if (hitCount > 0 && TimeController.Instance != null) TimeController.Instance.DoHitStop(0.04f);
+                if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(hitCount > 0 ? 0.14f : 0.08f, 0.08f);
                 StartPostDelay(stunMissDuration);
             }
         }
@@ -397,8 +452,11 @@ namespace CROW.Player
 
         private void SpawnMetalSpark(Vector2 pos)
         {
+            if (!Application.isPlaying) return;
+
             GameObject spark = GameObject.CreatePrimitive(PrimitiveType.Quad);
             spark.name = "CombatSpark_VFX";
+            spark.hideFlags = HideFlags.DontSave;
             Collider col3D = spark.GetComponent<Collider>();
             if (col3D != null)
             {
@@ -429,6 +487,10 @@ namespace CROW.Player
             EnsureReferences();
             CurrentCharges = maxCharges;
             ChargeTimer = 0f;
+            if (playerVisualFeedback != null)
+            {
+                playerVisualFeedback.UpdateDashChargeVisual(CurrentCharges, 0f);
+            }
             CancelAiming();
             EndPostDelay();
         }
@@ -442,7 +504,11 @@ namespace CROW.Player
         private void OnDestroy()
         {
             CancelAiming();
-            if (postDelayBarRoot != null) Destroy(postDelayBarRoot);
+            if (postDelayBarRoot != null)
+            {
+                if (Application.isPlaying) Destroy(postDelayBarRoot);
+                else DestroyImmediate(postDelayBarRoot);
+            }
         }
     }
 }

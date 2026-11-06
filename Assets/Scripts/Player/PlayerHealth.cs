@@ -14,6 +14,11 @@ namespace CROW.Player
         [SerializeField] private int maxHealth = 3;
         [SerializeField] private int currentHealth = 3;
 
+        [Header("Auto-Recovery (SANABI Style)")]
+        [SerializeField] private bool enableAutoRecovery = true;
+        [SerializeField] private float autoRecoveryDelay = 3.5f;
+        [SerializeField] private float autoRecoveryInterval = 1.0f;
+
         [Header("I-Frames & Feedback Settings")]
         [SerializeField] private float invulnerabilityDuration = 1.2f;
         [SerializeField] private float blinkInterval = 0.1f;
@@ -30,6 +35,10 @@ namespace CROW.Player
         public int MaxHealth => maxHealth;
         public int CurrentHealth => currentHealth;
         public bool IsInvulnerable => isInvulnerable;
+        public bool IsAutoRecovering => !isDead && currentHealth < maxHealth && timeSinceLastDamage >= autoRecoveryDelay;
+        public float TimeSinceLastDamage => timeSinceLastDamage;
+        public float AutoRecoveryDelay => autoRecoveryDelay;
+        public float AutoRecoveryProgress => currentHealth < maxHealth ? (timeSinceLastDamage < autoRecoveryDelay ? Mathf.Clamp01(timeSinceLastDamage / autoRecoveryDelay) : Mathf.Clamp01(recoveryIntervalTimer / autoRecoveryInterval)) : 0f;
 
         private Rigidbody2D rb;
         private PlayerMovement playerMovement;
@@ -44,6 +53,10 @@ namespace CROW.Player
         private Coroutine deathRoutine;
         private List<Renderer> childRenderers = new List<Renderer>();
 
+        private float timeSinceLastDamage;
+        private float recoveryIntervalTimer;
+        private CROW.UI.PlayerHealthUI healthUI;
+
         private void Awake()
         {
             rb = GetComponent<Rigidbody2D>();
@@ -56,6 +69,43 @@ namespace CROW.Player
             currentHealth = Mathf.Max(1, maxHealth);
             CacheChildRenderers();
             SetRenderersVisible(true);
+            EnsureHealthUI();
+        }
+
+        private void EnsureHealthUI()
+        {
+            if (healthUI == null)
+            {
+                healthUI = GetComponentInChildren<CROW.UI.PlayerHealthUI>();
+                if (healthUI == null)
+                {
+                    GameObject uiObj = new GameObject("PlayerHealth_FeatherUI");
+                    uiObj.transform.SetParent(transform, false);
+                    uiObj.transform.localPosition = new Vector3(0f, 1.65f, -0.1f);
+                    healthUI = uiObj.AddComponent<CROW.UI.PlayerHealthUI>();
+                }
+            }
+        }
+
+        private void Update()
+        {
+            UpdateAutoRecovery();
+        }
+
+        private void UpdateAutoRecovery()
+        {
+            if (isDead || currentHealth >= maxHealth || !enableAutoRecovery) return;
+
+            timeSinceLastDamage += Time.deltaTime;
+            if (timeSinceLastDamage >= autoRecoveryDelay)
+            {
+                recoveryIntervalTimer += Time.deltaTime;
+                if (recoveryIntervalTimer >= autoRecoveryInterval)
+                {
+                    recoveryIntervalTimer = 0f;
+                    Heal(1);
+                }
+            }
         }
 
         private void Start()
@@ -79,6 +129,8 @@ namespace CROW.Player
             }
 
             currentHealth = Mathf.Max(0, currentHealth - damage);
+            timeSinceLastDamage = 0f;
+            recoveryIntervalTimer = 0f;
             OnHealthChanged?.Invoke(currentHealth, maxHealth);
             Debug.Log($"[PlayerHealth] 피격 발생 (-{damage}) -> 잔여 체력: {currentHealth}/{maxHealth}");
 
@@ -165,6 +217,8 @@ namespace CROW.Player
             isDead = false;
             isInvulnerable = false;
             currentHealth = maxHealth;
+            timeSinceLastDamage = 0f;
+            recoveryIntervalTimer = 0f;
 
             SetRenderersVisible(true);
             if (visualFeedback != null)

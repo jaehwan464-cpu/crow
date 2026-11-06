@@ -324,8 +324,11 @@ namespace CROW.Combat
 
         public static void SpawnSparkEffect(Vector2 position, Color color, float maxScale = 0.6f, float duration = 0.16f)
         {
+            if (!Application.isPlaying) return;
+
             GameObject spark = GameObject.CreatePrimitive(PrimitiveType.Quad);
             spark.name = "CombatSpark_VFX";
+            spark.hideFlags = HideFlags.DontSave;
             Collider col3D = spark.GetComponent<Collider>();
             if (col3D != null) Destroy(col3D);
 

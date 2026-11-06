@@ -227,6 +227,7 @@ namespace CROW.Player
 
             if (rb != null)
             {
+                if (rb.gravityScale <= 0.01f) rb.gravityScale = 3.5f;
                 defaultGravityScale = rb.gravityScale;
             }
 

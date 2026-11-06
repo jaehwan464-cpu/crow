@@ -1,83 +1,126 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.UI;
 using CROW.Player;
 
 namespace CROW.UI
 {
+    [ExecuteAlways]
     public class PlayerHealthUI : MonoBehaviour
     {
-        [Header("Target & Offset Settings")]
+        [Header("Target & Offset")]
         [SerializeField] private PlayerHealth playerHealth;
         [SerializeField] private float offsetY = 1.65f;
         [SerializeField] private bool followPlayer = true;
 
-        [Header("Timing Settings")]
-        [SerializeField] private float stayDuration = 2.0f;
-        [SerializeField] private float fadeDuration = 0.5f;
+        [Header("Feather Blade Palette")]
+        [SerializeField] private Color bladeFullColor = new Color(0.15f, 0.90f, 1.0f, 0.95f);     // Neon Cyan (#26E6FF)
+        [SerializeField] private Color spineFullColor = new Color(0.90f, 0.98f, 1.0f, 1.0f);     // Pure Ice Glint
+        [SerializeField] private Color socketFillColor = new Color(0.06f, 0.08f, 0.12f, 0.85f);   // Dark Translucent Socket
+        [SerializeField] private Color dangerColor = new Color(1.0f, 0.12f, 0.22f, 1.0f);        // Blood Red (#FF1A35)
 
-        [Header("Color Settings")]
-        [SerializeField] private Color activeCellColor = new Color(0.15f, 0.9f, 1f, 1f);     // 네온 하늘색 (#26E6FF)
-        [SerializeField] private Color lostCellColor = new Color(0.16f, 0.18f, 0.22f, 0.75f); // 어두운 회색 (#292E38)
-        [SerializeField] private Color panelBackgroundColor = new Color(0.04f, 0.05f, 0.08f, 0.85f);
+        [Header("Fade & Display Timers")]
+        [SerializeField] private float fullHealthFadeDelay = 1.0f; // 완충 후 1.0초 뒤 페이드아웃
+        [SerializeField] private float fadeSpeed = 3.0f;
 
-        [Header("UI Component References (Optional)")]
-        [SerializeField] private Canvas rootCanvas;
-        [SerializeField] private CanvasGroup canvasGroup;
-        [SerializeField] private List<Image> cellImages = new List<Image>();
-
-        private float stayTimer;
-        private bool isFading;
-        private bool isSubscribed;
         private Transform playerTransform;
+        private MaterialPropertyBlock propBlock;
+        private Material featherMat;
+        private float currentAlpha = 0f;
+        private float hideDelayTimer;
+        private bool isSubscribed;
+        private int lastObservedHealth = 3;
+
+        private class FeatherSlot
+        {
+            public GameObject rootObj;
+            public Transform transform;
+            public MeshRenderer socketRenderer;
+            public MeshRenderer fillRenderer;
+            public MeshRenderer spineRenderer;
+            public Vector3 baseLocalPos;
+            public Quaternion baseLocalRot;
+            public Vector3 baseLocalScale;
+            public float scalePunch = 1f;
+            public float flashTimer = 0f;
+            public bool isBroken;
+        }
+
+        private readonly List<FeatherSlot> featherSlots = new List<FeatherSlot>();
+        private readonly List<GameObject> activeShards = new List<GameObject>();
+
+        private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorProp = Shader.PropertyToID("_Color");
 
         private void Awake()
         {
-            EnsureUIHierarchy();
+            propBlock = new MaterialPropertyBlock();
+            CreateSharedMaterial();
+            EnsureFeatherHierarchy();
             BindPlayerHealth();
         }
 
         private void OnEnable()
         {
+            if (propBlock == null) propBlock = new MaterialPropertyBlock();
+            CreateSharedMaterial();
+            EnsureFeatherHierarchy();
             BindPlayerHealth();
         }
 
         private void OnDisable()
         {
             UnbindPlayerHealth();
+            CleanupShards();
         }
 
         private void OnDestroy()
         {
             UnbindPlayerHealth();
+            CleanupShards();
+            if (featherMat != null)
+            {
+                if (Application.isPlaying) Destroy(featherMat);
+                else DestroyImmediate(featherMat);
+            }
+        }
+
+        private void CreateSharedMaterial()
+        {
+            if (featherMat == null)
+            {
+                Shader shader = Shader.Find("Sprites/Default");
+                if (shader == null) shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
+                featherMat = new Material(shader != null ? shader : Shader.Find("Hidden/Internal-Colored"));
+            }
         }
 
         private void Start()
         {
+            EnsureFeatherHierarchy();
             BindPlayerHealth();
-            UpdatePosition();
-
-            // 시작 시에는 숨겨진 상태로 대기
-            if (canvasGroup != null)
-            {
-                canvasGroup.alpha = 0f;
-            }
+            int hp = playerHealth != null ? playerHealth.CurrentHealth : 3;
+            lastObservedHealth = hp;
+            currentAlpha = hp < 3 ? 1f : 0f;
+            ApplySlotColors(hp);
+            UpdateAlphaToRenderers();
         }
 
         private void LateUpdate()
         {
+            if (featherSlots.Count == 0 || transform.childCount == 0)
+            {
+                EnsureFeatherHierarchy();
+            }
+
             if (!isSubscribed)
             {
                 BindPlayerHealth();
             }
 
-            if (rootCanvas != null && rootCanvas.worldCamera == null)
-            {
-                rootCanvas.worldCamera = Camera.main;
-            }
-
             UpdatePosition();
-            UpdateFadeRoutine();
+            UpdateAnimations();
+            UpdateFadeAndVisibility();
         }
 
         private void UpdatePosition()
@@ -89,7 +132,7 @@ namespace CROW.UI
 
             if (followPlayer && playerTransform != null)
             {
-                transform.position = playerTransform.position + new Vector3(0f, offsetY, 0f);
+                transform.position = playerTransform.position + Vector3.up * offsetY;
                 transform.rotation = Quaternion.identity;
             }
         }
@@ -98,7 +141,11 @@ namespace CROW.UI
         {
             if (playerHealth == null)
             {
-                FindPlayerIfNeeded();
+                playerHealth = GetComponentInParent<PlayerHealth>();
+                if (playerHealth == null)
+                {
+                    playerHealth = Object.FindFirstObjectByType<PlayerHealth>();
+                }
             }
 
             if (playerHealth != null)
@@ -109,7 +156,15 @@ namespace CROW.UI
                 {
                     playerHealth.OnHealthChanged += HandleHealthChanged;
                     isSubscribed = true;
-                    UpdateCellColors(playerHealth.CurrentHealth, playerHealth.MaxHealth);
+                    lastObservedHealth = playerHealth.CurrentHealth;
+                    ApplySlotColors(playerHealth.CurrentHealth);
+
+                    if (playerHealth.CurrentHealth >= playerHealth.MaxHealth)
+                    {
+                        currentAlpha = 0f;
+                        hideDelayTimer = 0f;
+                        UpdateAlphaToRenderers();
+                    }
                 }
             }
         }
@@ -125,181 +180,424 @@ namespace CROW.UI
 
         private void HandleHealthChanged(int currentHealth, int maxHealth)
         {
-            EnsureCellCount(maxHealth);
-            UpdateCellColors(currentHealth, maxHealth);
-            UpdatePosition();
+            int prevHealth = lastObservedHealth;
+            lastObservedHealth = currentHealth;
 
-            // 1.0f로 즉시 켜서 선명하게 표시
-            if (canvasGroup != null)
+            // Damage taken
+            if (currentHealth < prevHealth)
             {
-                canvasGroup.alpha = 1f;
-            }
+                currentAlpha = 1f;
+                hideDelayTimer = fullHealthFadeDelay;
 
-            stayTimer = stayDuration;
-            isFading = false;
-        }
-
-        private void UpdateFadeRoutine()
-        {
-            if (canvasGroup == null) return;
-
-            if (stayTimer > 0f)
-            {
-                stayTimer -= Time.deltaTime;
-                if (stayTimer <= 0f)
+                // Trigger shatter on lost feathers
+                for (int i = currentHealth; i < prevHealth; i++)
                 {
-                    stayTimer = 0f;
-                    isFading = true;
+                    if (i >= 0 && i < featherSlots.Count)
+                    {
+                        TriggerShatterVFX(featherSlots[i]);
+                    }
                 }
             }
-            else if (isFading)
+            // Health recovered
+            else if (currentHealth > prevHealth)
             {
-                if (canvasGroup.alpha > 0f)
+                currentAlpha = 1f;
+
+                // Reconstructed feather flash and scale punch
+                for (int i = prevHealth; i < currentHealth; i++)
                 {
-                    float speed = 1f / Mathf.Max(0.05f, fadeDuration);
-                    canvasGroup.alpha = Mathf.MoveTowards(canvasGroup.alpha, 0f, Time.deltaTime * speed);
+                    if (i >= 0 && i < featherSlots.Count)
+                    {
+                        featherSlots[i].scalePunch = 1.35f;
+                        featherSlots[i].flashTimer = 0.12f;
+                    }
                 }
-                else
+
+                if (currentHealth >= maxHealth)
                 {
-                    isFading = false;
-                }
-            }
-        }
-
-        private void UpdateCellColors(int currentHealth, int maxHealth)
-        {
-            EnsureCellCount(maxHealth);
-
-            for (int i = 0; i < cellImages.Count; i++)
-            {
-                if (cellImages[i] == null) continue;
-
-                bool isActive = i < currentHealth;
-                cellImages[i].color = isActive ? activeCellColor : lostCellColor;
-            }
-        }
-
-        private void EnsureCellCount(int maxHealth)
-        {
-            if (cellImages.Count == maxHealth) return;
-
-            // 셀 개수 재동기화가 필요할 경우 재생성
-            EnsureUIHierarchy(maxHealth);
-        }
-
-        private void FindPlayerIfNeeded()
-        {
-            if (playerHealth == null)
-            {
-                playerHealth = UnityEngine.Object.FindFirstObjectByType<PlayerHealth>();
-            }
-
-            if (playerHealth == null)
-            {
-                GameObject playerObj = GameObject.Find("Player_CROW");
-                if (playerObj == null) playerObj = GameObject.FindWithTag("Player");
-                if (playerObj != null)
-                {
-                    playerHealth = playerObj.GetComponent<PlayerHealth>();
+                    hideDelayTimer = fullHealthFadeDelay;
                 }
             }
-
-            if (playerHealth != null)
+            // Full health reset (e.g. death respawn or R fast restart)
+            else if (currentHealth == maxHealth)
             {
-                playerTransform = playerHealth.transform;
+                currentAlpha = 0f;
+                hideDelayTimer = 0f;
+            }
+
+            ApplySlotColors(currentHealth);
+        }
+
+        private void UpdateAnimations()
+        {
+            float dt = Time.deltaTime;
+            for (int i = 0; i < featherSlots.Count; i++)
+            {
+                var slot = featherSlots[i];
+                if (slot == null || slot.transform == null) continue;
+
+                // Scale punch decay
+                if (slot.scalePunch > 1f)
+                {
+                    slot.scalePunch = Mathf.MoveTowards(slot.scalePunch, 1f, dt * 2.8f);
+                }
+
+                // Flash timer decay
+                if (slot.flashTimer > 0f)
+                {
+                    slot.flashTimer = Mathf.Max(0f, slot.flashTimer - dt);
+                }
+
+                slot.transform.localScale = slot.baseLocalScale * slot.scalePunch;
             }
         }
 
-        public void EnsureUIHierarchy(int totalCells = 3)
+        private void UpdateFadeAndVisibility()
         {
-            if (rootCanvas == null)
+            float dt = Time.deltaTime;
+            int curHp = playerHealth != null ? playerHealth.CurrentHealth : 3;
+            int maxHp = playerHealth != null ? playerHealth.MaxHealth : 3;
+
+            // While damaged (curHp < maxHp), remain fully visible
+            if (curHp < maxHp)
             {
-                rootCanvas = GetComponent<Canvas>();
-                if (rootCanvas == null)
-                {
-                    rootCanvas = gameObject.AddComponent<Canvas>();
-                }
-            }
-
-            rootCanvas.renderMode = RenderMode.WorldSpace;
-            if (rootCanvas.worldCamera == null)
-            {
-                rootCanvas.worldCamera = Camera.main;
-            }
-            rootCanvas.overrideSorting = true;
-            rootCanvas.sortingOrder = 100;
-
-            RectTransform canvasRect = rootCanvas.GetComponent<RectTransform>();
-            canvasRect.sizeDelta = new Vector2(1.2f, 0.35f);
-            canvasRect.localScale = Vector3.one;
-
-            CanvasScaler scaler = GetComponent<CanvasScaler>();
-            if (scaler == null) scaler = gameObject.AddComponent<CanvasScaler>();
-            scaler.dynamicPixelsPerUnit = 25f;
-
-            if (canvasGroup == null)
-            {
-                canvasGroup = GetComponent<CanvasGroup>();
-                if (canvasGroup == null)
-                {
-                    canvasGroup = gameObject.AddComponent<CanvasGroup>();
-                }
-            }
-
-            Transform bgTransform = transform.Find("HealthBar_BG");
-            GameObject bgObj;
-            if (bgTransform == null)
-            {
-                bgObj = new GameObject("HealthBar_BG");
-                bgObj.transform.SetParent(transform, false);
+                currentAlpha = 1f;
+                hideDelayTimer = fullHealthFadeDelay;
             }
             else
             {
-                bgObj = bgTransform.gameObject;
-            }
-
-            RectTransform bgRect = bgObj.GetComponent<RectTransform>();
-            if (bgRect == null) bgRect = bgObj.AddComponent<RectTransform>();
-
-            float totalWidth = 0.9f;
-            float totalHeight = 0.16f;
-            bgRect.sizeDelta = new Vector2(totalWidth, totalHeight);
-            bgRect.localPosition = Vector3.zero;
-
-            Image bgImage = bgObj.GetComponent<Image>();
-            if (bgImage == null) bgImage = bgObj.AddComponent<Image>();
-            bgImage.color = panelBackgroundColor;
-
-            cellImages.Clear();
-
-            float cellSpacing = 0.04f;
-            float cellWidth = (totalWidth - 0.08f - ((totalCells - 1) * cellSpacing)) / totalCells;
-            float cellHeight = 0.08f;
-            float startX = -((totalWidth - 0.08f) * 0.5f) + (cellWidth * 0.5f);
-
-            for (int i = 0; i < totalCells; i++)
-            {
-                Transform existingCell = bgObj.transform.Find($"Cell_{i + 1}");
-                GameObject cellObj;
-                if (existingCell == null)
+                // Full health: count down hold timer then fade out
+                if (hideDelayTimer > 0f)
                 {
-                    cellObj = new GameObject($"Cell_{i + 1}");
-                    cellObj.transform.SetParent(bgObj.transform, false);
+                    hideDelayTimer -= dt;
                 }
                 else
                 {
-                    cellObj = existingCell.gameObject;
+                    if (currentAlpha > 0f)
+                    {
+                        currentAlpha = Mathf.MoveTowards(currentAlpha, 0f, dt * fadeSpeed);
+                    }
+                }
+            }
+
+            UpdateAlphaToRenderers();
+        }
+
+        private void ApplySlotColors(int currentHealth)
+        {
+            for (int i = 0; i < featherSlots.Count; i++)
+            {
+                var slot = featherSlots[i];
+                if (slot == null) continue;
+
+                bool isActive = i < currentHealth;
+                slot.isBroken = !isActive;
+
+                if (slot.fillRenderer != null)
+                {
+                    slot.fillRenderer.enabled = isActive;
+                }
+                if (slot.spineRenderer != null)
+                {
+                    slot.spineRenderer.enabled = isActive;
+                }
+            }
+        }
+
+        private void UpdateAlphaToRenderers()
+        {
+            bool visible = currentAlpha > 0.005f;
+            int curHp = playerHealth != null ? playerHealth.CurrentHealth : 3;
+            bool isDanger = curHp == 1;
+            float dangerPulse = isDanger ? (Mathf.Sin(Time.time * 15f) * 0.5f + 0.5f) : 0f;
+            Color activeBlade = isDanger ? Color.Lerp(dangerColor, new Color(1f, 0.45f, 0.55f, 1f), dangerPulse) : bladeFullColor;
+
+            for (int i = 0; i < featherSlots.Count; i++)
+            {
+                var slot = featherSlots[i];
+                if (slot == null) continue;
+
+                if (slot.rootObj != null && slot.rootObj.activeSelf != visible)
+                {
+                    slot.rootObj.SetActive(visible);
                 }
 
-                RectTransform cRect = cellObj.GetComponent<RectTransform>();
-                if (cRect == null) cRect = cellObj.AddComponent<RectTransform>();
-                cRect.sizeDelta = new Vector2(cellWidth, cellHeight);
-                cRect.localPosition = new Vector3(startX + i * (cellWidth + cellSpacing), 0f, 0f);
+                if (!visible) continue;
 
-                Image cImg = cellObj.GetComponent<Image>();
-                if (cImg == null) cImg = cellObj.AddComponent<Image>();
-                cellImages.Add(cImg);
+                // Socket
+                if (slot.socketRenderer != null)
+                {
+                    Color sCol = socketFillColor;
+                    sCol.a *= currentAlpha;
+                    SetRendererColor(slot.socketRenderer, sCol);
+                }
+
+                // Fill
+                if (slot.fillRenderer != null && slot.fillRenderer.enabled)
+                {
+                    Color fCol = slot.flashTimer > 0f ? Color.white : activeBlade;
+                    fCol.a *= currentAlpha;
+                    SetRendererColor(slot.fillRenderer, fCol);
+                }
+
+                // Spine
+                if (slot.spineRenderer != null && slot.spineRenderer.enabled)
+                {
+                    Color spCol = slot.flashTimer > 0f ? Color.white : spineFullColor;
+                    spCol.a *= currentAlpha;
+                    SetRendererColor(slot.spineRenderer, spCol);
+                }
             }
+        }
+
+        private void SetRendererColor(MeshRenderer mr, Color color)
+        {
+            if (mr == null) return;
+            if (propBlock == null) propBlock = new MaterialPropertyBlock();
+            mr.GetPropertyBlock(propBlock);
+            propBlock.SetColor(BaseColorProp, color);
+            propBlock.SetColor(ColorProp, color);
+            mr.SetPropertyBlock(propBlock);
+        }
+
+        private void TriggerShatterVFX(FeatherSlot slot)
+        {
+            if (!Application.isPlaying) return;
+            if (slot == null || slot.transform == null) return;
+            if (!gameObject.activeInHierarchy) return;
+
+            Vector3 origin = slot.transform.position;
+            for (int i = 0; i < 4; i++)
+            {
+                StartCoroutine(ShardRoutine(origin, i));
+            }
+        }
+
+        private IEnumerator ShardRoutine(Vector3 origin, int shardIndex)
+        {
+            GameObject shard = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            shard.name = $"FeatherShard_{shardIndex}";
+            Collider col = shard.GetComponent<Collider>();
+            if (col != null)
+            {
+                if (Application.isPlaying) Destroy(col);
+                else DestroyImmediate(col);
+            }
+
+            MeshRenderer mr = shard.GetComponent<MeshRenderer>();
+            mr.material = featherMat;
+            mr.sortingOrder = 48;
+
+            shard.transform.position = origin;
+            shard.transform.localScale = new Vector3(0.045f, 0.085f, 1f);
+
+            float angle = Random.Range(-40f, 40f) + (shardIndex * 90f);
+            Vector2 velocity = new Vector2(Mathf.Cos(angle * Mathf.Deg2Rad), Mathf.Sin(angle * Mathf.Deg2Rad) + 0.8f).normalized * Random.Range(1.8f, 3.2f);
+            float rotSpeed = Random.Range(-360f, 360f);
+
+            activeShards.Add(shard);
+
+            float duration = 0.22f;
+            float elapsed = 0f;
+
+            while (elapsed < duration)
+            {
+                if (shard == null) yield break;
+
+                float dt = Time.deltaTime;
+                elapsed += dt;
+                float t = elapsed / duration;
+
+                shard.transform.position += (Vector3)(velocity * dt);
+                shard.transform.Rotate(0f, 0f, rotSpeed * dt);
+                velocity.y -= 9.8f * dt;
+
+                Color colVal = Color.Lerp(Color.white, bladeFullColor, t);
+                colVal.a = (1f - t) * currentAlpha;
+                SetRendererColor(mr, colVal);
+
+                yield return null;
+            }
+
+            if (shard != null)
+            {
+                activeShards.Remove(shard);
+                if (Application.isPlaying) Destroy(shard);
+                else DestroyImmediate(shard);
+            }
+        }
+
+        private void CleanupShards()
+        {
+            for (int i = 0; i < activeShards.Count; i++)
+            {
+                if (activeShards[i] != null)
+                {
+                    if (Application.isPlaying) Destroy(activeShards[i]);
+                    else DestroyImmediate(activeShards[i]);
+                }
+            }
+            activeShards.Clear();
+        }
+
+        public void EnsureFeatherHierarchy()
+        {
+            CreateSharedMaterial();
+            if (featherSlots.Count == 3 && transform.childCount == 3)
+            {
+                return;
+            }
+
+            for (int i = transform.childCount - 1; i >= 0; i--)
+            {
+                if (Application.isPlaying) Destroy(transform.GetChild(i).gameObject);
+                else DestroyImmediate(transform.GetChild(i).gameObject);
+            }
+            featherSlots.Clear();
+
+            Mesh socketMesh = CreateFeatherMesh(1.16f, 1.16f);
+            Mesh fillMesh = CreateFeatherMesh(1.0f, 1.0f);
+            Mesh spineMesh = CreateSpineMesh(1.0f, 1.0f);
+
+            Vector3[] positions = new Vector3[]
+            {
+                new Vector3(-0.21f, -0.01f, 0f),
+                new Vector3(0f, 0.02f, 0f),
+                new Vector3(0.21f, -0.01f, 0f)
+            };
+
+            Quaternion[] rotations = new Quaternion[]
+            {
+                Quaternion.Euler(0f, 0f, 13f),
+                Quaternion.identity,
+                Quaternion.Euler(0f, 0f, -13f)
+            };
+
+            Vector3[] scales = new Vector3[]
+            {
+                new Vector3(0.92f, 0.92f, 1f),
+                new Vector3(1.05f, 1.05f, 1f),
+                new Vector3(0.92f, 0.92f, 1f)
+            };
+
+            for (int i = 0; i < 3; i++)
+            {
+                GameObject root = new GameObject($"FeatherSlot_{i}");
+                root.transform.SetParent(transform, false);
+                root.transform.localPosition = positions[i];
+                root.transform.localRotation = rotations[i];
+                root.transform.localScale = scales[i];
+
+                // Socket
+                GameObject sockObj = new GameObject("Socket");
+                sockObj.transform.SetParent(root.transform, false);
+                MeshFilter sMf = sockObj.AddComponent<MeshFilter>();
+                sMf.sharedMesh = socketMesh;
+                MeshRenderer sMr = sockObj.AddComponent<MeshRenderer>();
+                sMr.material = featherMat;
+                sMr.sortingOrder = 45;
+                sMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                sMr.receiveShadows = false;
+
+                // Fill
+                GameObject fillObj = new GameObject("Fill");
+                fillObj.transform.SetParent(root.transform, false);
+                MeshFilter fMf = fillObj.AddComponent<MeshFilter>();
+                fMf.sharedMesh = fillMesh;
+                MeshRenderer fMr = fillObj.AddComponent<MeshRenderer>();
+                fMr.material = featherMat;
+                fMr.sortingOrder = 46;
+                fMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                fMr.receiveShadows = false;
+
+                // Spine
+                GameObject spineObj = new GameObject("Spine");
+                spineObj.transform.SetParent(root.transform, false);
+                MeshFilter spMf = spineObj.AddComponent<MeshFilter>();
+                spMf.sharedMesh = spineMesh;
+                MeshRenderer spMr = spineObj.AddComponent<MeshRenderer>();
+                spMr.material = featherMat;
+                spMr.sortingOrder = 47;
+                spMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                spMr.receiveShadows = false;
+
+                FeatherSlot slot = new FeatherSlot
+                {
+                    rootObj = root,
+                    transform = root.transform,
+                    socketRenderer = sMr,
+                    fillRenderer = fMr,
+                    spineRenderer = spMr,
+                    baseLocalPos = positions[i],
+                    baseLocalRot = rotations[i],
+                    baseLocalScale = scales[i],
+                    scalePunch = 1f,
+                    flashTimer = 0f,
+                    isBroken = false
+                };
+
+                featherSlots.Add(slot);
+            }
+        }
+
+        private Mesh CreateFeatherMesh(float scaleX, float scaleY)
+        {
+            Mesh mesh = new Mesh();
+            mesh.name = "FeatherBladeMesh";
+
+            Vector3[] vertices = new Vector3[9];
+            vertices[0] = new Vector3(0f, 0.18f * scaleY, 0f);
+            vertices[1] = new Vector3(0.06f * scaleX, 0.08f * scaleY, 0f);
+            vertices[2] = new Vector3(0.075f * scaleX, -0.02f * scaleY, 0f);
+            vertices[3] = new Vector3(0.04f * scaleX, -0.12f * scaleY, 0f);
+            vertices[4] = new Vector3(0f, -0.16f * scaleY, 0f);
+            vertices[5] = new Vector3(-0.04f * scaleX, -0.12f * scaleY, 0f);
+            vertices[6] = new Vector3(-0.075f * scaleX, -0.02f * scaleY, 0f);
+            vertices[7] = new Vector3(-0.06f * scaleX, 0.08f * scaleY, 0f);
+            vertices[8] = new Vector3(0f, 0f, 0f);
+
+            int[] triangles = new int[]
+            {
+                0, 1, 8,
+                1, 2, 8,
+                2, 3, 8,
+                3, 4, 8,
+                4, 5, 8,
+                5, 6, 8,
+                6, 7, 8,
+                7, 0, 8
+            };
+
+            mesh.vertices = vertices;
+            mesh.triangles = triangles;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private Mesh CreateSpineMesh(float scaleX, float scaleY)
+        {
+            Mesh mesh = new Mesh();
+            mesh.name = "FeatherSpineMesh";
+
+            float halfW = 0.007f * scaleX;
+            Vector3[] vertices = new Vector3[4];
+            vertices[0] = new Vector3(-halfW, -0.15f * scaleY, 0f);
+            vertices[1] = new Vector3(halfW, -0.15f * scaleY, 0f);
+            vertices[2] = new Vector3(halfW, 0.17f * scaleY, 0f);
+            vertices[3] = new Vector3(-halfW, 0.17f * scaleY, 0f);
+
+            int[] triangles = new int[]
+            {
+                0, 2, 1,
+                0, 3, 2
+            };
+
+            mesh.vertices = vertices;
+            mesh.triangles = triangles;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
         }
     }
 }
