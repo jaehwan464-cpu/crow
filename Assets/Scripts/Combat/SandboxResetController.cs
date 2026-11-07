@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using CROW.Boss;
 using CROW.CameraSystem;
 using CROW.Enemy;
 using CROW.Environment;
@@ -26,6 +27,7 @@ namespace CROW.Combat
         [Header("Scene References (Auto-Bound if Empty)")]
         [SerializeField] private PlayerMovement playerMovement;
         [SerializeField] private EnemyBase[] enemies;
+        [SerializeField] private BossSecurityRobot[] bosses;
 
         private PlayerAttack playerAttack;
         private PlayerDodge playerDodge;
@@ -63,6 +65,7 @@ namespace CROW.Combat
                     Destroy(activeProjectiles[i].gameObject);
                 }
             }
+            BossShockwave.DespawnAll();
         }
 
         private void OnEnable()
@@ -119,8 +122,9 @@ namespace CROW.Combat
                 if (playerVisualFeedback == null) playerVisualFeedback = playerMovement.GetComponent<PlayerVisualFeedback>();
             }
 
-            // 씬 내의 모든 적을 항상 최신 상태로 탐색 및 갱신
+            // 씬 내의 모든 적 및 보스를 최신 상태로 탐색 및 갱신
             enemies = Object.FindObjectsByType<EnemyBase>(FindObjectsSortMode.None);
+            bosses = Object.FindObjectsByType<BossSecurityRobot>(FindObjectsSortMode.None);
         }
 
         private void OnRestartPerformed(InputAction.CallbackContext context)
@@ -154,6 +158,7 @@ namespace CROW.Combat
 
                 // 2. 씬 내 잔여 탄환 및 일시 이펙트 즉시 회수 (오브젝트 풀링 연동)
                 Projectile.DespawnAll();
+                BossShockwave.DespawnAll();
                 DodgeGhostFadeVfx.DespawnAll();
                 TransientSparkVfx.DespawnAll();
 
@@ -167,7 +172,7 @@ namespace CROW.Combat
                 var dashSkill = playerMovement != null ? playerMovement.GetComponent<PlayerSkill_DashSlash>() : null;
                 if (dashSkill != null) dashSkill.ResetSkillState();
 
-                // 4. 적 3종 초기 위치, 상태(Idle), 체력/가드 초기화
+                // 4. 적 초기 위치, 상태(Idle), 체력/가드 초기화
                 if (enemies != null)
                 {
                     for (int i = 0; i < enemies.Length; i++)
@@ -184,7 +189,24 @@ namespace CROW.Combat
                     }
                 }
 
-                // 5. 봉쇄 격벽(탈출문) 상태 초기화
+                // 5. 보스 상태 초기화
+                if (bosses != null)
+                {
+                    for (int i = 0; i < bosses.Length; i++)
+                    {
+                        BossSecurityRobot boss = bosses[i];
+                        if (boss == null) continue;
+
+                        if (!boss.gameObject.activeSelf)
+                        {
+                            boss.gameObject.SetActive(true);
+                        }
+
+                        boss.ResetBoss();
+                    }
+                }
+
+                // 6. 봉쇄 격벽(탈출문) 상태 초기화
                 if (LockdownDoor.Instance != null)
                 {
                     LockdownDoor.Instance.ResetDoor();
@@ -194,7 +216,7 @@ namespace CROW.Combat
                     Object.FindFirstObjectByType<LockdownDoor>()?.ResetDoor();
                 }
 
-                // 6. 카메라 시작 지점으로 즉시 스냅
+                // 7. 카메라 시작 지점으로 즉시 스냅
                 if (CameraFollow.Instance != null)
                 {
                     CameraFollow.Instance.SnapToTarget();

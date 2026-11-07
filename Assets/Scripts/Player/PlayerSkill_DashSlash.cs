@@ -325,7 +325,12 @@ namespace CROW.Player
             if (blockedByFrontShield)
             {
                 float effectiveSliceDist = Mathf.Max(0f, closestShieldHit.distance - 0.12f);
-                EnemyBase ignoredShieldOwner = blockedShield != null ? blockedShield.OwnerShield : null;
+                IDamageable ignoredShieldOwner = null;
+                if (blockedShield != null)
+                {
+                    if (blockedShield.OwnerBoss != null) ignoredShieldOwner = blockedShield.OwnerBoss;
+                    else if (blockedShield.OwnerShield != null) ignoredShieldOwner = blockedShield.OwnerShield;
+                }
                 SliceEnemiesAlongPath(startPos, aimAngle, aimDir, effectiveSliceDist, out int _, ignoredShieldOwner);
                 HandleFrontShieldCollision(startPos, aimDir, closestShieldHit, blockedShield);
             }
@@ -463,7 +468,48 @@ namespace CROW.Player
             Vector2 shieldStopCenter = startPos + aimDir * shieldStopDist;
             Vector2 shieldStopFeet = shieldStopCenter - Vector2.up * PlayerCenterOffsetY;
 
-            // 방패병을 뚫고 지나가지 않도록 방패 전방 한계선으로 보정
+            // 1. 보스 정면 방패 충돌 시: 단단한 물체 판정 (방패 파괴 불가 + 플레이어 1.5초 스턴 적용)
+            if (blockedShield != null && blockedShield.OwnerBoss != null && blockedShield.OwnerBoss.IsFrontShieldActive)
+            {
+                CROW.Boss.BossSecurityRobot boss = blockedShield.OwnerBoss;
+                float frontDir = boss.FacingDirection;
+                float minFrontX = boss.transform.position.x + frontDir * 1.15f;
+                if (frontDir < 0f && shieldStopFeet.x > minFrontX)
+                {
+                    shieldStopFeet.x = minFrontX;
+                }
+                else if (frontDir > 0f && shieldStopFeet.x < minFrontX)
+                {
+                    shieldStopFeet.x = minFrontX;
+                }
+
+                transform.position = new Vector3(shieldStopFeet.x, shieldStopFeet.y, transform.position.z);
+                if (TryGetComponent<Rigidbody2D>(out Rigidbody2D bossStopRb))
+                {
+                    bossStopRb.position = shieldStopFeet;
+                }
+
+                Vector2 bossImpactPoint = closestShieldHit.point != Vector2.zero
+                    ? closestShieldHit.point
+                    : (blockedShield != null ? (Vector2)blockedShield.transform.position : shieldStopCenter);
+
+                SpawnMetalSpark(bossImpactPoint);
+                blockedShield.NotifyDashSlashBlocked(bossImpactPoint);
+
+                if (knockbackReceiver != null)
+                {
+                    knockbackReceiver.ApplyKnockback(-aimDir, 3.5f, 0.2f);
+                }
+
+                if (playerMovement != null)
+                {
+                    playerMovement.ApplyStun(stunFrontShieldDuration, false);
+                }
+                StartPostDelay(stunFrontShieldDuration);
+                return;
+            }
+
+            // 2. 일반 방패병(EnemyShield) 정면 방패 충돌 시: 가드 파괴 및 플레이어 즉시 후속 행동 허용
             if (blockedShield != null && blockedShield.OwnerShield != null)
             {
                 EnemyShield owner = blockedShield.OwnerShield;

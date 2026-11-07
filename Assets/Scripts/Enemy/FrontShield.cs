@@ -1,4 +1,5 @@
 using UnityEngine;
+using CROW.Boss;
 using CROW.Player;
 
 namespace CROW.Enemy
@@ -7,12 +8,15 @@ namespace CROW.Enemy
     public class FrontShield : MonoBehaviour
     {
         [SerializeField] private EnemyShield ownerShield;
+        [SerializeField] private BossSecurityRobot ownerBoss;
 
         private Collider2D shieldCollider;
 
         public EnemyShield OwnerShield => ownerShield;
+        public BossSecurityRobot OwnerBoss => ownerBoss;
         public Collider2D ShieldCollider => shieldCollider;
-        public bool IsGuardActive => ownerShield != null && ownerShield.IsGuardActive;
+        public bool IsBossShield => ownerBoss != null;
+        public bool IsGuardActive => (ownerShield != null && ownerShield.IsGuardActive) || (ownerBoss != null && ownerBoss.IsFrontShieldActive);
 
         private void Awake()
         {
@@ -42,6 +46,11 @@ namespace CROW.Enemy
             if (ownerShield == null)
             {
                 ownerShield = GetComponentInParent<EnemyShield>();
+            }
+
+            if (ownerBoss == null)
+            {
+                ownerBoss = GetComponentInParent<BossSecurityRobot>();
             }
         }
 
@@ -81,6 +90,22 @@ namespace CROW.Enemy
         {
             if (!IsGuardActive) return false;
 
+            if (ownerBoss != null && ownerBoss.IsFrontShieldActive)
+            {
+                Vector2 bossForward = new Vector2(ownerBoss.FacingDirection, 0f);
+                if (dashDir.sqrMagnitude > 0.0001f)
+                {
+                    float headOnDot = Vector2.Dot(bossForward, -dashDir.normalized);
+                    if (headOnDot < 0.25f)
+                    {
+                        return false;
+                    }
+                }
+                return ownerBoss.IsAttackInFrontShieldArc(attackerOrigin, dashDir);
+            }
+
+            if (ownerShield == null) return false;
+
             Vector2 forward = new Vector2(ownerShield.FacingDirection, 0f);
             if (dashDir.sqrMagnitude > 0.0001f)
             {
@@ -97,6 +122,12 @@ namespace CROW.Enemy
 
         public void NotifyDashSlashBlocked(Vector2 impactPoint)
         {
+            if (ownerBoss != null && ownerBoss.IsFrontShieldActive)
+            {
+                ownerBoss.NotifyDashSlashBlockedByBossShield(impactPoint);
+                return;
+            }
+
             if (ownerShield != null)
             {
                 ownerShield.NotifyDashSlashBlocked(impactPoint);

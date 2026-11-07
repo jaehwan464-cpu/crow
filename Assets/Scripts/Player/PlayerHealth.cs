@@ -118,6 +118,12 @@ namespace CROW.Player
             TakeDamage(1, hitInfo.HitDirection);
         }
 
+        public void TakeDamage(int damage)
+        {
+            Vector2 defaultHitDir = playerMovement != null ? new Vector2(playerMovement.FacingDirection, 0f) : Vector2.right;
+            TakeDamage(damage, defaultHitDir);
+        }
+
         public void TakeDamage(int damage, Vector2 hitDirection)
         {
             if (isDead) return;
