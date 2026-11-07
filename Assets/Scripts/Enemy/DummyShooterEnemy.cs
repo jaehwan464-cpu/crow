@@ -8,8 +8,8 @@ namespace CROW.Enemy
     {
         [Header("Shooter Settings")]
         [SerializeField] private float fireInterval = 3.0f;
-        [SerializeField] private float windupDuration = 0.45f;
-        [SerializeField] private float projectileSpeed = 9.0f;
+        [SerializeField] private float windupDuration = 0.30f;
+        [SerializeField] private float projectileSpeed = 14.0f;
         [SerializeField] private float respawnDelay = 2.0f;
         [SerializeField] private Projectile projectilePrefab;
         [SerializeField] private Transform muzzleTransform;
@@ -326,6 +326,7 @@ namespace CROW.Enemy
                 aimDir = new Vector2(facingDir, 0f);
             }
 
+            BroadcastAlert(spawnPos, 12f);
             Projectile instance = SpawnProjectileInstance(spawnPos);
             if (instance != null)
             {
@@ -417,9 +418,10 @@ namespace CROW.Enemy
                 : new Color(0.68f, 0.28f, 0.95f, 1f);
 
             Hitbox.SpawnSparkEffect((Vector2)transform.position + Vector2.up * 0.68f, sparkColor, 0.95f, 0.2f);
-            Debug.Log($"[Enemy] {gameObject.name} 처치됨 ({hitInfo.AttackType}). {respawnDelay:F1}초 후 제자리 리스폰...");
+            Debug.Log($"[Enemy] {gameObject.name} 처치됨 ({hitInfo.AttackType})");
 
-            StartCoroutine(RespawnRoutine());
+            BroadcastAlert(transform.position, 12f);
+            NotifyEnemyDied();
         }
 
         private IEnumerator RespawnRoutine()

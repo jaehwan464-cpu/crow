@@ -17,6 +17,10 @@ namespace CROW.Enemy
         private void Awake()
         {
             BindReferences();
+            if (shieldCollider != null)
+            {
+                shieldCollider.enabled = true;
+            }
         }
 
         private void OnValidate()

@@ -13,6 +13,7 @@ namespace CROW.Player
         [SerializeField] private MeshRenderer scarfRenderer;
         [SerializeField] private Transform katanaTransform;
         [SerializeField] private MeshRenderer katanaRenderer;
+        [SerializeField] private TrailRenderer bladeTrailRenderer;
 
         [Header("Dash Charge 3 (Full - Cool Neon Cyan)")]
         [SerializeField] private Color bodyCharge3 = new Color(0.11f, 0.15f, 0.26f, 1f);
@@ -41,17 +42,18 @@ namespace CROW.Player
         [Header("Procedural Motion Settings")]
         [SerializeField] private float runLeanAngle = 6.5f;
         [SerializeField] private float dodgeLeanAngle = 14f;
+        [SerializeField] private float slashLeanAngle = 28f;
         [SerializeField] private float squashReturnSpeed = 13f;
-        [SerializeField] private float attackSwingDuration = 0.13f;
+        [SerializeField] private float attackSwingDuration = 0.22f;
 
         private PlayerMovement playerMovement;
         private PlayerDodge playerDodge;
         private Rigidbody2D rb;
         private MaterialPropertyBlock propBlock;
 
-        private Vector3 katanaIdlePos;
-        private Quaternion katanaIdleRot;
-        private Vector3 katanaIdleScale;
+        private Vector3 katanaIdlePos = new Vector3(0.06f, -0.08f, -0.08f);
+        private Quaternion katanaIdleRot = Quaternion.Euler(0f, 0f, -20f);
+        private Vector3 katanaIdleScale = new Vector3(0.62f, 0.08f, 1f);
         private Vector3 scarfIdlePos;
         private Quaternion scarfIdleRot;
 
@@ -63,6 +65,15 @@ namespace CROW.Player
         private float currentAlpha = 1f;
         private float currentLeanZ;
         private bool wasGrounded = true;
+
+        // 공격 모션 전용 변수 (콤보 연계 및 호 궤적 트윈)
+        private int attackComboIndex;
+        private bool isAirSlash;
+        private float localAimAngle;
+        private float swingSign = 1f;
+        private Vector3 slashFinishPos;
+        private Quaternion slashFinishRot;
+        private Vector3 slashFinishScale;
 
         private Color activeBodyColor = new Color(0.11f, 0.15f, 0.26f, 1f);
         private Color activeVisorColor = new Color(0.15f, 0.90f, 1f, 1f);
@@ -132,9 +143,17 @@ namespace CROW.Player
                     katanaTransform = visualRoot.Find("Weapon_Katana");
                 }
 
-                if (katanaTransform != null && katanaRenderer == null)
+                if (katanaTransform != null)
                 {
-                    katanaRenderer = katanaTransform.GetComponent<MeshRenderer>();
+                    if (katanaRenderer == null)
+                    {
+                        katanaRenderer = katanaTransform.GetComponent<MeshRenderer>();
+                    }
+
+                    if (bladeTrailRenderer == null)
+                    {
+                        bladeTrailRenderer = katanaTransform.GetComponentInChildren<TrailRenderer>(true);
+                    }
                 }
             }
         }
@@ -143,6 +162,14 @@ namespace CROW.Player
         {
             if (katanaTransform != null)
             {
+                // 스케일이 0으로 유실되었을 경우 건강한 기본 카타나 프리셋 강제 복원
+                if (katanaTransform.localScale.sqrMagnitude < 0.01f)
+                {
+                    katanaTransform.localPosition = new Vector3(0.06f, -0.08f, -0.08f);
+                    katanaTransform.localRotation = Quaternion.Euler(0f, 0f, -20f);
+                    katanaTransform.localScale = new Vector3(0.62f, 0.08f, 1f);
+                }
+
                 katanaIdlePos = katanaTransform.localPosition;
                 katanaIdleRot = katanaTransform.localRotation;
                 katanaIdleScale = katanaTransform.localScale;
@@ -164,24 +191,28 @@ namespace CROW.Player
             bool grounded = playerMovement.IsGrounded;
             Vector2 vel = rb != null ? rb.linearVelocity : Vector2.zero;
 
-            // 1. 점프 이륙 Stretch & 착지 Squash 감지
-            if (wasGrounded && !grounded && vel.y > 5f)
+            // 1. 점프 이륙 Stretch & 착지 Squash 감지 (공격 중에는 자체 공격 스쿼시 우선)
+            if (attackSwingTimer <= 0f)
             {
-                squashStretch = new Vector2(0.86f, 1.15f);
-            }
-            else if (!wasGrounded && grounded)
-            {
-                squashStretch = new Vector2(1.16f, 0.86f);
+                if (wasGrounded && !grounded && vel.y > 5f)
+                {
+                    squashStretch = new Vector2(0.86f, 1.15f);
+                }
+                else if (!wasGrounded && grounded)
+                {
+                    squashStretch = new Vector2(1.16f, 0.86f);
+                }
+                squashStretch = Vector2.Lerp(squashStretch, Vector2.one, dt * squashReturnSpeed);
             }
             wasGrounded = grounded;
-
-            squashStretch = Vector2.Lerp(squashStretch, Vector2.one, dt * squashReturnSpeed);
 
             // 2. 좌우 Flip + Squash & Stretch 결합
             visualRoot.localScale = new Vector3(facing * squashStretch.x, squashStretch.y, 1f);
 
-            // 3. 이동 / 회피 / 경직 기울임 및 진동
+            // 3. 이동 / 회피 / 경직 / 공격 기울기(Lean) 및 공중 회전 제어
             float targetLeanZ = 0f;
+            float airSpinAngle = 0f;
+
             if (playerMovement.IsStaggered)
             {
                 targetLeanZ = Mathf.Sin(Time.time * 55f) * 5f;
@@ -190,48 +221,164 @@ namespace CROW.Player
             {
                 targetLeanZ = -facing * dodgeLeanAngle;
             }
+            else if (attackSwingTimer > 0f)
+            {
+                // [역동적 절차적 베기 모션]
+                float p = 1f - Mathf.Clamp01(attackSwingTimer / Mathf.Max(0.04f, attackSwingDuration));
+
+                if (p < 0.18f)
+                {
+                    // Phase 1: 발도 준비 (Anticipation) - 몸통을 뒤로 젖히며 힘을 축적
+                    float t = p / 0.18f;
+                    targetLeanZ = +facing * (10f * t);
+                    squashStretch = Vector2.Lerp(Vector2.one, new Vector2(0.92f, 1.10f), t);
+                }
+                else if (p < 0.58f)
+                {
+                    // Phase 2: 초고속 참격 (Slash Arc) - 몸통을 깊숙이 앞으로 숙이며 강하게 비틀림
+                    float t = (p - 0.18f) / 0.40f;
+                    targetLeanZ = -facing * slashLeanAngle;
+                    squashStretch = new Vector2(1.28f, 0.80f);
+
+                    if (isAirSlash)
+                    {
+                        // 공중 베기 시 360도 공중 회전 베기 (Somersault Spin)
+                        airSpinAngle = -facing * (360f * t);
+                    }
+                }
+                else
+                {
+                    // Phase 3: 참격 후속 자세 및 부드러운 수납 (Recovery & Sheathe)
+                    float t = (p - 0.58f) / 0.42f;
+                    targetLeanZ = -facing * Mathf.Lerp(slashLeanAngle, 0f, t);
+                    squashStretch = Vector2.Lerp(squashStretch, Vector2.one, dt * 14f);
+
+                    if (isAirSlash)
+                    {
+                        airSpinAngle = -facing * 360f;
+                    }
+                }
+            }
             else if (grounded && Mathf.Abs(vel.x) > 0.5f)
             {
                 targetLeanZ = -Mathf.Sign(vel.x) * runLeanAngle;
             }
 
-            currentLeanZ = Mathf.Lerp(currentLeanZ, targetLeanZ, dt * 18f);
-            visualRoot.localRotation = Quaternion.Euler(0f, 0f, currentLeanZ);
+            currentLeanZ = Mathf.Lerp(currentLeanZ, targetLeanZ, dt * 24f);
+            visualRoot.localRotation = Quaternion.Euler(0f, 0f, currentLeanZ + airSpinAngle);
 
-            // 4. 머플러(CrowScarf) 속도 반응 펄럭임
+            // 4. 머플러(CrowScarf) 바람 및 참격 가속 반응 휘날림
             if (scarfTransform != null)
             {
                 float speedFactor = Mathf.Clamp01(vel.magnitude / 10f);
                 float wave = Mathf.Sin(Time.time * (8f + speedFactor * 14f)) * (4f + speedFactor * 8f);
                 float airLift = Mathf.Clamp(-vel.y * 2.2f, -22f, 28f);
-                scarfTransform.localPosition = scarfIdlePos;
-                scarfTransform.localRotation = scarfIdleRot * Quaternion.Euler(0f, 0f, wave + airLift);
+
+                if (attackSwingTimer > 0f)
+                {
+                    // 참격 시 검풍에 의해 스카프가 격렬하게 뒤로 흩날림
+                    float slashWhip = -facing * 35f;
+                    scarfTransform.localPosition = scarfIdlePos;
+                    scarfTransform.localRotation = scarfIdleRot * Quaternion.Euler(0f, 0f, wave + airLift + slashWhip);
+                }
+                else
+                {
+                    scarfTransform.localPosition = scarfIdlePos;
+                    scarfTransform.localRotation = scarfIdleRot * Quaternion.Euler(0f, 0f, wave + airLift);
+                }
             }
 
-            // 5. 카타나 발도/베기 트위닝
+            // 5. 카타나 발도 / 180도 부채꼴 호(Arc) 궤적 참격 / 납도 트위닝
             if (attackSwingTimer > 0f)
             {
                 attackSwingTimer -= dt;
-                float t = 1f - Mathf.Clamp01(attackSwingTimer / Mathf.Max(0.04f, attackSwingDuration));
-                float punch = t < 0.35f ? (t / 0.35f) : (1f - (t - 0.35f) / 0.65f);
-                punch = Mathf.Clamp01(punch);
+                float p = 1f - Mathf.Clamp01(attackSwingTimer / Mathf.Max(0.04f, attackSwingDuration));
 
                 if (katanaTransform != null)
                 {
-                    float localAngle = Mathf.Atan2(lastLocalSlashDir.y, lastLocalSlashDir.x) * Mathf.Rad2Deg;
-                    Vector3 slashOffset = new Vector3(lastLocalSlashDir.x * 0.34f, lastLocalSlashDir.y * 0.28f + 0.08f, katanaIdlePos.z);
-                    katanaTransform.localPosition = Vector3.Lerp(katanaIdlePos, slashOffset, punch);
-                    katanaTransform.localRotation = Quaternion.Slerp(katanaIdleRot, Quaternion.Euler(0f, 0f, localAngle), punch);
-                    katanaTransform.localScale = Vector3.Lerp(
-                        katanaIdleScale,
-                        new Vector3(katanaIdleScale.x * 1.38f, katanaIdleScale.y * 1.3f, 1f),
-                        punch
-                    );
+                    if (p < 0.18f)
+                    {
+                        // [Phase 1: 발도 준비 (~0.04초)] 허리 뒤춤으로 칼을 당기며 축적
+                        float t = p / 0.18f;
+                        Vector3 chamberPos = katanaIdlePos + new Vector3(-0.14f, swingSign * 0.12f, 0f);
+                        Quaternion chamberRot = katanaIdleRot * Quaternion.Euler(0f, 0f, swingSign * 35f);
+
+                        katanaTransform.localPosition = Vector3.Lerp(katanaIdlePos, chamberPos, t);
+                        katanaTransform.localRotation = Quaternion.Slerp(katanaIdleRot, chamberRot, t);
+                        katanaTransform.localScale = katanaIdleScale;
+
+                        if (bladeTrailRenderer != null) bladeTrailRenderer.emitting = false;
+                    }
+                    else if (p < 0.58f)
+                    {
+                        // [Phase 2: 150도 초고속 호(Arc) 참격 (~0.09초)]
+                        float t = (p - 0.18f) / 0.40f;
+                        // 폭발적인 릴리즈 커브 (Cubic Ease Out)
+                        float tEase = 1f - Mathf.Pow(1f - t, 3f);
+
+                        float startOffset = swingSign * 75f;
+                        float endOffset = -swingSign * 70f;
+                        float currentArcAngle = localAimAngle + Mathf.Lerp(startOffset, endOffset, tEase);
+
+                        // 반경 팽창 (호의 중심에서 최대 0.72m까지 뻗어나감)
+                        float radius = Mathf.Lerp(0.32f, 0.72f, Mathf.Sin(t * Mathf.PI));
+                        float radRad = currentArcAngle * Mathf.Deg2Rad;
+                        Vector3 arcPos = new Vector3(Mathf.Cos(radRad) * radius, Mathf.Sin(radRad) * radius + 0.05f, katanaIdlePos.z);
+
+                        // 칼날이 원호의 접선(Tangent) 방향을 베며 회전
+                        float bladeTangentAngle = currentArcAngle + (swingSign > 0f ? -90f : 90f);
+                        Quaternion arcRot = Quaternion.Euler(0f, 0f, bladeTangentAngle);
+
+                        // 애니메이션 검기 스미어(Smear) 스케일 팽창
+                        Vector3 arcScale = Vector3.Lerp(
+                            katanaIdleScale,
+                            new Vector3(katanaIdleScale.x * 1.55f, katanaIdleScale.y * 1.45f, 1f),
+                            Mathf.Sin(t * Mathf.PI)
+                        );
+
+                        katanaTransform.localPosition = arcPos;
+                        katanaTransform.localRotation = arcRot;
+                        katanaTransform.localScale = arcScale;
+
+                        // 피니시 포즈 캐시
+                        slashFinishPos = arcPos;
+                        slashFinishRot = arcRot;
+                        slashFinishScale = arcScale;
+
+                        if (bladeTrailRenderer != null) bladeTrailRenderer.emitting = true;
+                    }
+                    else
+                    {
+                        // [Phase 3: 피니시 자세 홀드 & 부드러운 납도 (~0.09초)]
+                        float t = (p - 0.58f) / 0.42f;
+
+                        if (bladeTrailRenderer != null) bladeTrailRenderer.emitting = false;
+
+                        if (t < 0.25f)
+                        {
+                            // 0.02초간 카타나를 베고 난 피니시 자세 고정 (타격감 홀드)
+                            katanaTransform.localPosition = slashFinishPos;
+                            katanaTransform.localRotation = slashFinishRot;
+                            katanaTransform.localScale = slashFinishScale;
+                        }
+                        else
+                        {
+                            // 이후 허리 뒤춤으로 스무스하게 수납
+                            float tSheathe = (t - 0.25f) / 0.75f;
+                            tSheathe = tSheathe * tSheathe * (3f - 2f * tSheathe); // SmoothStep
+
+                            katanaTransform.localPosition = Vector3.Lerp(slashFinishPos, katanaIdlePos, tSheathe);
+                            katanaTransform.localRotation = Quaternion.Slerp(slashFinishRot, katanaIdleRot, tSheathe);
+                            katanaTransform.localScale = Vector3.Lerp(slashFinishScale, katanaIdleScale, tSheathe);
+                        }
+                    }
                 }
 
-                if (attackSwingTimer <= 0f && katanaTransform != null)
+                if (attackSwingTimer <= 0f)
                 {
                     RestoreKatanaIdle();
+                    isAirSlash = false;
+                    if (bladeTrailRenderer != null) bladeTrailRenderer.emitting = false;
                 }
             }
 
@@ -248,18 +395,31 @@ namespace CROW.Player
             }
         }
 
-        public void PlayAttackSlash(Vector2 worldAimDir)
+        public void PlayAttackSlash(Vector2 worldAimDir, bool isGrounded = true)
         {
             float facing = playerMovement != null && playerMovement.FacingDirection >= 0f ? 1f : -1f;
-            lastLocalSlashDir = new Vector2(Mathf.Abs(worldAimDir.x) > 0.05f ? Mathf.Abs(worldAimDir.x) : 0.25f, worldAimDir.y).normalized;
-            if (Mathf.Abs(worldAimDir.x) > 0.05f && Mathf.Sign(worldAimDir.x) != facing)
-            {
-                lastLocalSlashDir.x = Mathf.Abs(lastLocalSlashDir.x);
-            }
+
+            // 캐릭터 기준 전방(+X) 로컬 조준 각도 계산
+            float localDirX = Mathf.Abs(worldAimDir.x) > 0.05f ? Mathf.Abs(worldAimDir.x) : 0.25f;
+            float localDirY = worldAimDir.y;
+            lastLocalSlashDir = new Vector2(localDirX, localDirY).normalized;
+            localAimAngle = Mathf.Atan2(localDirY, localDirX) * Mathf.Rad2Deg;
+            localAimAngle = Mathf.Clamp(localAimAngle, -60f, 60f);
+
+            isAirSlash = !isGrounded;
+
+            // 콤보 인덱스에 따라 1타(내려베기: +1)와 2타(올려베기: -1) 교차
+            swingSign = (attackComboIndex % 2 == 0) ? 1f : -1f;
+            attackComboIndex++;
 
             attackSwingTimer = attackSwingDuration;
-            squashStretch = new Vector2(1.12f, 0.9f);
-            TriggerColorFlash(new Color(0.65f, 1f, 1f, 1f), 0.09f);
+            TriggerColorFlash(new Color(0.70f, 1f, 1f, 1f), 0.10f);
+
+            if (bladeTrailRenderer != null)
+            {
+                bladeTrailRenderer.Clear();
+                bladeTrailRenderer.emitting = true;
+            }
         }
 
         public void TriggerColorFlash(Color flashColor, float duration)
@@ -323,6 +483,14 @@ namespace CROW.Player
             squashStretch = Vector2.one;
             currentLeanZ = 0f;
             wasGrounded = true;
+            isAirSlash = false;
+            attackComboIndex = 0;
+
+            if (bladeTrailRenderer != null)
+            {
+                bladeTrailRenderer.Clear();
+                bladeTrailRenderer.emitting = false;
+            }
 
             activeBodyColor = bodyCharge3;
             activeVisorColor = visorCharge3;

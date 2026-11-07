@@ -26,6 +26,19 @@ namespace CROW.Enemy
         public event Action<float> OnFacingChanged;
         public event Action<bool> OnArmorStateChanged;
 
+        public static event Action<Vector2, float> OnAlertBroadcast;
+        public static event Action<EnemyBase> OnEnemyDiedGlobal;
+
+        public static void BroadcastAlert(Vector2 origin, float radius = 12.0f)
+        {
+            OnAlertBroadcast?.Invoke(origin, radius);
+        }
+
+        public void NotifyEnemyDied()
+        {
+            OnEnemyDiedGlobal?.Invoke(this);
+        }
+
         protected Rigidbody2D rb;
         protected BoxCollider2D bodyCollider;
         protected KnockbackReceiver knockbackReceiver;
@@ -112,10 +125,46 @@ namespace CROW.Enemy
                     hurtboxObject = hb.gameObject;
                 }
             }
+
+            if (hurtboxObject != null)
+            {
+                hurtboxObject.SetActive(true);
+                var hCol = hurtboxObject.GetComponent<Collider2D>();
+                if (hCol != null) hCol.enabled = true;
+            }
+
+            OnAlertBroadcast += HandleAlertBroadcast;
+        }
+
+        protected virtual void OnDestroy()
+        {
+            OnAlertBroadcast -= HandleAlertBroadcast;
+        }
+
+        protected virtual void HandleAlertBroadcast(Vector2 origin, float radius)
+        {
+            if (IsDead || !gameObject.activeInHierarchy) return;
+            float distSqr = ((Vector2)transform.position - origin).sqrMagnitude;
+            if (distSqr <= radius * radius)
+            {
+                targetMemoryTimer = Mathf.Max(targetMemoryTimer, 4.0f);
+                if (playerTransform != null) lastKnownPlayerPosition = playerTransform.position;
+                if (currentState == EnemyState.Idle || currentState == EnemyState.Patrol)
+                {
+                    FaceTowardsPlayer();
+                    SetState(EnemyState.Chase);
+                }
+            }
         }
 
         protected virtual void Start()
         {
+            if (hurtboxObject != null)
+            {
+                hurtboxObject.SetActive(true);
+                var hCol = hurtboxObject.GetComponent<Collider2D>();
+                if (hCol != null) hCol.enabled = true;
+            }
             CacheStairs();
             UpdateStairCollisions();
             FindPlayerIfNeeded();

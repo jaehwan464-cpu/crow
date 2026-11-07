@@ -13,8 +13,8 @@ namespace CROW.Enemy
         [SerializeField] private float burstInterval = 0.08f;
         [SerializeField] private float spreadAngle = 8.0f;
         [SerializeField] private float reloadCooldown = 2.5f;
-        [SerializeField] private float aimDuration = 0.5f;
-        [SerializeField] private float projectileSpeed = 10.0f;
+        [SerializeField] private float aimDuration = 0.35f;
+        [SerializeField] private float projectileSpeed = 13.0f;
         [SerializeField] private float respawnDelay = 2.0f;
         [SerializeField] private Projectile projectilePrefab;
         [SerializeField] private Transform muzzleTransform;
@@ -318,6 +318,7 @@ namespace CROW.Enemy
                 float spread = Random.Range(-spreadAngle, spreadAngle);
                 Vector2 shotDir = (Quaternion.Euler(0f, 0f, spread) * baseAimDir).normalized;
 
+                if (i == 0) BroadcastAlert(muzzlePos, 12f);
                 FireSingleProjectile(shotDir);
 
                 if (i < burstCount - 1)
@@ -507,9 +508,10 @@ namespace CROW.Enemy
                 : new Color(0.95f, 0.45f, 0.10f, 1f);
 
             Hitbox.SpawnSparkEffect((Vector2)transform.position + Vector2.up * 0.68f, sparkColor, 0.95f, 0.2f);
-            Debug.Log($"[EnemySMG] {gameObject.name} 처치됨 ({hitInfo.AttackType}). {respawnDelay:F1}초 후 제자리 리스폰...");
+            Debug.Log($"[EnemySMG] {gameObject.name} 처치됨 ({hitInfo.AttackType})");
 
-            StartCoroutine(RespawnRoutine());
+            BroadcastAlert(transform.position, 12f);
+            NotifyEnemyDied();
         }
 
         private IEnumerator RespawnRoutine()

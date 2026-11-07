@@ -8,14 +8,14 @@ namespace CROW.Enemy
     {
         [Header("Baton Attack Settings")]
         [SerializeField] private float attackInterval = 2.8f;
-        [SerializeField] private float windupDuration = 0.55f;
+        [SerializeField] private float windupDuration = 0.38f;
         [SerializeField] private float swingDuration = 0.18f;
         [SerializeField] private float batonKnockbackForce = 16f;
         [SerializeField] private Vector2 swingOffset = new Vector2(1.1f, 0.7f);
 
         [Header("Movement & Sensing Settings")]
         [SerializeField] private float patrolSpeed = 1.5f;
-        [SerializeField] private float chaseSpeed = 2.8f;
+        [SerializeField] private float chaseSpeed = 3.5f;
         [SerializeField] private float cautiousSpeed = 1.6f;
         [SerializeField] private float patrolRadius = 2.2f;
         [SerializeField] private float detectRangeFront = 8.0f;
@@ -449,9 +449,10 @@ namespace CROW.Enemy
             SetState(EnemyState.Dead);
 
             Hitbox.SpawnSparkEffect((Vector2)transform.position + Vector2.up * 0.7f, new Color(0.2f, 0.85f, 0.9f, 1f), 0.95f, 0.2f);
-            Debug.Log($"[Enemy] {gameObject.name} 처치됨 ({hitInfo.AttackType}). {respawnDelay:F1}초 후 제자리 리스폰...");
+            Debug.Log($"[Enemy] {gameObject.name} 처치됨 ({hitInfo.AttackType})");
 
-            StartCoroutine(RespawnRoutine());
+            BroadcastAlert(transform.position, 12f);
+            NotifyEnemyDied();
         }
 
         private IEnumerator RespawnRoutine()

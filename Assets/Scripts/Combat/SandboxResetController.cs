@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using CROW.CameraSystem;
 using CROW.Enemy;
+using CROW.Environment;
 using CROW.Player;
 
 namespace CROW.Combat
@@ -206,7 +207,17 @@ namespace CROW.Combat
                     }
                 }
 
-                // 5. 카메라 시작 지점으로 즉시 스냅
+                // 5. 봉쇄 격벽(탈출문) 상태 초기화
+                if (LockdownDoor.Instance != null)
+                {
+                    LockdownDoor.Instance.ResetDoor();
+                }
+                else
+                {
+                    Object.FindFirstObjectByType<LockdownDoor>()?.ResetDoor();
+                }
+
+                // 6. 카메라 시작 지점으로 즉시 스냅
                 if (CameraFollow.Instance != null)
                 {
                     CameraFollow.Instance.SnapToTarget();

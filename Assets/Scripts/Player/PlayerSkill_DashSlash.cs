@@ -19,8 +19,8 @@ namespace CROW.Player
         [SerializeField] private float maxRange = 7.5f;
 
         [Header("Aim & Slow-Motion Settings")]
-        [SerializeField] private float slowMotionScale = 0.2f;
-        [SerializeField] private float maxAimDuration = 1.5f;
+        [SerializeField] private float slowMotionScale = 0.4f;
+        [SerializeField] private float maxAimDuration = 0.8f;
 
         [Header("Post-Delay Durations")]
         [SerializeField] private float stunSolidDuration = 1.0f;

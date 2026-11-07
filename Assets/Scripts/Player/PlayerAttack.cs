@@ -10,13 +10,15 @@ namespace CROW.Player
     [RequireComponent(typeof(Rigidbody2D), typeof(PlayerMovement))]
     public class PlayerAttack : MonoBehaviour
     {
+        private const float PlayerChestOffsetY = 0.65f;
+
         [Header("Attack Settings")]
         [SerializeField] private float dashSpeed = 11f;
         [SerializeField] private float dashDuration = 0.1f;
         [SerializeField] private float upwardDashMultiplier = 0.35f;
         [SerializeField] private float attackCooldown = 0.35f;
         [SerializeField] private float slashDuration = 0.1f;
-        [SerializeField] private float slashRadius = 1.2f;
+        [SerializeField] private float slashRadius = 0.85f;
 
         [Header("Clash & Hurt Settings")]
         [SerializeField] private float clashStaggerDuration = 0.2f;
@@ -110,8 +112,18 @@ namespace CROW.Player
                 {
                     slashHitbox.Configure(OwnerType.Player, AttackType.Melee, 12f, transform);
                 }
+                var slashCol = attackSlashEffect.GetComponent<BoxCollider2D>();
+                if (slashCol != null)
+                {
+                    slashCol.offset = Vector2.zero;
+                    slashCol.size = Vector2.one;
+                }
                 var mr = attackSlashEffect.GetComponent<MeshRenderer>();
-                if (mr != null) mr.enabled = true;
+                if (mr != null)
+                {
+                    mr.enabled = true;
+                    mr.sortingOrder = 50;
+                }
                 attackSlashEffect.SetActive(false);
             }
 
@@ -203,7 +215,8 @@ namespace CROW.Player
                 ? mainCamera.ScreenToWorldPoint(new Vector3(mouseScreenPos.x, mouseScreenPos.y, -mainCamera.transform.position.z))
                 : (Vector3)mouseScreenPos;
 
-            Vector2 aimDirection = ((Vector2)mouseWorldPos - (Vector2)transform.position).normalized;
+            Vector2 aimOrigin = (Vector2)transform.position + Vector2.up * PlayerChestOffsetY;
+            Vector2 aimDirection = ((Vector2)mouseWorldPos - aimOrigin).normalized;
             if (aimDirection == Vector2.zero)
             {
                 aimDirection = Vector2.right;
@@ -228,21 +241,26 @@ namespace CROW.Player
 
             float angle = Mathf.Atan2(aimDirection.y, aimDirection.x) * Mathf.Rad2Deg;
 
-            // AttackSlashEffect 활성화 및 회전/위치 설정
+            // AttackSlashEffect 활성화 및 회전/위치 설정 (공격 범위 박스 전방 표시)
             if (attackSlashEffect != null)
             {
                 var mr = attackSlashEffect.GetComponent<MeshRenderer>();
-                if (mr != null && !mr.enabled) mr.enabled = true;
+                if (mr != null)
+                {
+                    mr.enabled = true;
+                    mr.sortingOrder = 50;
+                }
 
-                attackSlashEffect.transform.position = (Vector2)transform.position + aimDirection * slashRadius;
+                attackSlashEffect.transform.position = aimOrigin + aimDirection * slashRadius;
                 attackSlashEffect.transform.rotation = Quaternion.Euler(0f, 0f, angle);
+                attackSlashEffect.transform.localScale = new Vector3(1.6f, 0.75f, 1f);
                 attackSlashEffect.SetActive(true);
             }
 
             // 플레이어 플래시 및 카타나 베기 모션
             if (visualFeedback != null)
             {
-                visualFeedback.PlayAttackSlash(aimDirection);
+                visualFeedback.PlayAttackSlash(aimDirection, isGroundedAttack);
             }
             else
             {
@@ -352,7 +370,7 @@ namespace CROW.Player
 
                     if (!slashTurnedOff && attackSlashEffect != null && attackSlashEffect.activeSelf)
                     {
-                        attackSlashEffect.transform.position = (Vector2)transform.position + aimDirection * slashRadius;
+                        attackSlashEffect.transform.position = (Vector2)transform.position + Vector2.up * PlayerChestOffsetY + aimDirection * slashRadius;
                     }
 
                     if (!slashTurnedOff && slashTimer <= 0f)
@@ -404,7 +422,7 @@ namespace CROW.Player
                     // 플레이어 체공 이동에 맞춰 슬래시 이펙트 위치 추적
                     if (attackSlashEffect != null && attackSlashEffect.activeSelf)
                     {
-                        attackSlashEffect.transform.position = (Vector2)transform.position + aimDirection * slashRadius;
+                        attackSlashEffect.transform.position = (Vector2)transform.position + Vector2.up * PlayerChestOffsetY + aimDirection * slashRadius;
                     }
 
                     yield return null;

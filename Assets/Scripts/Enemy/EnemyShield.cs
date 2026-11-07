@@ -18,7 +18,7 @@ namespace CROW.Enemy
 
         [Header("Shield Bash Settings")]
         [SerializeField] private float bashTriggerRange = 1.6f;
-        [SerializeField] private float bashWindupDuration = 0.3f;
+        [SerializeField] private float bashWindupDuration = 0.22f;
         [SerializeField] private float bashDashDuration = 0.2f;
         [SerializeField] private float bashDashSpeed = 8.5f;
         [SerializeField] private float bashKnockbackForce = 8.0f;
@@ -28,7 +28,7 @@ namespace CROW.Enemy
 
         [Header("Movement, Patrol & Turn Settings")]
         [SerializeField] private float patrolSpeed = 1.2f;
-        [SerializeField] private float chaseSpeed = 2.2f;
+        [SerializeField] private float chaseSpeed = 3.2f;
         [SerializeField] private float patrolRadius = 1.8f;
         [SerializeField] private float detectRangeFront = 8.5f;
         [SerializeField] private float detectRangeBack = 3.5f;
@@ -71,6 +71,15 @@ namespace CROW.Enemy
                 }
             }
 
+            if (frontShield != null)
+            {
+                frontShield.gameObject.SetActive(true);
+                if (frontShield.ShieldCollider != null)
+                {
+                    frontShield.ShieldCollider.enabled = true;
+                }
+            }
+
             if (bashHitboxObject == null)
             {
                 Transform bh = transform.Find("BashHitbox");
@@ -95,6 +104,14 @@ namespace CROW.Enemy
 
         protected override void Start()
         {
+            if (frontShield != null)
+            {
+                frontShield.gameObject.SetActive(true);
+                if (frontShield.ShieldCollider != null)
+                {
+                    frontShield.ShieldCollider.enabled = true;
+                }
+            }
             NotifyArmorState(true);
             base.Start();
             UpdateShieldAndHitboxTransforms(FacingDirection);
@@ -689,9 +706,10 @@ namespace CROW.Enemy
                 : new Color(1f, 0.2f, 0.2f, 1f);
 
             Hitbox.SpawnSparkEffect((Vector2)transform.position + Vector2.up * 0.7f, sparkColor, 0.95f, 0.2f);
-            Debug.Log($"[EnemyShield] {gameObject.name} 후방/사각지대 피격으로 처치됨 (1-Hit Kill). {respawnDelay:F1}초 후 제자리 리스폰...");
+            Debug.Log($"[EnemyShield] {gameObject.name} 후방/사각지대 피격으로 처치됨 (1-Hit Kill)");
 
-            StartCoroutine(RespawnRoutine());
+            BroadcastAlert(transform.position, 12f);
+            NotifyEnemyDied();
         }
 
         private IEnumerator RespawnRoutine()
