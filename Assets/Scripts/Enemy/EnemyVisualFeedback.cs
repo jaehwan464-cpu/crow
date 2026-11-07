@@ -323,7 +323,7 @@ namespace CROW.Enemy
         {
             SetRendererColor(bodyRenderer, Color.white);
             SetRendererColor(weaponRenderer, Color.white);
-            yield return new WaitForSeconds(0.11f);
+            yield return CROW.Combat.WaitCache.ForSeconds(0.11f);
 
             if (enemyBase != null && enemyBase.CurrentState != EnemyState.Groggy && enemyBase.CurrentState != EnemyState.Dead)
             {
@@ -641,7 +641,7 @@ namespace CROW.Enemy
                 visualRoot.localScale = new Vector3(visualRootIdleScale.x * 1.1f * sign, visualRootIdleScale.y * 0.9f, visualRootIdleScale.z);
             }
 
-            yield return new WaitForSeconds(deathFlashDuration);
+            yield return CROW.Combat.WaitCache.ForSeconds(deathFlashDuration);
 
             if (visualRoot != null)
             {

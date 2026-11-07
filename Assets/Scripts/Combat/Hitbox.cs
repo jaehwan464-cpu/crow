@@ -322,54 +322,99 @@ namespace CROW.Combat
             }
         }
 
+        private static readonly System.Collections.Generic.List<TransientSparkVfx> s_SparkPool = new System.Collections.Generic.List<TransientSparkVfx>(16);
+
         public static void SpawnSparkEffect(Vector2 position, Color color, float maxScale = 0.6f, float duration = 0.16f)
         {
             if (!Application.isPlaying) return;
 
-            GameObject spark = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            spark.name = "CombatSpark_VFX";
-            Collider col3D = spark.GetComponent<Collider>();
-            if (col3D != null) Destroy(col3D);
-
-            spark.transform.position = new Vector3(position.x, position.y, -0.2f);
-            spark.transform.rotation = Quaternion.Euler(0f, 0f, 45f);
-            spark.transform.localScale = Vector3.one * (maxScale * 0.4f);
-
-            MeshRenderer mr = spark.GetComponent<MeshRenderer>();
-            if (mr != null)
+            TransientSparkVfx sparkVfx = null;
+            for (int i = 0; i < s_SparkPool.Count; i++)
             {
-                if (sharedSparkMaterial == null)
+                if (s_SparkPool[i] != null && !s_SparkPool[i].gameObject.activeSelf)
                 {
-                    Shader sh = Shader.Find("Universal Render Pipeline/Unlit");
-                    if (sh == null) sh = Shader.Find("Sprites/Default");
-                    if (sh != null) sharedSparkMaterial = new Material(sh);
-                }
-
-                if (sharedSparkMaterial != null)
-                {
-                    mr.sharedMaterial = sharedSparkMaterial;
-                    MaterialPropertyBlock block = new MaterialPropertyBlock();
-                    block.SetColor("_BaseColor", color);
-                    block.SetColor("_Color", color);
-                    mr.SetPropertyBlock(block);
+                    sparkVfx = s_SparkPool[i];
+                    break;
                 }
             }
 
-            TransientSparkVfx vfx = spark.AddComponent<TransientSparkVfx>();
-            vfx.Init(maxScale, duration);
+            if (sparkVfx == null)
+            {
+                GameObject spark = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                spark.name = "CombatSpark_VFX";
+                Collider col3D = spark.GetComponent<Collider>();
+                if (col3D != null) Destroy(col3D);
+
+                MeshRenderer mr = spark.GetComponent<MeshRenderer>();
+                if (mr != null)
+                {
+                    if (sharedSparkMaterial == null)
+                    {
+                        Shader sh = Shader.Find("Universal Render Pipeline/Unlit");
+                        if (sh == null) sh = Shader.Find("Sprites/Default");
+                        if (sh != null) sharedSparkMaterial = new Material(sh);
+                    }
+                    if (sharedSparkMaterial != null) mr.sharedMaterial = sharedSparkMaterial;
+                }
+
+                sparkVfx = spark.AddComponent<TransientSparkVfx>();
+                s_SparkPool.Add(sparkVfx);
+            }
+
+            sparkVfx.transform.position = new Vector3(position.x, position.y, -0.2f);
+            sparkVfx.transform.rotation = Quaternion.Euler(0f, 0f, 45f);
+            sparkVfx.transform.localScale = Vector3.one * (maxScale * 0.4f);
+
+            MeshRenderer sparkMr = sparkVfx.GetComponent<MeshRenderer>();
+            if (sparkMr != null)
+            {
+                MaterialPropertyBlock block = sparkVfx.PropertyBlock;
+                block.SetColor("_BaseColor", color);
+                block.SetColor("_Color", color);
+                sparkMr.SetPropertyBlock(block);
+            }
+
+            sparkVfx.gameObject.SetActive(true);
+            sparkVfx.Init(maxScale, duration);
         }
     }
 
     public class TransientSparkVfx : MonoBehaviour
     {
+        private static readonly System.Collections.Generic.List<TransientSparkVfx> s_AllSparks = new System.Collections.Generic.List<TransientSparkVfx>(16);
+
+        public static void DespawnAll()
+        {
+            for (int i = 0; i < s_AllSparks.Count; i++)
+            {
+                if (s_AllSparks[i] != null && s_AllSparks[i].gameObject.activeSelf)
+                {
+                    s_AllSparks[i].gameObject.SetActive(false);
+                }
+            }
+        }
+
         private float targetScale = 0.6f;
         private float duration = 0.16f;
         private float elapsed;
+        private MaterialPropertyBlock propBlock;
+        public MaterialPropertyBlock PropertyBlock => propBlock ?? (propBlock = new MaterialPropertyBlock());
+
+        private void Awake()
+        {
+            if (!s_AllSparks.Contains(this)) s_AllSparks.Add(this);
+        }
+
+        private void OnDestroy()
+        {
+            s_AllSparks.Remove(this);
+        }
 
         public void Init(float scale, float life)
         {
             targetScale = scale;
             duration = Mathf.Max(0.05f, life);
+            elapsed = 0f;
         }
 
         private void Update()
@@ -382,7 +427,7 @@ namespace CROW.Combat
 
             if (elapsed >= duration)
             {
-                Destroy(gameObject);
+                gameObject.SetActive(false);
             }
         }
     }

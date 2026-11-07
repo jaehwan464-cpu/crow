@@ -39,6 +39,8 @@ namespace CROW.Player
 
         private readonly List<Collider2D> droppedPlatforms = new List<Collider2D>(8);
         private static readonly Collider2D[] OverlapResults = new Collider2D[16];
+        private static readonly RaycastHit2D[] s_GroundNormalBuffer = new RaycastHit2D[16];
+        private static readonly RaycastHit2D[] s_SnapBuffer = new RaycastHit2D[16];
 
         private Vector3 spawnPosition;
         private float defaultGravityScale = 3.5f;
@@ -135,7 +137,7 @@ namespace CROW.Player
             if (activeStair != null) return true;
             if (sceneStairs == null || sceneStairs.Length == 0)
             {
-                sceneStairs = Object.FindObjectsByType<StairPlatform>(FindObjectsSortMode.None);
+                sceneStairs = StairPlatform.GetCachedStairs();
             }
             if (sceneStairs == null) return false;
 
@@ -172,7 +174,7 @@ namespace CROW.Player
                 Collider2D col = OverlapResults[i];
                 if (col == null || col == bodyCollider || col.isTrigger || col.transform.IsChildOf(transform)) continue;
                 if (((1 << col.gameObject.layer) & groundLayer.value) == 0) continue;
-                if (col.usedByEffector && col.GetComponent<StairPlatform>() == null)
+                if (col.usedByEffector && !StairPlatform.IsStairCollider(col))
                 {
                     return true;
                 }
@@ -197,7 +199,7 @@ namespace CROW.Player
             if (activeStair != null) return activeStair;
             if (sceneStairs == null || sceneStairs.Length == 0)
             {
-                sceneStairs = Object.FindObjectsByType<StairPlatform>(FindObjectsSortMode.None);
+                sceneStairs = StairPlatform.GetCachedStairs();
             }
             if (sceneStairs == null) return null;
 
@@ -853,7 +855,7 @@ namespace CROW.Player
         private bool IsOneWayAboveFeet(Collider2D col)
         {
             if (col == null || !col.usedByEffector) return false;
-            if (col.GetComponent<StairPlatform>() != null) return false;
+            if (StairPlatform.IsStairCollider(col)) return false;
             return col.bounds.max.y > transform.position.y + 0.05f;
         }
         #endregion
@@ -877,7 +879,7 @@ namespace CROW.Player
                 if (IsOneWayAboveFeet(hit)) continue;
 
                 // 점프하여 아래에서 위로 One-Way 발판을 뚫고 통과할 때만 일시 유예
-                bool isStair = hit.GetComponent<StairPlatform>() != null;
+                bool isStair = StairPlatform.IsStairCollider(hit);
                 if (hit.usedByEffector && !isStair && isJumping && rb.linearVelocity.y > 0.25f) continue;
 
                 foundGround = true;
@@ -892,31 +894,31 @@ namespace CROW.Player
         {
             float castWidth = bodyCollider != null ? Mathf.Max(0.2f, bodyCollider.size.x - 0.04f) : 0.56f;
             Vector2 origin = (Vector2)transform.position + Vector2.up * 0.25f;
-            RaycastHit2D[] hits = Physics2D.BoxCastAll(origin, new Vector2(castWidth, 0.08f), 0f, Vector2.down, 0.42f, groundLayer);
+            int hitCount = Physics2D.BoxCastNonAlloc(origin, new Vector2(castWidth, 0.08f), 0f, Vector2.down, s_GroundNormalBuffer, 0.42f, groundLayer);
 
             float bestDistance = float.MaxValue;
             Vector2 bestNormal = Vector2.up;
 
-            for (int i = 0; i < hits.Length; i++)
+            for (int i = 0; i < hitCount; i++)
             {
-                Collider2D col = hits[i].collider;
+                Collider2D col = s_GroundNormalBuffer[i].collider;
                 if (col == null || col == bodyCollider || col.isTrigger || col.transform.IsChildOf(transform)) continue;
                 if (bodyCollider != null && Physics2D.GetIgnoreCollision(bodyCollider, col)) continue;
                 if (IsOneWayAboveFeet(col)) continue;
-                if (hits[i].normal.y <= 0.7f) continue;
+                if (s_GroundNormalBuffer[i].normal.y <= 0.7f) continue;
 
                 // 활성 계단 탑승 중에는 해당 계단 경사면 법선을 최우선 적용하여 등판 속도 보장
                 if (activeStair != null && col == activeStair.StairCollider)
                 {
-                    bestNormal = hits[i].normal;
+                    bestNormal = s_GroundNormalBuffer[i].normal;
                     break;
                 }
 
-                if (hits[i].distance < bestDistance - 0.01f ||
-                    (Mathf.Abs(hits[i].distance - bestDistance) <= 0.01f && hits[i].normal.y > bestNormal.y))
+                if (s_GroundNormalBuffer[i].distance < bestDistance - 0.01f ||
+                    (Mathf.Abs(s_GroundNormalBuffer[i].distance - bestDistance) <= 0.01f && s_GroundNormalBuffer[i].normal.y > bestNormal.y))
                 {
-                    bestDistance = hits[i].distance;
-                    bestNormal = hits[i].normal;
+                    bestDistance = s_GroundNormalBuffer[i].distance;
+                    bestNormal = s_GroundNormalBuffer[i].normal;
                 }
             }
 
@@ -930,22 +932,22 @@ namespace CROW.Player
             float castWidth = Mathf.Max(0.2f, bodyCollider.size.x - 0.04f);
             Vector2 castSize = new Vector2(castWidth, 0.08f);
             Vector2 origin = rb.position + new Vector2(0f, 0.1f);
-            RaycastHit2D[] hits = Physics2D.BoxCastAll(origin, castSize, 0f, Vector2.down, 0.26f, groundLayer);
+            int hitCount = Physics2D.BoxCastNonAlloc(origin, castSize, 0f, Vector2.down, s_SnapBuffer, 0.26f, groundLayer);
 
             float bestDistance = float.MaxValue;
             bool found = false;
 
-            for (int i = 0; i < hits.Length; i++)
+            for (int i = 0; i < hitCount; i++)
             {
-                Collider2D col = hits[i].collider;
+                Collider2D col = s_SnapBuffer[i].collider;
                 if (col == null || col == bodyCollider || col.isTrigger || col.transform.IsChildOf(transform)) continue;
                 if (Physics2D.GetIgnoreCollision(bodyCollider, col)) continue;
                 if (IsOneWayAboveFeet(col)) continue;
-                if (hits[i].normal.y <= 0.7f) continue;
+                if (s_SnapBuffer[i].normal.y <= 0.7f) continue;
 
-                if (hits[i].distance < bestDistance)
+                if (s_SnapBuffer[i].distance < bestDistance)
                 {
-                    bestDistance = hits[i].distance;
+                    bestDistance = s_SnapBuffer[i].distance;
                     found = true;
                 }
             }
@@ -979,7 +981,7 @@ namespace CROW.Player
         {
             if (sceneStairs == null || sceneStairs.Length == 0)
             {
-                sceneStairs = Object.FindObjectsByType<StairPlatform>(FindObjectsSortMode.None);
+                sceneStairs = StairPlatform.GetCachedStairs();
             }
         }
 

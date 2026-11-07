@@ -562,7 +562,7 @@ namespace CROW.Player
             }
 
             SetPlayerColor(feedbackColor);
-            yield return new WaitForSeconds(duration);
+            yield return CROW.Combat.WaitCache.ForSeconds(duration);
 
             SetPlayerColor(originalColor);
             if (playerMovement != null)

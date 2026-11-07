@@ -457,7 +457,7 @@ namespace CROW.Enemy
 
         private IEnumerator RespawnRoutine()
         {
-            yield return new WaitForSeconds(respawnDelay);
+            yield return CROW.Combat.WaitCache.ForSeconds(respawnDelay);
 
             ResetBasePhysicsAndPosition();
             activeAttackRoutine = null;

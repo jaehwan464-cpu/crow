@@ -245,7 +245,7 @@ namespace CROW.Player
                     visualFeedback.SetAlpha(isBlinkOff ? 0.25f : 1f);
                 }
 
-                yield return new WaitForSeconds(blinkInterval);
+                yield return CROW.Combat.WaitCache.ForSeconds(blinkInterval);
                 elapsed += blinkInterval;
             }
 
@@ -286,7 +286,7 @@ namespace CROW.Player
             OnPlayerDied?.Invoke();
 
             // 4. 0.5초 대기
-            yield return new WaitForSeconds(deathRespawnDelay);
+            yield return CROW.Combat.WaitCache.ForSeconds(deathRespawnDelay);
 
             // 5. 스폰 지점으로 위치 리셋 및 체력 3 완전 복구
             ResetHealth();

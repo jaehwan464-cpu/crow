@@ -43,6 +43,14 @@ namespace CROW.Player
         private Camera mainCamera;
         private static Material sharedSparkMaterial;
         private static readonly RaycastHit2D[] ShieldHitBuffer = new RaycastHit2D[16];
+        private static int s_EnemyLayer = -1;
+        private static int s_GroundLayer = -1;
+        private static int EnemyLayer => s_EnemyLayer != -1 ? s_EnemyLayer : (s_EnemyLayer = LayerMask.GetMask("Enemy"));
+        private static int GroundLayer => s_GroundLayer != -1 ? s_GroundLayer : (s_GroundLayer = LayerMask.GetMask("Ground"));
+        private static readonly RaycastHit2D[] s_EnemyAimHits = new RaycastHit2D[16];
+        private static readonly RaycastHit2D[] s_GroundAimHits = new RaycastHit2D[16];
+        private static readonly RaycastHit2D[] s_SliceEnemyHits = new RaycastHit2D[32];
+        private static readonly System.Collections.Generic.HashSet<IDamageable> s_DamagedEntities = new System.Collections.Generic.HashSet<IDamageable>();
 
         // Post-delay cooldown visual bar
         private GameObject postDelayBarRoot;
@@ -208,22 +216,21 @@ namespace CROW.Player
                 float maxScanDist = hitSolidObstacle ? closestSolidObstacle.distance : maxRange;
 
                 // 2. Real-time trajectory scan for enemies along aim line up to solid obstacle
-                int enemyLayer = LayerMask.GetMask("Enemy");
-                RaycastHit2D[] enemyHits = Physics2D.BoxCastAll(playerCenter, new Vector2(0.6f, 1.2f), aimAngle, aimDir, maxScanDist, enemyLayer);
+                int hitCount = Physics2D.BoxCastNonAlloc(playerCenter, new Vector2(0.6f, 1.2f), aimAngle, aimDir, s_EnemyAimHits, maxScanDist, EnemyLayer);
                 bool hasTarget = false;
                 Vector2 targetEnemyPos = Vector2.zero;
                 float distToTarget = float.MaxValue;
 
-                for (int i = 0; i < enemyHits.Length; i++)
+                for (int i = 0; i < hitCount; i++)
                 {
-                    if (enemyHits[i].collider != null && enemyHits[i].collider.gameObject != gameObject)
+                    if (s_EnemyAimHits[i].collider != null && s_EnemyAimHits[i].collider.gameObject != gameObject)
                     {
-                        IDamageable dmg = enemyHits[i].collider.GetComponentInParent<IDamageable>();
+                        IDamageable dmg = s_EnemyAimHits[i].collider.GetComponentInParent<IDamageable>();
                         if (dmg != null && !dmg.IsDead)
                         {
                             hasTarget = true;
-                            targetEnemyPos = enemyHits[i].collider.bounds.center;
-                            distToTarget = enemyHits[i].distance;
+                            targetEnemyPos = s_EnemyAimHits[i].collider.bounds.center;
+                            distToTarget = s_EnemyAimHits[i].distance;
                             break;
                         }
                     }
@@ -373,36 +380,35 @@ namespace CROW.Player
         private bool DetectSolidWall(Vector2 startPos, Vector2 playerFeet, float aimAngle, Vector2 aimDir, float dashDistance, out RaycastHit2D closestSolidWall)
         {
             closestSolidWall = default;
-            int groundLayer = LayerMask.GetMask("Ground");
-            RaycastHit2D[] groundHits = Physics2D.BoxCastAll(startPos, new Vector2(0.4f, 0.9f), aimAngle, aimDir, dashDistance, groundLayer);
+            int hitCount = Physics2D.BoxCastNonAlloc(startPos, new Vector2(0.4f, 0.9f), aimAngle, aimDir, s_GroundAimHits, dashDistance, GroundLayer);
             bool hitSolidWall = false;
 
-            for (int i = 0; i < groundHits.Length; i++)
+            for (int i = 0; i < hitCount; i++)
             {
-                Collider2D col = groundHits[i].collider;
+                Collider2D col = s_GroundAimHits[i].collider;
                 if (col == null || col.isTrigger) continue;
 
                 // 1. 하강 이동이 가능한 일방향 관통 발판(PlatformEffector2D) 및 계단(StairPlatform)은 관통 허용
-                if (col.usedByEffector || col.GetComponent<StairPlatform>() != null) continue;
+                if (col.usedByEffector || CROW.Environment.StairPlatform.IsStairCollider(col)) continue;
 
                 // 2. 이미 겹쳐 있는 콜라이더(distance <= 0.02f)는 시작 위치 자체의 오버랩이므로 충돌 제외
-                if (groundHits[i].distance <= 0.02f) continue;
+                if (s_GroundAimHits[i].distance <= 0.02f) continue;
 
                 // 3. 지표면 법선(normal)이 대시 진행 방향(-aimDir)과 마주보는지 확인
-                float opposition = Vector2.Dot(groundHits[i].normal, -aimDir);
+                float opposition = Vector2.Dot(s_GroundAimHits[i].normal, -aimDir);
                 if (opposition <= 0.15f) continue;
 
                 // 4. 지상에서 수평/완만한 대시 시 현재 서 있는 바닥 타일 이음새 오감지 방지:
                 // 표면이 상향(normal.y > 0.7f)이고, 콜라이더 상단이 발 높이 이하(col.bounds.max.y <= playerFeet.y + 0.15f)이며,
                 // 하향 각도가 급격하지 않은 경우(aimDir.y >= -0.25f)는 주행 바닥면이므로 장애물로 간주하지 않음
-                if (groundHits[i].normal.y > 0.7f && col.bounds.max.y <= playerFeet.y + 0.15f && aimDir.y >= -0.25f)
+                if (s_GroundAimHits[i].normal.y > 0.7f && col.bounds.max.y <= playerFeet.y + 0.15f && aimDir.y >= -0.25f)
                 {
                     continue;
                 }
 
-                if (!hitSolidWall || groundHits[i].distance < closestSolidWall.distance)
+                if (!hitSolidWall || s_GroundAimHits[i].distance < closestSolidWall.distance)
                 {
-                    closestSolidWall = groundHits[i];
+                    closestSolidWall = s_GroundAimHits[i];
                     hitSolidWall = true;
                 }
             }
@@ -412,23 +418,22 @@ namespace CROW.Player
 
         private int SliceEnemiesAlongPath(Vector2 startPos, float aimAngle, Vector2 aimDir, float effectiveSliceDist, out int hitCount, IDamageable ignoredDamageable = null)
         {
-            int enemyLayer = LayerMask.GetMask("Enemy");
-            RaycastHit2D[] enemyHits = Physics2D.BoxCastAll(startPos, new Vector2(0.6f, 1.2f), aimAngle, aimDir, effectiveSliceDist, enemyLayer);
+            int rayHitCount = Physics2D.BoxCastNonAlloc(startPos, new Vector2(0.6f, 1.2f), aimAngle, aimDir, s_SliceEnemyHits, effectiveSliceDist, EnemyLayer);
             int killCount = 0;
             hitCount = 0;
-            HashSet<IDamageable> damagedEntities = new HashSet<IDamageable>();
+            s_DamagedEntities.Clear();
             if (ignoredDamageable != null)
             {
-                damagedEntities.Add(ignoredDamageable);
+                s_DamagedEntities.Add(ignoredDamageable);
             }
 
-            for (int i = 0; i < enemyHits.Length; i++)
+            for (int i = 0; i < rayHitCount; i++)
             {
-                Collider2D col = enemyHits[i].collider;
+                Collider2D col = s_SliceEnemyHits[i].collider;
                 if (col == null || col.gameObject == gameObject) continue;
 
                 IDamageable damageable = col.GetComponentInParent<IDamageable>();
-                if (damageable != null && !damageable.IsDead && damagedEntities.Add(damageable))
+                if (damageable != null && !damageable.IsDead && s_DamagedEntities.Add(damageable))
                 {
                     HitInfo hit = new HitInfo
                     {

@@ -961,148 +961,110 @@ namespace CROW.Player
 
 
         private void SpawnGhostAfterimage()
-
         {
-
-            if (playerMeshRenderer == null || playerMeshFilter == null || playerMeshFilter.sharedMesh == null)
-
-            {
-
-                return;
-
-            }
-
-
-
-            GameObject ghost = new GameObject("PlayerDodge_Ghost");
-
-            Transform srcTransform = playerMeshRenderer.transform;
-
-            ghost.transform.SetPositionAndRotation(
-
-                new Vector3(srcTransform.position.x, srcTransform.position.y, srcTransform.position.z + 0.05f),
-
-                srcTransform.rotation
-
-            );
-
-            ghost.transform.localScale = srcTransform.lossyScale;
-
-
-
-            MeshFilter mf = ghost.AddComponent<MeshFilter>();
-
-            mf.sharedMesh = playerMeshFilter.sharedMesh;
-
-
-
-            MeshRenderer mr = ghost.AddComponent<MeshRenderer>();
-
-            mr.sharedMaterial = playerMeshRenderer.sharedMaterial;
-
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-
-            mr.receiveShadows = false;
-
-
-
-            DodgeGhostFadeVfx fade = ghost.AddComponent<DodgeGhostFadeVfx>();
-
-            fade.Initialize(mr, ghostTintColor, ghostLifetime);
-
+            if (playerMeshRenderer == null || playerMeshFilter == null) return;
+            DodgeGhostFadeVfx.Spawn(playerMeshRenderer.transform, playerMeshFilter, playerMeshRenderer, ghostTintColor, ghostLifetime);
         }
-
     }
-
-
 
     public class DodgeGhostFadeVfx : MonoBehaviour
-
     {
+        private static readonly System.Collections.Generic.List<DodgeGhostFadeVfx> s_GhostPool = new System.Collections.Generic.List<DodgeGhostFadeVfx>(8);
 
-        private MeshRenderer targetRenderer;
-
-        private MaterialPropertyBlock propBlock;
-
-        private Color baseColor;
-
-        private float duration = 0.2f;
-
-        private float elapsed;
-
-
-
-        private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
-
-        private static readonly int LegacyColorProp = Shader.PropertyToID("_Color");
-
-
-
-        public void Initialize(MeshRenderer renderer, Color startColor, float lifeTime)
-
+        public static void DespawnAll()
         {
-
-            targetRenderer = renderer;
-
-            baseColor = startColor;
-
-            duration = Mathf.Max(0.05f, lifeTime);
-
-            propBlock = new MaterialPropertyBlock();
-
-            ApplyAlpha(baseColor.a);
-
+            for (int i = 0; i < s_GhostPool.Count; i++)
+            {
+                if (s_GhostPool[i] != null && s_GhostPool[i].gameObject.activeSelf)
+                {
+                    s_GhostPool[i].gameObject.SetActive(false);
+                }
+            }
         }
 
-
-
-        private void Update()
-
+        public static DodgeGhostFadeVfx Spawn(Transform srcTransform, MeshFilter srcMf, MeshRenderer srcMr, Color ghostTintColor, float ghostLifetime)
         {
-
-            elapsed += Time.deltaTime;
-
-            float t = Mathf.Clamp01(elapsed / duration);
-
-            ApplyAlpha(Mathf.Lerp(baseColor.a, 0f, t));
-
-
-
-            if (elapsed >= duration)
-
+            DodgeGhostFadeVfx ghost = null;
+            for (int i = 0; i < s_GhostPool.Count; i++)
             {
-
-                Destroy(gameObject);
-
+                if (s_GhostPool[i] != null && !s_GhostPool[i].gameObject.activeSelf)
+                {
+                    ghost = s_GhostPool[i];
+                    break;
+                }
             }
 
+            if (ghost == null)
+            {
+                GameObject go = new GameObject("PlayerDodge_Ghost");
+                MeshFilter mf = go.AddComponent<MeshFilter>();
+                MeshRenderer mr = go.AddComponent<MeshRenderer>();
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                ghost = go.AddComponent<DodgeGhostFadeVfx>();
+                s_GhostPool.Add(ghost);
+            }
+
+            ghost.transform.SetPositionAndRotation(
+                new Vector3(srcTransform.position.x, srcTransform.position.y, srcTransform.position.z + 0.05f),
+                srcTransform.rotation
+            );
+            ghost.transform.localScale = srcTransform.lossyScale;
+
+            MeshFilter gMf = ghost.GetComponent<MeshFilter>();
+            if (gMf != null && srcMf != null) gMf.sharedMesh = srcMf.sharedMesh;
+
+            MeshRenderer gMr = ghost.GetComponent<MeshRenderer>();
+            if (gMr != null && srcMr != null) gMr.sharedMaterial = srcMr.sharedMaterial;
+
+            ghost.gameObject.SetActive(true);
+            ghost.Initialize(gMr, ghostTintColor, ghostLifetime);
+            return ghost;
         }
 
+        private MeshRenderer targetRenderer;
+        private MaterialPropertyBlock propBlock;
+        private Color baseColor;
+        private float duration = 0.2f;
+        private float elapsed;
 
+        private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
+        private static readonly int LegacyColorProp = Shader.PropertyToID("_Color");
+
+        public void Initialize(MeshRenderer renderer, Color startColor, float lifeTime)
+        {
+            targetRenderer = renderer;
+            baseColor = startColor;
+            duration = Mathf.Max(0.05f, lifeTime);
+            elapsed = 0f;
+            if (propBlock == null) propBlock = new MaterialPropertyBlock();
+            ApplyAlpha(baseColor.a);
+        }
+
+        private void Update()
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / duration);
+            ApplyAlpha(Mathf.Lerp(baseColor.a, 0f, t));
+
+            if (elapsed >= duration)
+            {
+                gameObject.SetActive(false);
+            }
+        }
 
         private void ApplyAlpha(float alpha)
-
         {
-
             if (targetRenderer == null) return;
-
-
-
             if (propBlock == null) propBlock = new MaterialPropertyBlock();
-
-            Color c = new Color(baseColor.r, baseColor.g, baseColor.b, alpha);
-
             targetRenderer.GetPropertyBlock(propBlock);
 
+            Color c = baseColor;
+            c.a = alpha;
+
             propBlock.SetColor(BaseColorProp, c);
-
             propBlock.SetColor(LegacyColorProp, c);
-
             targetRenderer.SetPropertyBlock(propBlock);
-
         }
-
     }
-
 }
-

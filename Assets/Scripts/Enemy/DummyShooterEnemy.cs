@@ -13,6 +13,7 @@ namespace CROW.Enemy
         [SerializeField] private float respawnDelay = 2.0f;
         [SerializeField] private Projectile projectilePrefab;
         [SerializeField] private Transform muzzleTransform;
+        private static readonly RaycastHit2D[] s_LosHitBuffer = new RaycastHit2D[16];
 
         [Header("Movement & Sensing Settings")]
         [SerializeField] private float patrolSpeed = 1.6f;
@@ -236,10 +237,10 @@ namespace CROW.Enemy
             float dist = dir.magnitude;
             if (dist < 0.2f) return true;
 
-            RaycastHit2D[] hits = Physics2D.RaycastAll(spawnPos, dir.normalized, dist, GetGroundLayer());
-            for (int i = 0; i < hits.Length; i++)
+            int hitCount = Physics2D.RaycastNonAlloc(spawnPos, dir.normalized, s_LosHitBuffer, dist, GetGroundLayer());
+            for (int i = 0; i < hitCount; i++)
             {
-                var hit = hits[i];
+                var hit = s_LosHitBuffer[i];
                 if (hit.collider == null || hit.collider.isTrigger) continue;
                 if (bodyCollider != null && hit.collider == bodyCollider) continue;
 
@@ -426,7 +427,7 @@ namespace CROW.Enemy
 
         private IEnumerator RespawnRoutine()
         {
-            yield return new WaitForSeconds(respawnDelay);
+            yield return CROW.Combat.WaitCache.ForSeconds(respawnDelay);
 
             ResetBasePhysicsAndPosition();
             activeFireRoutine = null;

@@ -152,33 +152,10 @@ namespace CROW.Combat
                     Time.timeScale = 1.0f;
                 }
 
-                // 2. 씬 내 잔여 탄환 및 일시 이펙트 제거
-                Projectile[] activeProjectiles = Object.FindObjectsByType<Projectile>(FindObjectsSortMode.None);
-                for (int i = 0; i < activeProjectiles.Length; i++)
-                {
-                    if (activeProjectiles[i] != null)
-                    {
-                        Destroy(activeProjectiles[i].gameObject);
-                    }
-                }
-
-                DodgeGhostFadeVfx[] activeGhosts = Object.FindObjectsByType<DodgeGhostFadeVfx>(FindObjectsSortMode.None);
-                for (int i = 0; i < activeGhosts.Length; i++)
-                {
-                    if (activeGhosts[i] != null)
-                    {
-                        Destroy(activeGhosts[i].gameObject);
-                    }
-                }
-
-                TransientSparkVfx[] activeSparks = Object.FindObjectsByType<TransientSparkVfx>(FindObjectsSortMode.None);
-                for (int i = 0; i < activeSparks.Length; i++)
-                {
-                    if (activeSparks[i] != null)
-                    {
-                        Destroy(activeSparks[i].gameObject);
-                    }
-                }
+                // 2. 씬 내 잔여 탄환 및 일시 이펙트 즉시 회수 (오브젝트 풀링 연동)
+                Projectile.DespawnAll();
+                DodgeGhostFadeVfx.DespawnAll();
+                TransientSparkVfx.DespawnAll();
 
                 // 3. 플레이어 위치 및 액션 상태 초기화
                 if (playerHealth != null) playerHealth.ResetHealth();

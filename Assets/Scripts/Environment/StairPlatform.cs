@@ -5,6 +5,42 @@ namespace CROW.Environment
     [RequireComponent(typeof(Collider2D))]
     public class StairPlatform : MonoBehaviour
     {
+        private static readonly System.Collections.Generic.List<StairPlatform> s_AllStairs = new System.Collections.Generic.List<StairPlatform>(8);
+        private static readonly System.Collections.Generic.HashSet<Collider2D> s_StairColliders = new System.Collections.Generic.HashSet<Collider2D>();
+        private static StairPlatform[] s_CachedStairsArray = System.Array.Empty<StairPlatform>();
+        private static bool s_ArrayDirty = true;
+
+        public static System.Collections.Generic.IReadOnlyList<StairPlatform> AllStairs => s_AllStairs;
+
+        public static StairPlatform[] GetCachedStairs()
+        {
+            if (s_ArrayDirty || s_CachedStairsArray.Length != s_AllStairs.Count)
+            {
+                s_CachedStairsArray = s_AllStairs.ToArray();
+                s_ArrayDirty = false;
+            }
+            return s_CachedStairsArray;
+        }
+
+        public static bool IsStairCollider(Collider2D col)
+        {
+            if (col == null) return false;
+            return s_StairColliders.Contains(col);
+        }
+
+        public static StairPlatform GetStairFromCollider(Collider2D col)
+        {
+            if (col == null || !s_StairColliders.Contains(col)) return null;
+            for (int i = 0; i < s_AllStairs.Count; i++)
+            {
+                if (s_AllStairs[i] != null && s_AllStairs[i].StairCollider == col)
+                {
+                    return s_AllStairs[i];
+                }
+            }
+            return null;
+        }
+
         private Collider2D stairCollider;
 
         public Collider2D StairCollider
@@ -63,6 +99,35 @@ namespace CROW.Environment
         private void Awake()
         {
             stairCollider = GetComponent<Collider2D>();
+        }
+
+        private void OnEnable()
+        {
+            if (stairCollider == null) stairCollider = GetComponent<Collider2D>();
+            if (!s_AllStairs.Contains(this))
+            {
+                s_AllStairs.Add(this);
+                s_ArrayDirty = true;
+            }
+            if (stairCollider != null) s_StairColliders.Add(stairCollider);
+        }
+
+        private void OnDisable()
+        {
+            if (s_AllStairs.Remove(this))
+            {
+                s_ArrayDirty = true;
+            }
+            if (stairCollider != null) s_StairColliders.Remove(stairCollider);
+        }
+
+        private void OnDestroy()
+        {
+            if (s_AllStairs.Remove(this))
+            {
+                s_ArrayDirty = true;
+            }
+            if (stairCollider != null) s_StairColliders.Remove(stairCollider);
         }
     }
 }

@@ -47,6 +47,7 @@ namespace CROW.Environment
 
         private Vector3 initialPanelLocalPos;
         private int initialEnemyCount;
+        private readonly System.Collections.Generic.List<EnemyBase> mainSectorEnemies = new System.Collections.Generic.List<EnemyBase>(32);
         private int remainingEnemies;
         private bool isUnlocked;
         private bool playerClearedArea;
@@ -134,30 +135,32 @@ namespace CROW.Environment
 
         public void CountInitialEnemies()
         {
+            mainSectorEnemies.Clear();
             EnemyBase[] allEnemies = Object.FindObjectsByType<EnemyBase>(FindObjectsSortMode.None);
             float doorX = transform.position.x;
-            int mainSectorCount = 0;
             for (int i = 0; i < allEnemies.Length; i++)
             {
                 if (allEnemies[i] != null && allEnemies[i].transform.position.x < doorX)
                 {
-                    mainSectorCount++;
+                    mainSectorEnemies.Add(allEnemies[i]);
                 }
             }
-            initialEnemyCount = mainSectorCount;
+            initialEnemyCount = mainSectorEnemies.Count;
             remainingEnemies = GetLivingEnemyCount();
             Debug.Log($"[LockdownDoor] 메인 구역 적 감지: {initialEnemyCount}명 (현재 생존: {remainingEnemies}명)");
         }
 
         public int GetLivingEnemyCount()
         {
-            EnemyBase[] allEnemies = Object.FindObjectsByType<EnemyBase>(FindObjectsSortMode.None);
-            int count = 0;
-            float doorX = transform.position.x;
-            for (int i = 0; i < allEnemies.Length; i++)
+            if (mainSectorEnemies.Count == 0)
             {
-                EnemyBase enemy = allEnemies[i];
-                if (enemy != null && enemy.gameObject.activeInHierarchy && !enemy.IsDead && enemy.transform.position.x < doorX)
+                CountInitialEnemies();
+            }
+            int count = 0;
+            for (int i = 0; i < mainSectorEnemies.Count; i++)
+            {
+                EnemyBase enemy = mainSectorEnemies[i];
+                if (enemy != null && enemy.gameObject.activeInHierarchy && !enemy.IsDead)
                 {
                     count++;
                 }

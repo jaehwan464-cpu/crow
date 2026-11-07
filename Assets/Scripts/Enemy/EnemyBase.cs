@@ -50,6 +50,10 @@ namespace CROW.Enemy
         protected CROW.Environment.StairPlatform activeStair;
         protected float defaultGravityScale = 3.5f;
 
+        private static readonly RaycastHit2D[] s_GroundHitBuffer = new RaycastHit2D[16];
+        private static readonly RaycastHit2D[] s_WallHitBuffer = new RaycastHit2D[16];
+        private static readonly Collider2D[] s_PlatformBuffer = new Collider2D[16];
+
         [Header("Target Tracking Settings")]
         [SerializeField] protected float targetMemoryDuration = 3.5f;
         protected float targetMemoryTimer = 0f;
@@ -205,7 +209,11 @@ namespace CROW.Enemy
         {
             if (sceneStairs == null || sceneStairs.Length == 0)
             {
-                sceneStairs = UnityEngine.Object.FindObjectsByType<CROW.Environment.StairPlatform>(FindObjectsSortMode.None);
+                sceneStairs = CROW.Environment.StairPlatform.GetCachedStairs();
+                if (sceneStairs == null || sceneStairs.Length == 0)
+                {
+                    sceneStairs = UnityEngine.Object.FindObjectsByType<CROW.Environment.StairPlatform>(FindObjectsSortMode.None);
+                }
             }
         }
 
@@ -353,12 +361,12 @@ namespace CROW.Enemy
             // 4) 상단 착지 바닥(Floor 슬래브) 모서리 및 One-Way 관통 발판 걸림 방지
             // 계단 등판 중 적의 발 높이가 아직 바닥 상단면에 도달하지 않았으면 충돌 일시 무시하여 수직 벽면 끼임 완전 차단
             Vector2 scanSize = new Vector2(col.size.x + 3.0f, col.size.y + 2.5f);
-            Collider2D[] nearbyPlatforms = Physics2D.OverlapBoxAll(transform.position, scanSize, 0f, GetGroundLayer());
-            for (int p = 0; p < nearbyPlatforms.Length; p++)
+            int platCount = Physics2D.OverlapBoxNonAlloc(transform.position, scanSize, 0f, s_PlatformBuffer, GetGroundLayer());
+            for (int p = 0; p < platCount; p++)
             {
-                var plat = nearbyPlatforms[p];
+                var plat = s_PlatformBuffer[p];
                 if (plat == null || plat == col || plat.isTrigger) continue;
-                if (plat.GetComponent<CROW.Environment.StairPlatform>() == null)
+                if (!CROW.Environment.StairPlatform.IsStairCollider(plat))
                 {
                     bool belowPlatformTop = isClimbingStairs && (feetPos.y < plat.bounds.max.y - 0.05f);
                     Physics2D.IgnoreCollision(col, plat, belowPlatformTop);
@@ -578,10 +586,10 @@ namespace CROW.Enemy
             float halfWidth = bodyCollider != null ? bodyCollider.size.x * 0.5f : 0.35f;
             float checkDistX = Mathf.Max(forwardOffset, halfWidth + 0.1f);
             Vector2 origin = (Vector2)transform.position + new Vector2(Mathf.Sign(dirX) * checkDistX, 0.2f);
-            RaycastHit2D[] hits = Physics2D.RaycastAll(origin, Vector2.down, downCheckDist, GetGroundLayer());
-            for (int i = 0; i < hits.Length; i++)
+            int hitCount = Physics2D.RaycastNonAlloc(origin, Vector2.down, s_GroundHitBuffer, downCheckDist, GetGroundLayer());
+            for (int i = 0; i < hitCount; i++)
             {
-                var hit = hits[i];
+                var hit = s_GroundHitBuffer[i];
                 if (hit.collider == null || hit.collider.isTrigger) continue;
                 if (bodyCollider != null && hit.collider == bodyCollider) continue;
 
@@ -607,16 +615,16 @@ namespace CROW.Enemy
             float halfWidth = bodyCollider != null ? bodyCollider.size.x * 0.5f : 0.35f;
             float checkDistX = halfWidth + forwardDist;
             Vector2 origin = (Vector2)transform.position + new Vector2(0f, 0.6f);
-            RaycastHit2D[] hits = Physics2D.RaycastAll(origin, new Vector2(Mathf.Sign(dirX), 0f), checkDistX, GetGroundLayer());
-            for (int i = 0; i < hits.Length; i++)
+            int hitCount = Physics2D.RaycastNonAlloc(origin, new Vector2(Mathf.Sign(dirX), 0f), s_WallHitBuffer, checkDistX, GetGroundLayer());
+            for (int i = 0; i < hitCount; i++)
             {
-                var hit = hits[i];
+                var hit = s_WallHitBuffer[i];
                 if (hit.collider == null || hit.collider.isTrigger) continue;
                 if (bodyCollider != null && hit.collider == bodyCollider) continue;
                 if (bodyCollider != null && Physics2D.GetIgnoreCollision(bodyCollider, hit.collider)) continue;
 
                 // 계단 경사면 콜라이더 및 One-Way 관통 발판은 벽으로 간주하지 않음
-                if (hit.collider.GetComponentInParent<CROW.Environment.StairPlatform>() != null) continue;
+                if (CROW.Environment.StairPlatform.IsStairCollider(hit.collider)) continue;
                 if (hit.collider.usedByEffector) continue;
 
                 return true;

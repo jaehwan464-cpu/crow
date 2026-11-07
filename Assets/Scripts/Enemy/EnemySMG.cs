@@ -18,6 +18,7 @@ namespace CROW.Enemy
         [SerializeField] private float respawnDelay = 2.0f;
         [SerializeField] private Projectile projectilePrefab;
         [SerializeField] private Transform muzzleTransform;
+        private static readonly RaycastHit2D[] s_LosHitBuffer = new RaycastHit2D[16];
         [SerializeField] private LineRenderer aimLaser;
 
         [Header("Movement & Patrol Settings")]
@@ -247,10 +248,10 @@ namespace CROW.Enemy
             float dist = dir.magnitude;
             if (dist < 0.2f) return true;
 
-            RaycastHit2D[] hits = Physics2D.RaycastAll(spawnPos, dir.normalized, dist, GetGroundLayer());
-            for (int i = 0; i < hits.Length; i++)
+            int hitCount = Physics2D.RaycastNonAlloc(spawnPos, dir.normalized, s_LosHitBuffer, dist, GetGroundLayer());
+            for (int i = 0; i < hitCount; i++)
             {
-                var hit = hits[i];
+                var hit = s_LosHitBuffer[i];
                 if (hit.collider == null || hit.collider.isTrigger) continue;
                 if (bodyCollider != null && hit.collider == bodyCollider) continue;
                 if (hit.distance < 0.15f) continue;
@@ -323,12 +324,12 @@ namespace CROW.Enemy
 
                 if (i < burstCount - 1)
                 {
-                    yield return new WaitForSeconds(burstInterval);
+                    yield return CROW.Combat.WaitCache.ForSeconds(burstInterval);
                 }
             }
 
             // 발사 완료 후 짧은 반동 수습 대기 (약 0.08초)
-            yield return new WaitForSeconds(0.08f);
+            yield return CROW.Combat.WaitCache.ForSeconds(0.08f);
 
             // 3) [재장전 - 2.5초]:
             // 사격 완료 후 2.5초간 재장전 상태(이동 및 공격 불가 딜타임) 유지
@@ -516,7 +517,7 @@ namespace CROW.Enemy
 
         private IEnumerator RespawnRoutine()
         {
-            yield return new WaitForSeconds(respawnDelay);
+            yield return CROW.Combat.WaitCache.ForSeconds(respawnDelay);
 
             ResetBasePhysicsAndPosition();
             activeAttackRoutine = null;
