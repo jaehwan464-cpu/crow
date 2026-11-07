@@ -231,8 +231,8 @@ LineRenderer:
   m_SortingOrder: 35
   m_MaskInteraction: 0
   m_Positions:
-  - {x: 20.67, y: 0.755, z: -0.15}
-  - {x: 10.367702, y: 0.755, z: -0.15}
+  - {x: 19.42, y: 4.27, z: -0.15}
+  - {x: 15.3292885, y: 3.5180001, z: -0.15}
   m_Parameters:
     serializedVersion: 3
     widthMultiplier: 1
@@ -262,8 +262,8 @@ LineRenderer:
       m_RotationOrder: 4
     colorGradient:
       serializedVersion: 2
-      key0: {r: 1, g: 0.14901961, b: 0.14901961, a: 0.4509804}
-      key1: {r: 1, g: 0.14901961, b: 0.14901961, a: 0.4509804}
+      key0: {r: 1, g: 1, b: 1, a: 1}
+      key1: {r: 1, g: 1, b: 1, a: 1}
       key2: {r: 0, g: 0, b: 0, a: 0}
       key3: {r: 0, g: 0, b: 0, a: 0}
       key4: {r: 0, g: 0, b: 0, a: 0}
@@ -906,7 +906,7 @@ Transform:
   m_GameObject: {fileID: 5025404874730182562}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 20, y: 3.52, z: 0}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -1059,8 +1059,8 @@ MonoBehaviour:
   burstInterval: 0.08
   spreadAngle: 8
   reloadCooldown: 2.5
-  aimDuration: 0.5
-  projectileSpeed: 10
+  aimDuration: 0.35
+  projectileSpeed: 13
   respawnDelay: 2
   projectilePrefab: {fileID: 2525852923244993967, guid: dcca760a26f4cff49abfabdfe94b5f6b, type: 3}
   muzzleTransform: {fileID: 4712427266817008425}

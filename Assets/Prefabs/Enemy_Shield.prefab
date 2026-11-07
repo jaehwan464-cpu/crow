@@ -764,7 +764,7 @@ Transform:
   m_GameObject: {fileID: 7055753464727896926}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 12, y: 0.04, z: 0}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -888,7 +888,7 @@ MonoBehaviour:
   normalBlockPlayerKnockback: 4.5
   normalBlockRecoilDuration: 0.16
   bashTriggerRange: 1.6
-  bashWindupDuration: 0.3
+  bashWindupDuration: 0.22
   bashDashDuration: 0.2
   bashDashSpeed: 8.5
   bashKnockbackForce: 8
@@ -896,7 +896,7 @@ MonoBehaviour:
   bashPostDelayDuration: 1.5
   bashHitboxObject: {fileID: 6380369824548422258}
   patrolSpeed: 1.2
-  chaseSpeed: 2.2
+  chaseSpeed: 3.2
   patrolRadius: 1.8
   detectRangeFront: 8.5
   detectRangeBack: 3.5

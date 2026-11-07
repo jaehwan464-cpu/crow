@@ -58,14 +58,21 @@ namespace CROW.Environment
 
         private void Awake()
         {
-            if (Instance == null)
+            if (Instance == null || !Instance)
             {
                 Instance = this;
             }
             else if (Instance != this)
             {
-                Destroy(gameObject);
-                return;
+                if (Application.isPlaying)
+                {
+                    Destroy(gameObject);
+                    return;
+                }
+                else
+                {
+                    Instance = this;
+                }
             }
 
             if (doorPanelTransform != null)
