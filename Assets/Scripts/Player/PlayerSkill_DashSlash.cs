@@ -488,23 +488,24 @@ namespace CROW.Player
             if (blockedShield != null)
             {
                 blockedShield.NotifyDashSlashBlocked(impactPoint);
+                if (blockedShield.OwnerShield != null)
+                {
+                    // 방패병 가드 파괴 및 1.8초 그로기(무방비) 상태 부여
+                    blockedShield.OwnerShield.BreakGuard(1.8f);
+                }
             }
 
             if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.08f, 0.02f);
             if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.26f, 0.16f);
 
-            // 반동 넉백
+            // 가벼운 반동 넉백 (스턴 없음)
             if (knockbackReceiver != null)
             {
-                knockbackReceiver.ApplyKnockback(-aimDir, 3.8f, 0.2f);
+                knockbackReceiver.ApplyKnockback(-aimDir, 2.2f, 0.12f);
             }
 
-            // 정면 방패 충돌: 1.5초 후경직 및 스턴(행동 불가) 부여
-            StartPostDelay(stunFrontShieldDuration);
-            if (playerMovement != null)
-            {
-                playerMovement.ApplyStun(stunFrontShieldDuration, false);
-            }
+            // 플레이어 역카운터 스턴 및 긴 후경직 완전 제거 -> 즉시 후속 평타/처형 가능
+            EndPostDelay();
         }
 
         private void HandleSolidWallCollision(Vector2 startPos, Vector2 aimDir, RaycastHit2D closestSolidWall)
@@ -592,32 +593,7 @@ namespace CROW.Player
 
         private void SpawnMetalSpark(Vector2 pos)
         {
-            if (!Application.isPlaying) return;
-
-            GameObject spark = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            spark.name = "CombatSpark_VFX";
-            spark.hideFlags = HideFlags.DontSave;
-            Collider col3D = spark.GetComponent<Collider>();
-            if (col3D != null) Destroy(col3D);
-
-            spark.transform.position = new Vector3(pos.x, pos.y, -0.2f);
-            spark.transform.rotation = Quaternion.Euler(0f, 0f, 45f);
-            spark.transform.localScale = new Vector3(0.35f, 0.08f, 1f);
-
-            MeshRenderer mr = spark.GetComponent<MeshRenderer>();
-            if (mr != null)
-            {
-                if (sharedSparkMaterial == null)
-                {
-                    Shader s = Shader.Find("Sprites/Default");
-                    if (s == null) s = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
-                    sharedSparkMaterial = new Material(s != null ? s : Shader.Find("Hidden/Internal-Colored"));
-                    sharedSparkMaterial.color = new Color(1f, 0.9f, 0.3f, 1f);
-                }
-                mr.sharedMaterial = sharedSparkMaterial;
-            }
-
-            Destroy(spark, 0.12f);
+            CROW.Combat.Hitbox.SpawnSparkEffect(pos, new Color(1f, 0.9f, 0.3f, 1f), 0.5f, 0.12f);
         }
 
         public void ResetSkillState()

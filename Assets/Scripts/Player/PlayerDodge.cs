@@ -832,6 +832,37 @@ namespace CROW.Player
 
 
 
+        public void CancelDodge()
+        {
+            if (activeDodgeRoutine != null)
+            {
+                StopCoroutine(activeDodgeRoutine);
+                activeDodgeRoutine = null;
+            }
+
+            isDodging = false;
+            dodgeBufferCounter = 0f;
+
+            if (hurtboxObject != null)
+            {
+                hurtboxObject.SetActive(true);
+            }
+
+            SetPlayerAlpha(1f);
+
+            if (rb != null)
+            {
+                rb.gravityScale = defaultGravityScale;
+                rb.linearVelocity = Vector2.zero;
+            }
+
+            if (playerMovement != null)
+            {
+                playerMovement.ClearJumpBuffer();
+                playerMovement.IsDashing = false;
+            }
+        }
+
         public void ResetDodgeState()
 
         {

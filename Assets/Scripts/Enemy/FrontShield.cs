@@ -1,4 +1,5 @@
 using UnityEngine;
+using CROW.Player;
 
 namespace CROW.Enemy
 {
@@ -37,6 +38,35 @@ namespace CROW.Enemy
             if (ownerShield == null)
             {
                 ownerShield = GetComponentInParent<EnemyShield>();
+            }
+        }
+
+        private void OnTriggerEnter2D(Collider2D other)
+        {
+            TryCatchDodgingPlayer(other);
+        }
+
+        private void OnTriggerStay2D(Collider2D other)
+        {
+            TryCatchDodgingPlayer(other);
+        }
+
+        private void TryCatchDodgingPlayer(Collider2D other)
+        {
+            if (ownerShield == null || !ownerShield.IsGuardActive || other == null) return;
+
+            PlayerMovement pm = other.GetComponentInParent<PlayerMovement>();
+            if (pm == null) return;
+
+            PlayerDodge pd = pm.GetComponent<PlayerDodge>();
+            if (pd == null || !pd.IsDodging) return;
+
+            // 플레이어가 방패병 정면(방패 방향)에서 파고들고 있는지 확인
+            Vector2 playerCenter = (Vector2)pm.transform.position + Vector2.up * 0.65f;
+            Vector2 dodgeDir = new Vector2(pm.FacingDirection, 0f);
+            if (ownerShield.IsAttackInFrontShieldArc(playerCenter, dodgeDir))
+            {
+                ownerShield.CatchDodgingPlayer(pm);
             }
         }
 

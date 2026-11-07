@@ -9,8 +9,9 @@ namespace CROW.Enemy
         [Header("SMG Combat Settings")]
         [SerializeField] private float attackRange = 7.0f;
         [SerializeField] private float detectionRange = 10.0f;
-        [SerializeField] private int burstCount = 3;
-        [SerializeField] private float burstInterval = 0.1f;
+        [SerializeField] private int burstCount = 8;
+        [SerializeField] private float burstInterval = 0.08f;
+        [SerializeField] private float spreadAngle = 8.0f;
         [SerializeField] private float reloadCooldown = 2.5f;
         [SerializeField] private float aimDuration = 0.5f;
         [SerializeField] private float projectileSpeed = 10.0f;
@@ -26,8 +27,8 @@ namespace CROW.Enemy
         [SerializeField] private float detectRangeBack = 3.0f;
 
         [Header("Laser Sight Settings")]
-        [SerializeField] private Color laserColor = new Color(1f, 0.15f, 0.15f, 0.45f);
-        [SerializeField] private float laserWidth = 0.035f;
+        [SerializeField] private Color laserColor = new Color(1f, 0.2f, 0.2f, 0.95f);
+        [SerializeField] private float laserWidth = 0.065f;
 
         private Coroutine activeAttackRoutine;
         private float stunTimer;
@@ -287,11 +288,23 @@ namespace CROW.Enemy
                 yield return null;
             }
 
-            // 2) [3점사 발사 - 0.3초]:
-            // 조준선 제거 후 0.1초 간격으로 탄환 3발 생성 및 발사
-            // 각 탄환은 플레이어가 서 있던 방향으로 날아감
+            // 2) [고속 연사 및 탄퍼짐 발사]:
+            // 조준선 제거 후 기준 조준 방향(baseAimDir)을 고정하고,
+            // 0.08초 간격으로 ±spreadAngle 탄퍼짐을 적용하여 탄환 연속 발사
             SetLaserSight(false);
             SetState(EnemyState.Attack);
+
+            FindPlayerIfNeeded();
+            Vector2 muzzlePos = GetMuzzlePosition();
+            Vector2 targetPos = playerTransform != null
+                ? (Vector2)playerTransform.position + Vector2.up * 0.7f
+                : muzzlePos + new Vector2(FacingDirection * 5f, 0f);
+
+            Vector2 baseAimDir = (targetPos - muzzlePos).normalized;
+            if (baseAimDir.sqrMagnitude < 0.001f)
+            {
+                baseAimDir = new Vector2(FacingDirection, 0f);
+            }
 
             for (int i = 0; i < burstCount; i++)
             {
@@ -301,8 +314,11 @@ namespace CROW.Enemy
                     yield break;
                 }
 
-                FaceTowardsPlayer();
-                FireSingleProjectile();
+                // 탄퍼짐 계산: 기준 방향에 ±spreadAngle 무작위 각도 편차 부여
+                float spread = Random.Range(-spreadAngle, spreadAngle);
+                Vector2 shotDir = (Quaternion.Euler(0f, 0f, spread) * baseAimDir).normalized;
+
+                FireSingleProjectile(shotDir);
 
                 if (i < burstCount - 1)
                 {
@@ -310,8 +326,8 @@ namespace CROW.Enemy
                 }
             }
 
-            // 발사 완료 후 짧은 반동 수습 대기 (약 0.1초)
-            yield return new WaitForSeconds(0.1f);
+            // 발사 완료 후 짧은 반동 수습 대기 (약 0.08초)
+            yield return new WaitForSeconds(0.08f);
 
             // 3) [재장전 - 2.5초]:
             // 사격 완료 후 2.5초간 재장전 상태(이동 및 공격 불가 딜타임) 유지
@@ -323,21 +339,9 @@ namespace CROW.Enemy
             activeAttackRoutine = null;
         }
 
-        private void FireSingleProjectile()
+        private void FireSingleProjectile(Vector2 aimDir)
         {
-            FindPlayerIfNeeded();
-
             Vector2 spawnPos = GetMuzzlePosition();
-
-            Vector2 targetPos = playerTransform != null
-                ? (Vector2)playerTransform.position + Vector2.up * 0.7f
-                : spawnPos + new Vector2(FacingDirection * 5f, 0f);
-
-            Vector2 aimDir = (targetPos - spawnPos).normalized;
-            if (aimDir.sqrMagnitude < 0.001f)
-            {
-                aimDir = new Vector2(FacingDirection, 0f);
-            }
 
             Projectile instance = SpawnProjectileInstance(spawnPos);
             if (instance != null)
@@ -404,6 +408,8 @@ namespace CROW.Enemy
             if (active)
             {
                 aimLaser.useWorldSpace = true;
+                aimLaser.sortingLayerName = "Default";
+                aimLaser.sortingOrder = 35;
                 aimLaser.positionCount = 2;
                 aimLaser.startWidth = laserWidth;
                 aimLaser.endWidth = laserWidth;
@@ -440,9 +446,16 @@ namespace CROW.Enemy
             }
 
             aimLaser.useWorldSpace = true;
+            aimLaser.sortingLayerName = "Default";
+            aimLaser.sortingOrder = 35;
             aimLaser.positionCount = 2;
             aimLaser.SetPosition(0, new Vector3(spawnPos.x, spawnPos.y, -0.15f));
             aimLaser.SetPosition(1, new Vector3(endPoint.x, endPoint.y, -0.15f));
+
+            bool whitePhase = Mathf.PingPong(Time.time * 24f, 1f) > 0.5f;
+            Color blinkColor = whitePhase ? Color.white : laserColor;
+            aimLaser.startColor = blinkColor;
+            aimLaser.endColor = blinkColor;
         }
 
         private void HandleWallSplat(float bonusGroggy, Vector2 impactPoint)

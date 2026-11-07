@@ -544,14 +544,25 @@ namespace CROW.Enemy
 
         private void UpdatePistolAimLaser(EnemyState state)
         {
-            if (state == EnemyState.Patrol || state == EnemyState.Groggy || state == EnemyState.Dead || visualRoot == null || !visualRoot.gameObject.activeSelf)
+            if (!Application.isPlaying)
             {
-                aimLaser.enabled = false;
+                if (aimLaser != null) aimLaser.enabled = false;
                 return;
             }
 
+            if (state == EnemyState.Patrol || state == EnemyState.Groggy || state == EnemyState.Dead ||
+                visualRoot == null || !visualRoot.gameObject.activeSelf || (enemyBase != null && enemyBase.IsDead))
+            {
+                if (aimLaser != null) aimLaser.enabled = false;
+                return;
+            }
+
+            if (aimLaser == null) return;
+
             aimLaser.enabled = true;
             aimLaser.useWorldSpace = true;
+            aimLaser.sortingLayerName = "Default";
+            aimLaser.sortingOrder = 35;
             aimLaser.positionCount = 2;
 
             Vector2 origin = weaponTransform != null
@@ -594,23 +605,23 @@ namespace CROW.Enemy
             {
                 bool whitePhase = Mathf.PingPong(Time.time * windupBlinkSpeed, 1f) > 0.5f;
                 Color laserCol = whitePhase ? Color.white : WindupYellow;
-                aimLaser.startWidth = 0.04f;
-                aimLaser.endWidth = 0.04f;
+                aimLaser.startWidth = 0.055f;
+                aimLaser.endWidth = 0.055f;
                 aimLaser.startColor = laserCol;
                 aimLaser.endColor = laserCol;
             }
             else if (state == EnemyState.Attack)
             {
-                aimLaser.startWidth = 0.055f;
-                aimLaser.endWidth = 0.02f;
+                aimLaser.startWidth = 0.065f;
+                aimLaser.endWidth = 0.025f;
                 aimLaser.startColor = Color.white;
-                aimLaser.endColor = new Color(1f, 1f, 1f, 0.2f);
+                aimLaser.endColor = new Color(1f, 1f, 1f, 0.35f);
             }
             else
             {
-                Color idleLaser = new Color(1f, 0.18f, 0.35f, 0.45f);
-                Color idleLaserFade = new Color(1f, 0.18f, 0.35f, 0.12f);
-                aimLaser.startWidth = 0.022f;
+                Color idleLaser = new Color(1f, 0.2f, 0.35f, 0.5f);
+                Color idleLaserFade = new Color(1f, 0.2f, 0.35f, 0.15f);
+                aimLaser.startWidth = 0.025f;
                 aimLaser.endWidth = 0.015f;
                 aimLaser.startColor = idleLaser;
                 aimLaser.endColor = idleLaserFade;

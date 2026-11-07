@@ -44,8 +44,12 @@ namespace CROW.Enemy
         private float targetVelocityX;
         private bool isBashingSequence;
         private bool isInBashPostDelay;
+        private bool isGuardBroken;
+        private Coroutine activeGuardBreakRoutine;
+        private float dodgeCatchCooldownTimer;
 
-        public bool IsGuardActive => !IsDead;
+        public bool IsGuardActive => !IsDead && !isGuardBroken;
+        public bool IsGuardBroken => isGuardBroken;
         public bool IsBashingSequence => isBashingSequence;
         public bool IsInBashPostDelay => isInBashPostDelay;
         public FrontShield ShieldComponent => frontShield;
@@ -120,6 +124,18 @@ namespace CROW.Enemy
         private void Update()
         {
             if (IsDead)
+            {
+                targetVelocityX = 0f;
+                return;
+            }
+
+            if (dodgeCatchCooldownTimer > 0f)
+            {
+                dodgeCatchCooldownTimer -= Time.deltaTime;
+            }
+
+            // 가드 파괴(그로기) 상태 시 이동 및 공격 완전 정지
+            if (isGuardBroken)
             {
                 targetVelocityX = 0f;
                 return;
@@ -226,6 +242,34 @@ namespace CROW.Enemy
 
             UpdateStairCollisions();
             ApplyMovementPhysics(targetVelocityX);
+            CheckCatchDodgingPlayer();
+        }
+
+        private void CheckCatchDodgingPlayer()
+        {
+            if (IsDead || isGuardBroken || dodgeCatchCooldownTimer > 0f) return;
+
+            FindPlayerIfNeeded();
+            if (playerTransform == null) return;
+
+            PlayerMovement pm = playerTransform.GetComponent<PlayerMovement>();
+            if (pm == null) return;
+
+            PlayerDodge pd = pm.GetComponent<PlayerDodge>();
+            if (pd == null || !pd.IsDodging) return;
+
+            float dx = playerTransform.position.x - transform.position.x;
+            float dy = Mathf.Abs(playerTransform.position.y - transform.position.y);
+            if (dy > 1.2f) return;
+
+            // 플레이어가 방패 정면(FacingDirection)에 있고, 거리가 1.4m 이내인 경우 즉시 회피 차단
+            bool playerInFront = (FacingDirection < 0f && dx < 0.2f && dx > -1.4f) ||
+                                 (FacingDirection > 0f && dx > -0.2f && dx < 1.4f);
+
+            if (playerInFront)
+            {
+                CatchDodgingPlayer(pm);
+            }
         }
 
         private IEnumerator ShieldBashRoutine()
@@ -429,6 +473,102 @@ namespace CROW.Enemy
             return dot >= cosThreshold;
         }
 
+        public void BreakGuard(float duration = 1.8f)
+        {
+            if (IsDead) return;
+
+            if (activeBashRoutine != null)
+            {
+                StopCoroutine(activeBashRoutine);
+                activeBashRoutine = null;
+            }
+            CleanupBashState();
+
+            if (activeGuardBreakRoutine != null)
+            {
+                StopCoroutine(activeGuardBreakRoutine);
+            }
+            activeGuardBreakRoutine = StartCoroutine(GuardBreakRoutine(duration));
+        }
+
+        private IEnumerator GuardBreakRoutine(float duration)
+        {
+            isGuardBroken = true;
+            NotifyArmorState(false);
+            SetState(EnemyState.Groggy);
+            targetVelocityX = 0f;
+
+            if (visualFeedback != null)
+            {
+                visualFeedback.TriggerGuardBlockFlash();
+            }
+
+            Hitbox.SpawnSparkEffect(GetCenterPosition(), new Color(1f, 0.85f, 0.2f, 1f), 1.2f, 0.22f);
+            if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.08f, 0.02f);
+            if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.28f, 0.16f);
+
+            Debug.Log($"[EnemyShield] {gameObject.name} 돌진 베기에 방패 가드 완전 파괴! {duration:F1}초간 그로기(무방비) 상태.");
+
+            float timer = duration;
+            while (timer > 0f)
+            {
+                if (IsDead) yield break;
+                targetVelocityX = 0f;
+                timer -= Time.deltaTime;
+                yield return null;
+            }
+
+            isGuardBroken = false;
+            NotifyArmorState(true);
+            activeGuardBreakRoutine = null;
+
+            if (!IsDead)
+            {
+                SetState(EnemyState.Chase);
+            }
+        }
+
+        public bool CatchDodgingPlayer(PlayerMovement playerMovement)
+        {
+            if (IsDead || isGuardBroken || playerMovement == null) return false;
+            if (dodgeCatchCooldownTimer > 0f) return false;
+
+            PlayerDodge pDodge = playerMovement.GetComponent<PlayerDodge>();
+            if (pDodge == null || !pDodge.IsDodging) return false;
+
+            dodgeCatchCooldownTimer = 0.5f;
+
+            // 1. 플레이어의 회피(구르기) 모션 및 무적 시간 즉각 해제
+            pDodge.CancelDodge();
+
+            // 2. 플레이어에게 1.0초간 조작 차단 스턴 부여
+            playerMovement.ApplyStun(1.0f, false);
+
+            // 3. 뒤쪽으로 튕겨내는 반사 넉백 (파워 5.0f)
+            KnockbackReceiver pKb = playerMovement.GetComponent<KnockbackReceiver>();
+            if (pKb != null)
+            {
+                pKb.ApplyKnockback(new Vector2(FacingDirection, 0.2f), 5.0f, 0.2f);
+            }
+
+            // 4. 타격 충격 피드백 (스파크, 히트스톱, 셰이크)
+            Vector2 clashPos = frontShield != null
+                ? (Vector2)frontShield.transform.position
+                : (Vector2)transform.position + new Vector2(FacingDirection * shieldLocalOffsetX, shieldLocalOffsetY);
+
+            Hitbox.SpawnSparkEffect(clashPos, new Color(0.2f, 0.6f, 1f, 1f), 1.0f, 0.2f);
+            if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.08f, 0.02f);
+            if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.25f, 0.15f);
+
+            if (visualFeedback != null)
+            {
+                visualFeedback.TriggerGuardBlockFlash();
+            }
+
+            Debug.Log($"[EnemyShield] {gameObject.name} 정면 회피(구르기) 진입 차단! 플레이어에게 1.0초 경직 부여.");
+            return true;
+        }
+
         public void NotifyDashSlashBlocked(Vector2 impactPoint)
         {
             if (IsDead) return;
@@ -438,8 +578,6 @@ namespace CROW.Enemy
             {
                 visualFeedback.TriggerGuardBlockFlash();
             }
-
-            Debug.Log($"[EnemyShield] {gameObject.name} 정면 방패로 플레이어 돌진 베기 차단! (플레이어 1.5초 후경직 부여)");
         }
 
         public override void TakeDamage(HitInfo hitInfo)
@@ -447,6 +585,13 @@ namespace CROW.Enemy
             if (IsDead) return;
 
             FindPlayerIfNeeded();
+
+            // 가드 파괴(그로기) 상태인 경우: 정면/후방 구분 없이 즉시 1-Hit Kill 처형!
+            if (isGuardBroken || CurrentState == EnemyState.Groggy)
+            {
+                Die(hitInfo);
+                return;
+            }
 
             Vector2 attackOrigin = hitInfo.HitPoint;
             if (hitInfo.Attacker == OwnerType.Player && hitInfo.AttackType == AttackType.Melee && playerTransform != null)
@@ -564,6 +709,14 @@ namespace CROW.Enemy
                 activeBashRoutine = null;
             }
             CleanupBashState();
+
+            if (activeGuardBreakRoutine != null)
+            {
+                StopCoroutine(activeGuardBreakRoutine);
+                activeGuardBreakRoutine = null;
+            }
+            isGuardBroken = false;
+            dodgeCatchCooldownTimer = 0f;
 
             ResetBasePhysicsAndPosition();
             turnDelayTimer = 0f;

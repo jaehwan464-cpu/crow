@@ -328,7 +328,6 @@ namespace CROW.Combat
 
             GameObject spark = GameObject.CreatePrimitive(PrimitiveType.Quad);
             spark.name = "CombatSpark_VFX";
-            spark.hideFlags = HideFlags.DontSave;
             Collider col3D = spark.GetComponent<Collider>();
             if (col3D != null) Destroy(col3D);
 
