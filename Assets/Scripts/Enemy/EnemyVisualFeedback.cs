@@ -187,6 +187,42 @@ namespace CROW.Enemy
                 weaponIdleLocalPos = weaponTransform.localPosition;
                 weaponIdleLocalRot = weaponTransform.localRotation;
                 weaponIdleLocalScale = weaponTransform.localScale;
+
+                // Guard against zero scale from invalid prefab overrides or serialization issues
+                if (weaponIdleLocalScale.sqrMagnitude < 0.001f || Mathf.Abs(weaponIdleLocalScale.x) < 0.001f)
+                {
+                    switch (weaponStyle)
+                    {
+                        case EnemyWeaponStyle.Shield:
+                            weaponIdleLocalPos = new Vector3(0.42f, 0.02f, -0.08f);
+                            weaponIdleLocalRot = Quaternion.identity;
+                            weaponIdleLocalScale = new Vector3(0.24f, 1.38f, 1f);
+                            break;
+                        case EnemyWeaponStyle.Knife:
+                            weaponIdleLocalPos = new Vector3(0.30f, -0.02f, -0.08f);
+                            weaponIdleLocalRot = Quaternion.Euler(0f, 0f, 352f);
+                            weaponIdleLocalScale = new Vector3(0.40f, 0.10f, 1f);
+                            break;
+                        case EnemyWeaponStyle.Baton:
+                            weaponIdleLocalPos = new Vector3(-0.10f, 0.42f, -0.08f);
+                            weaponIdleLocalRot = Quaternion.Euler(0f, 0f, 32f);
+                            weaponIdleLocalScale = new Vector3(0.15f, 0.60f, 1f);
+                            break;
+                        case EnemyWeaponStyle.Pistol:
+                            weaponIdleLocalPos = new Vector3(0.33f, 0.08f, -0.08f);
+                            weaponIdleLocalRot = Quaternion.identity;
+                            weaponIdleLocalScale = new Vector3(0.20f, 0.10f, 1f);
+                            break;
+                        case EnemyWeaponStyle.SMG:
+                            weaponIdleLocalPos = new Vector3(0.35f, 0.08f, -0.08f);
+                            weaponIdleLocalRot = Quaternion.identity;
+                            weaponIdleLocalScale = new Vector3(1f, 1f, 1f);
+                            break;
+                    }
+                    weaponTransform.localPosition = weaponIdleLocalPos;
+                    weaponTransform.localRotation = weaponIdleLocalRot;
+                    weaponTransform.localScale = weaponIdleLocalScale;
+                }
             }
 
             if (stunBarRenderers != null)
@@ -342,6 +378,27 @@ namespace CROW.Enemy
                 visualRootIdleScale.y,
                 visualRootIdleScale.z
             );
+        }
+
+        public void ResetVisualState()
+        {
+            if (deathRoutine != null)
+            {
+                StopCoroutine(deathRoutine);
+                deathRoutine = null;
+            }
+
+            if (guardFlashRoutine != null)
+            {
+                StopCoroutine(guardFlashRoutine);
+                guardFlashRoutine = null;
+            }
+
+            isAttackTweenActive = false;
+            hasArmor = weaponStyle != EnemyWeaponStyle.Baton || hasArmor;
+            EnsureVisualVisible();
+            ApplyIdleVisuals();
+            ApplyFacingFlip(enemyBase != null ? enemyBase.FacingDirection : -1f);
         }
 
         private void ApplyIdleVisuals()
@@ -672,6 +729,10 @@ namespace CROW.Enemy
         private void RestoreWeaponRestingPose()
         {
             if (weaponTransform == null) return;
+            if (weaponIdleLocalScale.sqrMagnitude < 0.001f || Mathf.Abs(weaponIdleLocalScale.x) < 0.001f)
+            {
+                CacheRestingPose();
+            }
             weaponTransform.localPosition = weaponIdleLocalPos;
             weaponTransform.localRotation = weaponIdleLocalRot;
             weaponTransform.localScale = weaponIdleLocalScale;

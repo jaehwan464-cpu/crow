@@ -109,10 +109,7 @@ namespace CROW.Enemy
             EnsureComponents();
             facingDirection = initialFacingDirection;
 
-            if (spawnPosition == Vector3.zero || !Application.isPlaying)
-            {
-                spawnPosition = transform.position;
-            }
+            spawnPosition = transform.position;
 
             int gLayer = LayerMask.NameToLayer("Ground");
             groundLayer = gLayer != -1 ? (1 << gLayer) : (1 << LayerMask.NameToLayer("Default"));
@@ -701,6 +698,10 @@ namespace CROW.Enemy
 
         public Vector3 GetSafeSpawnPosition()
         {
+            if (spawnPosition == Vector3.zero)
+            {
+                spawnPosition = transform.position;
+            }
             return new Vector3(spawnPosition.x, Mathf.Max(spawnPosition.y, 0.04f), spawnPosition.z);
         }
 
@@ -739,15 +740,25 @@ namespace CROW.Enemy
                 bodyCollider.enabled = true;
             }
 
+            Physics2D.SyncTransforms();
+
             if (hurtboxObject != null)
             {
                 hurtboxObject.SetActive(true);
+                var hCol = hurtboxObject.GetComponent<Collider2D>();
+                if (hCol != null) hCol.enabled = true;
             }
 
             isClimbingStairs = false;
             activeStair = null;
             targetMemoryTimer = 0f;
             UpdateStairCollisions();
+
+            var vf = GetComponent<EnemyVisualFeedback>();
+            if (vf != null)
+            {
+                vf.ResetVisualState();
+            }
         }
 
         public abstract void ResetEnemy();
