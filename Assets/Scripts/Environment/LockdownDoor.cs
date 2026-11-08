@@ -133,29 +133,37 @@ namespace CROW.Environment
             }
         }
 
+        private bool isCountingEnemies = false;
+
         public void CountInitialEnemies()
         {
-            mainSectorEnemies.Clear();
-            EnemyBase[] allEnemies = Object.FindObjectsByType<EnemyBase>(FindObjectsSortMode.None);
-            float doorX = transform.position.x;
-            for (int i = 0; i < allEnemies.Length; i++)
+            if (isCountingEnemies) return;
+            isCountingEnemies = true;
+
+            try
             {
-                if (allEnemies[i] != null && allEnemies[i].transform.position.x < doorX)
+                mainSectorEnemies.Clear();
+                EnemyBase[] allEnemies = Object.FindObjectsByType<EnemyBase>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                float doorX = transform.position.x;
+                for (int i = 0; i < allEnemies.Length; i++)
                 {
-                    mainSectorEnemies.Add(allEnemies[i]);
+                    if (allEnemies[i] != null && allEnemies[i].transform.position.x < doorX)
+                    {
+                        mainSectorEnemies.Add(allEnemies[i]);
+                    }
                 }
+                initialEnemyCount = mainSectorEnemies.Count;
+                remainingEnemies = CalculateLivingCount();
+                Debug.Log($"[LockdownDoor] 메인 구역 적 감지: {initialEnemyCount}명 (현재 생존: {remainingEnemies}명)");
             }
-            initialEnemyCount = mainSectorEnemies.Count;
-            remainingEnemies = GetLivingEnemyCount();
-            Debug.Log($"[LockdownDoor] 메인 구역 적 감지: {initialEnemyCount}명 (현재 생존: {remainingEnemies}명)");
+            finally
+            {
+                isCountingEnemies = false;
+            }
         }
 
-        public int GetLivingEnemyCount()
+        private int CalculateLivingCount()
         {
-            if (mainSectorEnemies.Count == 0)
-            {
-                CountInitialEnemies();
-            }
             int count = 0;
             for (int i = 0; i < mainSectorEnemies.Count; i++)
             {
@@ -166,6 +174,15 @@ namespace CROW.Environment
                 }
             }
             return count;
+        }
+
+        public int GetLivingEnemyCount()
+        {
+            if (mainSectorEnemies.Count == 0 && !isCountingEnemies)
+            {
+                CountInitialEnemies();
+            }
+            return CalculateLivingCount();
         }
 
         private void HandleEnemyDied(EnemyBase deadEnemy)

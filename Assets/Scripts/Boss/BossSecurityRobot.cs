@@ -62,6 +62,22 @@ namespace CROW.Boss
         public LineRenderer laserSight;
         public SpriteRenderer bodyRenderer;
         public GameObject meleeHitboxObject;
+        public SpriteRenderer visorEyeRenderer;
+
+        [Header("Phase Visual Settings")]
+        private static readonly Color ColorBodyPhase1 = new Color(0.22f, 0.24f, 0.28f, 1f); // Dark Charcoal
+        private static readonly Color ColorBodyPhase2 = new Color(0.33f, 0.36f, 0.41f, 1f); // Battle-damaged Gunmetal
+        private static readonly Color ColorBodyPhase3 = new Color(0.65f, 0.22f, 0.18f, 1f); // Overheat Red/Orange Heat tint
+
+        private static readonly Color ColorVisorPhase1 = new Color(0.0f, 0.90f, 1.0f, 1f);  // Cyan/Blue Eye
+        private static readonly Color ColorVisorPhase2 = new Color(1.0f, 0.58f, 0.0f, 1f);  // Warning Amber
+        private static readonly Color ColorVisorPhase3 = new Color(1.0f, 0.08f, 0.14f, 1f); // Alert Crimson
+        private static readonly Color ColorVisorOffline = new Color(0.12f, 0.12f, 0.12f, 1f); // Offline Black
+
+        private float phase2SparkTimer = 0f;
+        private float phase2GlitchTimer = 0f;
+        private float phase3ExhaustTimer = 0f;
+        private int currentVisualPhase = 1;
 
         [Header("Prefab & Scene References")]
         public Projectile bulletPrefab;
@@ -152,6 +168,7 @@ namespace CROW.Boss
             stanceTimer = 1.0f; // 보스방 진입 시 초반 빠른 태세 적응을 위해 1초 후 첫 태세 점검
 
             ApplyStanceState(currentStance, true);
+            ApplyPhaseVisuals(true);
             SetLaserSightActive(false);
         }
 
@@ -267,6 +284,12 @@ namespace CROW.Boss
                 hurtbox = hbObj.AddComponent<Hurtbox>();
             }
 
+            if (visorEyeRenderer == null)
+            {
+                Transform ve = transform.Find("VisorEye");
+                if (ve != null) visorEyeRenderer = ve.GetComponent<SpriteRenderer>();
+            }
+
             if (doorBossExit == null)
             {
                 GameObject exitObj = GameObject.Find("Door_BossExit");
@@ -282,6 +305,158 @@ namespace CROW.Boss
             for (int i = 0; i < allSpriteRenderers.Count; i++)
             {
                 initialSpriteColors.Add(allSpriteRenderers[i] != null ? allSpriteRenderers[i].color : Color.white);
+            }
+        }
+
+        /// <summary>
+        /// 남은 체력에 따른 보스 외형 단계 (Phase 1: HP 6~5, Phase 2: HP 4~2, Phase 3: HP 1)
+        /// </summary>
+        public int CurrentVisualPhase
+        {
+            get
+            {
+                if (currentHP >= 5) return 1;
+                if (currentHP >= 2) return 2;
+                return 3;
+            }
+        }
+
+        public void ApplyPhaseVisuals(bool force = false)
+        {
+            int phase = CurrentVisualPhase;
+            if (!force && phase == currentVisualPhase && Application.isPlaying)
+            {
+                return;
+            }
+
+            currentVisualPhase = phase;
+
+            Color targetBodyColor;
+            Color targetVisorColor;
+
+            switch (phase)
+            {
+                case 1:
+                    targetBodyColor = ColorBodyPhase1;
+                    targetVisorColor = ColorVisorPhase1;
+                    break;
+                case 2:
+                    targetBodyColor = ColorBodyPhase2;
+                    targetVisorColor = ColorVisorPhase2;
+                    break;
+                case 3:
+                default:
+                    targetBodyColor = ColorBodyPhase3;
+                    targetVisorColor = ColorVisorPhase3;
+                    break;
+            }
+
+            if (bodyRenderer != null)
+            {
+                bodyRenderer.color = targetBodyColor;
+            }
+
+            if (visorEyeRenderer != null)
+            {
+                visorEyeRenderer.color = isDown ? ColorVisorOffline : targetVisorColor;
+            }
+
+            UpdateCachedBaseColors();
+        }
+
+        private void UpdateCachedBaseColors()
+        {
+            for (int i = 0; i < allSpriteRenderers.Count && i < initialSpriteColors.Count; i++)
+            {
+                if (allSpriteRenderers[i] != null)
+                {
+                    initialSpriteColors[i] = allSpriteRenderers[i].color;
+                }
+            }
+        }
+
+        private void UpdatePhaseVisualEffects()
+        {
+            if (isDead) return;
+
+            // Phase 3 Down 상태: 바이저 소등(완전 암전) 및 흰색 냉각 증기
+            if (isDown)
+            {
+                if (visorEyeRenderer != null)
+                {
+                    visorEyeRenderer.color = ColorVisorOffline;
+                }
+                return;
+            }
+
+            // Phase 3 최후의 발악(Berserk): 과열 붉은 맥동 + 크림슨 레드 고속 점멸 + 배기구 연기/스파크
+            if (isBerserk || currentVisualPhase == 3)
+            {
+                if (bodyRenderer != null && !isInvulnerable)
+                {
+                    float pulse = (Mathf.Sin(Time.time * 8f) + 1f) * 0.5f;
+                    bodyRenderer.color = Color.Lerp(ColorBodyPhase3, new Color(0.85f, 0.35f, 0.15f, 1f), pulse);
+                }
+
+                if (visorEyeRenderer != null && !isInvulnerable)
+                {
+                    bool strobeOn = (Mathf.Sin(Time.time * 18f) > 0f);
+                    visorEyeRenderer.color = strobeOn ? ColorVisorPhase3 : new Color(0.35f, 0.05f, 0.05f, 1f);
+                }
+
+                phase3ExhaustTimer += Time.deltaTime;
+                if (phase3ExhaustTimer >= 0.22f)
+                {
+                    phase3ExhaustTimer = 0f;
+                    Vector2 ventPos = GetCenterPosition() + new Vector2(-facingDirection * 0.35f, 0.95f);
+                    Hitbox.SpawnSparkEffect(ventPos, new Color(1f, 0.45f, 0.15f, 1f), 0.5f, 0.1f);
+                }
+                return;
+            }
+
+            // Phase 2 (HP 4~2): 간헐적 관절/어깨 전기 스파크 + 바이저 미세 글리치 점멸
+            if (currentVisualPhase == 2)
+            {
+                phase2SparkTimer += Time.deltaTime;
+                if (phase2SparkTimer >= 0.85f)
+                {
+                    phase2SparkTimer = 0f;
+                    // 방패가 파괴된 어깨/소켓 부위에서 전기 스파크 튐
+                    Vector2 brokenSocketPos = GetCenterPosition() + new Vector2(facingDirection * 0.65f, 0.35f);
+                    Hitbox.SpawnSparkEffect(brokenSocketPos, new Color(0.3f, 0.8f, 1f, 1f), 0.65f, 0.12f);
+                }
+
+                phase2GlitchTimer += Time.deltaTime;
+                if (phase2GlitchTimer >= 0.14f)
+                {
+                    phase2GlitchTimer = 0f;
+                    if (visorEyeRenderer != null && !isInvulnerable)
+                    {
+                        // 간헐적 순간 지지직(미세 명도 변화) 글리치
+                        if (Random.value < 0.18f)
+                        {
+                            visorEyeRenderer.color = new Color(1.0f, 0.42f, 0.0f, 0.6f);
+                        }
+                        else
+                        {
+                            visorEyeRenderer.color = ColorVisorPhase2;
+                        }
+                    }
+                }
+                return;
+            }
+
+            // Phase 1 (HP 6~5): 안정적인 정상 작동 상태
+            if (currentVisualPhase == 1)
+            {
+                if (visorEyeRenderer != null && !isInvulnerable)
+                {
+                    visorEyeRenderer.color = ColorVisorPhase1;
+                }
+                if (bodyRenderer != null && !isInvulnerable)
+                {
+                    bodyRenderer.color = ColorBodyPhase1;
+                }
             }
         }
 
@@ -316,6 +491,8 @@ namespace CROW.Boss
         private void Update()
         {
             if (isDead) return;
+
+            UpdatePhaseVisualEffects();
 
             // 플레이어가 보스룸에 진입하기 전(인카운터 비활성)에는 AI 동작 및 타이머 정지 (완전 휴면)
             if (!isBossActive)
@@ -706,6 +883,11 @@ namespace CROW.Boss
         private void UpdateChildDirectionalOffsets()
         {
             float sign = facingDirection >= 0f ? 1f : -1f;
+
+            if (visorEyeRenderer != null)
+            {
+                visorEyeRenderer.transform.localPosition = new Vector3(sign * 0.32f, 1.70f, -0.05f);
+            }
 
             if (frontShieldVisual != null)
             {
@@ -1339,6 +1521,7 @@ namespace CROW.Boss
 
             // 3. 유효 타격 적용: Hit-Count 1 감소
             currentHP = Mathf.Max(1, currentHP - 1);
+            ApplyPhaseVisuals();
             Hitbox.SpawnSparkEffect(hitInfo.HitPoint != Vector2.zero ? hitInfo.HitPoint : GetCenterPosition(), new Color(1f, 0.25f, 0.25f, 1f), 0.85f, 0.16f);
             if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.05f, 0.03f);
             if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.18f, 0.1f);
@@ -1427,6 +1610,7 @@ namespace CROW.Boss
                 activeActionRoutine = null;
             }
             CleanupActionStates();
+            ApplyPhaseVisuals(true);
 
             // 파란 금속 파편 분출 (2D 물리 파편)
             SpawnBlueShieldDebris();
@@ -1500,6 +1684,7 @@ namespace CROW.Boss
             // 방패 비활성화 보장
             if (frontShieldCollider != null) frontShieldCollider.enabled = false;
             if (frontShieldVisual != null) frontShieldVisual.SetActive(false);
+            ApplyPhaseVisuals(true);
 
             Debug.Log($"<color=#FF3333>[BossSecurityRobot] ★★★ HP 1 도달: 최후의 발악(BerserkRoutine - {currentStance}) 돌입! (보스 무적 & 경보 발령) ★★★</color>");
 
@@ -1628,6 +1813,19 @@ namespace CROW.Boss
             isInvulnerable = false;
             isActing = false;
             MoveHorizontal(0f);
+            if (batonVisual != null)
+            {
+                batonVisual.transform.localRotation = Quaternion.Euler(0f, 0f, -70f * facingDirection);
+            }
+            if (smgVisual != null)
+            {
+                smgVisual.transform.localRotation = Quaternion.Euler(0f, 0f, -70f * facingDirection);
+            }
+            if (visorEyeRenderer != null)
+            {
+                visorEyeRenderer.color = ColorVisorOffline;
+            }
+            UpdateCachedBaseColors();
 
             Debug.Log("<color=#FFCC00>[BossSecurityRobot] ★ 발악 종료 -> 3.0초 무방비 다운(Down) 상태 진입! (1타 적중 시 최종 처형) ★</color>");
 
@@ -1650,11 +1848,14 @@ namespace CROW.Boss
                 {
                     Debug.Log("[BossSecurityRobot] 다운 시간 3초 경과! 보스가 재기동합니다.");
                     transform.rotation = Quaternion.identity;
+                    if (batonVisual != null) batonVisual.transform.localRotation = Quaternion.identity;
+                    if (smgVisual != null) smgVisual.transform.localRotation = Quaternion.identity;
                     isDown = false;
                     isBerserk = false;
                     currentHP = 1;
                     attackCooldownTimer = 0.5f;
                     activeActionRoutine = null;
+                    ApplyPhaseVisuals(true);
                     yield break;
                 }
 
@@ -1717,6 +1918,7 @@ namespace CROW.Boss
             {
                 if (allSpriteRenderers[i] != null) allSpriteRenderers[i].enabled = false;
             }
+            if (visorEyeRenderer != null) visorEyeRenderer.enabled = false;
         }
 
         // =====================================================================
@@ -1972,6 +2174,10 @@ namespace CROW.Boss
             isBossActive = false; // 리셋 시 보스 AI 휴면 상태로 복귀
 
             currentHP = maxHP;
+            currentVisualPhase = 1;
+            phase2SparkTimer = 0f;
+            phase2GlitchTimer = 0f;
+            phase3ExhaustTimer = 0f;
             currentStance = Stance.MeleeBaton;
             stanceTimer = 1.0f;
             patternsExecutedInCurrentStance = 0;
@@ -1979,8 +2185,15 @@ namespace CROW.Boss
             attackCooldownTimer = 0.5f;
             facingDirection = -1f;
 
+            if (spawnPosition == Vector3.zero)
+            {
+                spawnPosition = transform.position.x > 50f ? transform.position : new Vector3(123f, 0f, 0f);
+            }
+
             transform.position = spawnPosition;
             transform.rotation = Quaternion.identity;
+            if (batonVisual != null) batonVisual.transform.localRotation = Quaternion.identity;
+            if (smgVisual != null) smgVisual.transform.localRotation = Quaternion.identity;
 
             if (rb != null)
             {
@@ -1996,9 +2209,11 @@ namespace CROW.Boss
             {
                 if (allSpriteRenderers[i] != null) allSpriteRenderers[i].enabled = true;
             }
+            if (visorEyeRenderer != null) visorEyeRenderer.enabled = true;
 
             CleanupActionStates();
             ApplyStanceState(Stance.MeleeBaton, true);
+            ApplyPhaseVisuals(true);
 
             if (doorBossExit != null)
             {

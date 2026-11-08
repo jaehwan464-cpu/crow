@@ -16,7 +16,7 @@ namespace CROW.Player
 
         [Header("Jump & Drop-Through Settings")]
         [SerializeField] private float jumpForce = 14f;
-        [SerializeField] private float jumpCutMultiplier = 0.5f;
+        [SerializeField] private float jumpCutMultiplier = 1f;
         [SerializeField] private float coyoteTime = 0.15f;
         [SerializeField] private float jumpBufferTime = 0.15f;
         [SerializeField] private float dropThroughDuration = 0.3f;
@@ -448,7 +448,7 @@ namespace CROW.Player
 
         private void OnJumpCanceled(InputAction.CallbackContext context)
         {
-            if (isJumping && rb.linearVelocity.y > 0f)
+            if (jumpCutMultiplier < 0.99f && isJumping && rb != null && rb.linearVelocity.y > 0f)
             {
                 rb.linearVelocity = new Vector2(rb.linearVelocity.x, rb.linearVelocity.y * jumpCutMultiplier);
                 isJumping = false;
