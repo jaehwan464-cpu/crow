@@ -5,7 +5,19 @@ namespace CROW.CameraSystem
 {
     public class CameraFollow : MonoBehaviour
     {
-        public static CameraFollow Instance { get; private set; }
+        private static CameraFollow instance;
+        public static CameraFollow Instance
+        {
+            get
+            {
+                if (instance == null)
+                {
+                    instance = Object.FindFirstObjectByType<CameraFollow>();
+                }
+                return instance;
+            }
+            private set => instance = value;
+        }
 
         [Header("Target Settings")]
         [SerializeField] private Transform target;
@@ -14,6 +26,14 @@ namespace CROW.CameraSystem
         [Header("Follow Settings")]
         [SerializeField] private float smoothTime = 0.15f;
 
+        [Header("Arena Bounds & Framing")]
+        [SerializeField] private UnityEngine.Camera targetCamera;
+        [SerializeField] private bool useBounds = false;
+        [SerializeField] private Vector2 boundsMin = new Vector2(101.5f, -0.5f);
+        [SerializeField] private Vector2 boundsMax = new Vector2(137.5f, 11.5f);
+        [SerializeField] private Transform secondaryTarget;
+        [SerializeField] [Range(0f, 1f)] private float secondaryWeight = 0.35f;
+
         private Vector3 currentVelocity;
         private Vector3 smoothedPosition;
         private bool initializedPosition;
@@ -21,6 +41,11 @@ namespace CROW.CameraSystem
         private float currentIntensity;
         private float shakeDuration;
         private float shakeTimer;
+
+        public bool UseBounds => useBounds;
+        public Vector2 BoundsMin => boundsMin;
+        public Vector2 BoundsMax => boundsMax;
+        public Transform SecondaryTarget => secondaryTarget;
 
         private void Awake()
         {
@@ -31,7 +56,15 @@ namespace CROW.CameraSystem
             }
 
             Instance = this;
+            if (targetCamera == null)
+            {
+                targetCamera = GetComponent<UnityEngine.Camera>();
+                if (targetCamera == null) targetCamera = UnityEngine.Camera.main;
+            }
+
             FindTargetIfNeeded();
+            useBounds = false;
+            secondaryTarget = null;
             smoothedPosition = transform.position;
         }
 
@@ -57,13 +90,56 @@ namespace CROW.CameraSystem
                 if (target == null) return;
             }
 
+            if (targetCamera == null)
+            {
+                targetCamera = GetComponent<UnityEngine.Camera>();
+                if (targetCamera == null) targetCamera = UnityEngine.Camera.main;
+            }
+
+            Vector3 focusPoint = target.position;
+            if (secondaryTarget != null && secondaryTarget.gameObject.activeInHierarchy)
+            {
+                focusPoint = Vector3.Lerp(target.position, secondaryTarget.position, secondaryWeight);
+            }
+
+            Vector3 targetPosition = focusPoint + offset;
+
+            // 보스룸 등 제한 구역 내 바운드 클램프 (화면 밖 맵 이탈 방지)
+            if (useBounds && targetCamera != null)
+            {
+                float camHalfHeight = targetCamera.orthographicSize;
+                float camHalfWidth = camHalfHeight * targetCamera.aspect;
+
+                float minX = boundsMin.x + camHalfWidth;
+                float maxX = boundsMax.x - camHalfWidth;
+                float minY = boundsMin.y + camHalfHeight;
+                float maxY = boundsMax.y - camHalfHeight;
+
+                if (minX >= maxX)
+                {
+                    targetPosition.x = (boundsMin.x + boundsMax.x) * 0.5f;
+                }
+                else
+                {
+                    targetPosition.x = Mathf.Clamp(targetPosition.x, minX, maxX);
+                }
+
+                if (minY >= maxY)
+                {
+                    targetPosition.y = (boundsMin.y + boundsMax.y) * 0.5f;
+                }
+                else
+                {
+                    targetPosition.y = Mathf.Clamp(targetPosition.y, minY, maxY);
+                }
+            }
+
             if (!initializedPosition)
             {
-                smoothedPosition = target.position + offset;
+                smoothedPosition = targetPosition;
                 initializedPosition = true;
             }
 
-            Vector3 targetPosition = target.position + offset;
             smoothedPosition = Vector3.SmoothDamp(smoothedPosition, targetPosition, ref currentVelocity, smoothTime);
 
             Vector2 shakeOffset = Vector2.zero;
@@ -84,6 +160,21 @@ namespace CROW.CameraSystem
             }
 
             transform.position = smoothedPosition + new Vector3(shakeOffset.x, shakeOffset.y, 0f);
+        }
+
+        public void SetBounds(bool enabled, Vector2 min, Vector2 max, Transform secondary = null, float weight = 0.35f)
+        {
+            useBounds = enabled;
+            boundsMin = min;
+            boundsMax = max;
+            secondaryTarget = secondary;
+            secondaryWeight = Mathf.Clamp01(weight);
+        }
+
+        public void ClearBounds()
+        {
+            useBounds = false;
+            secondaryTarget = null;
         }
 
         public void Shake(float intensity, float duration)

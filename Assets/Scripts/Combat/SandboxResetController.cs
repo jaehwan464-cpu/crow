@@ -206,6 +206,16 @@ namespace CROW.Combat
                     }
                 }
 
+                // 5.5 보스룸 인카운터 및 카메라 락 초기화
+                if (BossRoomEncounterController.Instance != null)
+                {
+                    BossRoomEncounterController.Instance.ResetEncounter();
+                }
+                else
+                {
+                    Object.FindFirstObjectByType<BossRoomEncounterController>()?.ResetEncounter();
+                }
+
                 // 6. 봉쇄 격벽(탈출문) 상태 초기화
                 if (LockdownDoor.Instance != null)
                 {

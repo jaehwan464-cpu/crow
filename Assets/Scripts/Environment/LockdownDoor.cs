@@ -233,6 +233,66 @@ namespace CROW.Environment
             targetTransform.localPosition = targetPos;
         }
 
+        [ContextMenu("Force Close Door")]
+        public void CloseDoor(bool immediate = false)
+        {
+            isUnlocked = false;
+
+            // 1. 단단한 충돌체 활성화 (퇴로 차단)
+            if (solidCollider != null)
+            {
+                solidCollider.enabled = true;
+            }
+
+            // 2. 경고 레드 네온 사인 적용
+            SetNeonColor(lockedNeonColor);
+
+            // 3. 하향 폐쇄 연출
+            if (slideCoroutine != null) StopCoroutine(slideCoroutine);
+
+            if (immediate)
+            {
+                Transform targetTransform = doorPanelTransform != null ? doorPanelTransform : (doorPanelRenderer != null ? doorPanelRenderer.transform : null);
+                if (targetTransform != null)
+                {
+                    targetTransform.localPosition = initialPanelLocalPos;
+                }
+            }
+            else
+            {
+                slideCoroutine = StartCoroutine(SlideDoorCloseRoutine());
+            }
+
+            Debug.Log("<color=#FF3333>[LockdownDoor] ★ 보스룸 입구 봉쇄! 격벽이 닫혔습니다. ★</color>");
+        }
+
+        private IEnumerator SlideDoorCloseRoutine()
+        {
+            Transform targetTransform = doorPanelTransform != null ? doorPanelTransform : (doorPanelRenderer != null ? doorPanelRenderer.transform : null);
+            if (targetTransform == null) yield break;
+
+            Vector3 startPos = targetTransform.localPosition;
+            Vector3 targetPos = initialPanelLocalPos;
+            float elapsed = 0f;
+            float duration = 0.45f; // 묵직하게 쾅 닫힘
+
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / duration);
+                // Ease In Quad
+                t = t * t;
+                targetTransform.localPosition = Vector3.Lerp(startPos, targetPos, t);
+                yield return null;
+            }
+
+            targetTransform.localPosition = targetPos;
+            if (CROW.CameraSystem.CameraFollow.Instance != null)
+            {
+                CROW.CameraSystem.CameraFollow.Instance.Shake(0.24f, 0.14f);
+            }
+        }
+
         private void ApplyColorToRenderer(Renderer r, Color color)
         {
             if (r == null) return;

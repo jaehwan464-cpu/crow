@@ -18,6 +18,8 @@ namespace CROW.Boss
             RangedSMG
         }
 
+        public static event System.Action OnBossDiedGlobal;
+
         [Header("Health & Hit-Count Settings")]
         public int maxHP = 6;
         public int currentHP = 6;
@@ -26,9 +28,11 @@ namespace CROW.Boss
 
         [Header("Stance Settings")]
         public Stance currentStance = Stance.MeleeBaton;
-        [SerializeField] private float stanceSwitchInterval = 2.5f;
-        [SerializeField] private float rangedSwitchDistance = 4.5f;
-        [SerializeField] private float meleeSwitchDistance = 3.0f;
+        [SerializeField] private float stanceSwitchInterval = 3.2f;
+        [SerializeField] private float rangedSwitchDistance = 4.8f;
+        [SerializeField] private float meleeSwitchDistance = 2.4f;
+        [SerializeField] private int maxPatternsPerStance = 2; // 한 태세당 패턴 1~2회 수행 시 주기적 순환
+        private int patternsExecutedInCurrentStance = 0;
 
         [Header("Arena & Movement Settings")]
         [SerializeField] private float moveSpeed = 4.2f;
@@ -37,6 +41,16 @@ namespace CROW.Boss
         [SerializeField] private float arenaMinX = 103.0f;
         [SerializeField] private float arenaMaxX = 135.5f;
         [SerializeField] private float arenaCenterX = 119.5f;
+
+        [Header("Vertical Pursuit Settings")]
+        [SerializeField] private float verticalLeapMinHeight = 1.4f;
+        [SerializeField] private float verticalPursuitCooldown = 2.2f;
+        private float verticalPursuitTimer = 0f;
+        private float verticalDisparityTimer = 0f;
+
+        [Header("Encounter Activation State")]
+        [SerializeField] private bool isBossActive = false;
+        public bool IsBossActive => isBossActive;
 
         [Header("Child & Visual References")]
         public FrontShield frontShield;
@@ -134,6 +148,7 @@ namespace CROW.Boss
             currentHP = maxHP;
             isShieldBroken = false;
             isInvulnerable = false;
+            isBossActive = false; // 보스방 진입 전까지 완전 휴면(정지) 상태
             stanceTimer = 1.0f; // 보스방 진입 시 초반 빠른 태세 적응을 위해 1초 후 첫 태세 점검
 
             ApplyStanceState(currentStance, true);
@@ -302,6 +317,13 @@ namespace CROW.Boss
         {
             if (isDead) return;
 
+            // 플레이어가 보스룸에 진입하기 전(인카운터 비활성)에는 AI 동작 및 타이머 정지 (완전 휴면)
+            if (!isBossActive)
+            {
+                MoveHorizontal(0f);
+                return;
+            }
+
             FindPlayerIfNeeded();
             if (playerTransform == null || (playerHealth != null && playerHealth.IsDead))
             {
@@ -324,27 +346,68 @@ namespace CROW.Boss
                 return;
             }
 
-            // 1. 공격/경직 중이 아닐 때 플레이어 방향 주시 및 2.5초 주기 실시간 동적 태세 전환
-            if (!isActing)
-            {
-                FacePlayer();
-
-                stanceTimer -= Time.deltaTime;
-                if (stanceTimer <= 0f)
-                {
-                    stanceTimer = stanceSwitchInterval;
-                    EvaluateStanceSwitch(horizontalDist);
-                }
-            }
+            // 태세 타이머는 공격 여부와 무관하게 실시간 차감
+            stanceTimer -= Time.deltaTime;
 
             if (attackCooldownTimer > 0f)
             {
                 attackCooldownTimer -= Time.deltaTime;
             }
 
-            // 2. 태세 및 체력 페이즈별 전투 패턴 실행
+            // 1. 공격/경직 중이 아닐 때 플레이어 방향 주시 및 능동적 태세 순환
             if (!isActing)
             {
+                FacePlayer();
+
+                // 주기적 태세 순환: 거리에 구애받지 않고 타이머 만료(3.0s) OR 현재 태세 패턴 1~2회 수행 시 무조건 반대 태세로 순환
+                bool shouldCycleStance = (stanceTimer <= 0f) || (patternsExecutedInCurrentStance >= maxPatternsPerStance);
+
+                if (shouldCycleStance)
+                {
+                    Stance nextStance = (currentStance == Stance.MeleeBaton) ? Stance.RangedSMG : Stance.MeleeBaton;
+                    SwitchStance(nextStance);
+                    return;
+                }
+            }
+
+            // 2. 고저차 추격 (플레이어가 고지대/저지대로 이동 시 도약 또는 급강하)
+            if (!isActing)
+            {
+                if (verticalPursuitTimer > 0f)
+                {
+                    verticalPursuitTimer -= Time.deltaTime;
+                }
+
+                float verticalDist = playerTransform.position.y - transform.position.y;
+                if (Mathf.Abs(verticalDist) > verticalLeapMinHeight)
+                {
+                    verticalDisparityTimer += Time.deltaTime;
+                    if (verticalDisparityTimer > 0.45f && verticalPursuitTimer <= 0f)
+                    {
+                        verticalDisparityTimer = 0f;
+                        verticalPursuitTimer = verticalPursuitCooldown;
+
+                        if (verticalDist > 0f)
+                        {
+                            // 플레이어가 상층 발판에 있음 -> 부스터 슈퍼 도약(Vertical Leap Up)
+                            StartAction(VerticalLeapUpRoutine());
+                            patternsExecutedInCurrentStance = Mathf.Max(0, patternsExecutedInCurrentStance - 1);
+                            return;
+                        }
+                        else if (transform.position.y > 0.8f)
+                        {
+                            // 보스가 발판 위에 있고 플레이어가 아래층에 있음 -> 하향 낙하/급강하(Downward Slam)
+                            StartAction(DownwardSlamRoutine());
+                            patternsExecutedInCurrentStance = Mathf.Max(0, patternsExecutedInCurrentStance - 1);
+                            return;
+                        }
+                    }
+                }
+                else
+                {
+                    verticalDisparityTimer = 0f;
+                }
+
                 if (currentStance == Stance.MeleeBaton)
                 {
                     UpdateMeleeStanceAI(horizontalDist);
@@ -356,24 +419,240 @@ namespace CROW.Boss
             }
         }
 
-        private void EvaluateStanceSwitch(float distance)
+        /// <summary>
+        /// 플레이어가 보스룸 트리거에 진입하여 인카운터가 시작될 때 호출되어 보스를 깨웁니다.
+        /// </summary>
+        public void ActivateBoss()
         {
-            if (distance > rangedSwitchDistance && currentStance != Stance.RangedSMG)
-            {
-                SwitchStance(Stance.RangedSMG);
-            }
-            else if (distance <= meleeSwitchDistance && currentStance != Stance.MeleeBaton)
-            {
-                SwitchStance(Stance.MeleeBaton);
-            }
+            if (isBossActive) return;
+            isBossActive = true;
+            stanceTimer = 1.0f;
+            patternsExecutedInCurrentStance = 0;
+            attackCooldownTimer = 0.5f;
+            verticalPursuitTimer = 1.0f;
+            verticalDisparityTimer = 0f;
+            ApplyStanceState(currentStance, true);
+            Debug.Log("<color=#FF3333>[BossSecurityRobot] ★ 보스룸 진입 감지 -> 보스 AI 활성화(전투 개시)! ★</color>");
+        }
+
+        /// <summary>
+        /// 샌드박스 리셋 시 보스 AI를 다시 휴면(비활성) 상태로 되돌립니다.
+        /// </summary>
+        public void DeactivateBoss()
+        {
+            isBossActive = false;
+            MoveHorizontal(0f);
+            CleanupActionStates();
         }
 
         public void SwitchStance(Stance newStance)
         {
             currentStance = newStance;
+            patternsExecutedInCurrentStance = 0;
+            stanceTimer = stanceSwitchInterval;
             closeRangeTimer = 0f;
+            attackCooldownTimer = 0.35f;
+
             ApplyStanceState(currentStance, false);
-            Debug.Log($"[BossSecurityRobot] 태세 전환 -> {currentStance} (HP: {currentHP}/{maxHP}, 방패파괴: {isShieldBroken})");
+
+            // 진압봉 -> 기관단총 전환 시: 등 뒤 부스터로 2.8m 신속 백스텝하여 사격 거리 확보
+            if (newStance == Stance.RangedSMG && !isActing)
+            {
+                StartAction(TacticalRepositionRoutine());
+                patternsExecutedInCurrentStance = 0; // 백스텝은 전환 기동이므로 공격 패턴 횟수에서 제외
+            }
+
+            Debug.Log($"<color=#33CCFF>[BossSecurityRobot] ★ 실시간 태세 전환 -> {currentStance} (HP: {currentHP}/{maxHP}, 방패파괴: {isShieldBroken}) ★</color>");
+        }
+
+        /// <summary>
+        /// 근접 -> 원거리 전환 시 등 뒤 부스터를 분사하여 2.8m 신속 백대시 (사격 사거리 확보)
+        /// </summary>
+        private IEnumerator TacticalRepositionRoutine()
+        {
+            isActing = true;
+            FacePlayer();
+            float retreatDir = -facingDirection;
+
+            // 부스터 스파크 연출
+            Vector2 boosterPos = GetCenterPosition() + new Vector2(-facingDirection * 0.55f, 0.1f);
+            Hitbox.SpawnSparkEffect(boosterPos, new Color(0.2f, 0.85f, 1f, 1f), 0.85f, 0.16f);
+
+            // 0.22초간 신속 후퇴 이동 (2.8m 이동)
+            float duration = 0.22f;
+            float speed = 12.8f;
+            float elapsed = 0f;
+
+            while (elapsed < duration)
+            {
+                if (IsWallAhead(retreatDir, 0.85f))
+                {
+                    break;
+                }
+
+                MoveHorizontal(retreatDir * speed);
+                elapsed += Time.deltaTime;
+                yield return null;
+            }
+
+            MoveHorizontal(0f);
+            yield return WaitCache.ForSeconds(0.12f);
+
+            isActing = false;
+            activeActionRoutine = null;
+        }
+
+        /// <summary>
+        /// 플레이어가 고지대 발판에 위치할 때 발밑 부스터를 점화하여 목표 발판으로 초고속 슈퍼 도약
+        /// </summary>
+        private IEnumerator VerticalLeapUpRoutine()
+        {
+            isActing = true;
+            MoveHorizontal(0f);
+            FacePlayer();
+
+            // 도약 전조 (0.18초 웅크리기 + 발밑 부스터 스파크 분출)
+            Vector2 feetPos = (Vector2)transform.position + Vector2.up * 0.1f;
+            Hitbox.SpawnSparkEffect(feetPos, new Color(0.2f, 0.85f, 1f, 1f), 1.2f, 0.22f);
+            if (bodyRenderer != null)
+            {
+                bodyRenderer.color = new Color(0.45f, 0.9f, 1f, 1f);
+            }
+            yield return WaitCache.ForSeconds(0.18f);
+
+            if (bodyRenderer != null)
+            {
+                bodyRenderer.color = Color.white;
+            }
+
+            // 탄도학적 도약 속도 계산 (플레이어 Y 좌표 + 0.65m 여유고까지 도약)
+            float g = Mathf.Abs(Physics2D.gravity.y * (rb != null ? rb.gravityScale : 3.5f));
+            float targetY = playerTransform != null ? playerTransform.position.y + 0.65f : transform.position.y + 3.0f;
+            float deltaY = Mathf.Max(0.6f, targetY - transform.position.y);
+            float vy = Mathf.Sqrt(2f * g * deltaY);
+            float timeToPeak = vy / g;
+
+            float targetX = playerTransform != null ? playerTransform.position.x : transform.position.x;
+            float deltaX = targetX - transform.position.x;
+            float vx = Mathf.Clamp(deltaX / Mathf.Max(0.2f, timeToPeak * 0.95f), -10.5f, 10.5f);
+
+            if (rb != null)
+            {
+                rb.linearVelocity = new Vector2(vx, vy);
+            }
+
+            // 상승 초기 대기
+            yield return WaitCache.ForSeconds(0.22f);
+
+            // 착지 감지 대기
+            float leapTimeout = 2.0f;
+            while (leapTimeout > 0f)
+            {
+                leapTimeout -= Time.deltaTime;
+                if (rb != null && rb.linearVelocity.y <= 0.15f && IsGrounded())
+                {
+                    break;
+                }
+                yield return null;
+            }
+
+            // 착지 충격 연출
+            MoveHorizontal(0f);
+            Vector2 landPos = (Vector2)transform.position;
+            Hitbox.SpawnSparkEffect(landPos + Vector2.up * 0.2f, new Color(0.8f, 0.85f, 1f, 1f), 1.1f, 0.2f);
+            if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.25f, 0.16f);
+
+            yield return WaitCache.ForSeconds(0.2f);
+
+            isActing = false;
+            activeActionRoutine = null;
+        }
+
+        /// <summary>
+        /// 보스가 발판 위에 있고 플레이어가 아래층에 머물 때 발판을 관통하여 아래로 급강하 강타
+        /// </summary>
+        private IEnumerator DownwardSlamRoutine()
+        {
+            isActing = true;
+            MoveHorizontal(0f);
+            FacePlayer();
+
+            // 하강 전조 (0.15초)
+            Vector2 feetPos = (Vector2)transform.position + Vector2.up * 0.1f;
+            Hitbox.SpawnSparkEffect(feetPos, new Color(1f, 0.45f, 0.2f, 1f), 1.0f, 0.16f);
+            yield return WaitCache.ForSeconds(0.15f);
+
+            DropThroughCurrentPlatform(0.5f);
+
+            float targetX = playerTransform != null ? playerTransform.position.x : transform.position.x;
+            float deltaX = targetX - transform.position.x;
+            float vx = Mathf.Clamp(deltaX * 1.5f, -8.5f, 8.5f);
+
+            if (rb != null)
+            {
+                rb.linearVelocity = new Vector2(vx, -14.0f);
+            }
+
+            yield return WaitCache.ForSeconds(0.18f);
+
+            float slamTimeout = 2.0f;
+            while (slamTimeout > 0f)
+            {
+                slamTimeout -= Time.deltaTime;
+                if (rb != null && rb.linearVelocity.y >= -0.5f && IsGrounded())
+                {
+                    break;
+                }
+                yield return null;
+            }
+
+            MoveHorizontal(0f);
+            Vector2 landPos = (Vector2)transform.position;
+            Hitbox.SpawnSparkEffect(landPos + Vector2.up * 0.2f, new Color(1f, 0.5f, 0.2f, 1f), 1.3f, 0.25f);
+            if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.35f, 0.2f);
+
+            yield return WaitCache.ForSeconds(0.22f);
+
+            isActing = false;
+            activeActionRoutine = null;
+        }
+
+        public bool IsGrounded()
+        {
+            if (groundLayerMask == 0)
+            {
+                int gLayer = LayerMask.NameToLayer("Ground");
+                groundLayerMask = gLayer != -1 ? (1 << gLayer) : LayerMask.GetMask("Ground", "Default");
+            }
+            Vector2 origin = (Vector2)transform.position + Vector2.up * 0.15f;
+            RaycastHit2D hit = Physics2D.BoxCast(origin, new Vector2(0.9f, 0.1f), 0f, Vector2.down, 0.35f, groundLayerMask);
+            return hit.collider != null && hit.normal.y > 0.5f;
+        }
+
+        private void DropThroughCurrentPlatform(float duration = 0.45f)
+        {
+            Vector2 origin = (Vector2)transform.position + Vector2.up * 0.2f;
+            RaycastHit2D[] hits = Physics2D.RaycastAll(origin, Vector2.down, 0.7f, groundLayerMask);
+            for (int i = 0; i < hits.Length; i++)
+            {
+                if (hits[i].collider != null && hits[i].collider.usedByEffector)
+                {
+                    StartCoroutine(TemporaryIgnorePlatformRoutine(hits[i].collider, duration));
+                }
+            }
+        }
+
+        private IEnumerator TemporaryIgnorePlatformRoutine(Collider2D platformCol, float duration)
+        {
+            if (bodyCollider != null && platformCol != null)
+            {
+                Physics2D.IgnoreCollision(bodyCollider, platformCol, true);
+                yield return WaitCache.ForSeconds(duration);
+                if (bodyCollider != null && platformCol != null)
+                {
+                    Physics2D.IgnoreCollision(bodyCollider, platformCol, false);
+                }
+            }
         }
 
         private void ApplyStanceState(Stance stance, bool immediate)
@@ -478,8 +757,8 @@ namespace CROW.Boss
                     closeRangeTimer = Mathf.Max(0f, closeRangeTimer - Time.deltaTime * 0.5f);
                 }
 
-                // 근접 공격 유효 사거리(3.8m 이내) 진입 시 패턴 시전
-                if (attackCooldownTimer <= 0f && horizontalDist <= 3.8f)
+                // 근접 공격 유효 사거리(4.2m 이내) 진입 시 패턴 시전
+                if (attackCooldownTimer <= 0f && horizontalDist <= 4.2f)
                 {
                     // 초근접(2.2m 이내)에서는 진압봉 휘두르기(패턴 3)와 방패 돌진 & 내려치기(패턴 1) 교차 사용
                     if (horizontalDist <= 2.2f && (meleePatternToggle % 2 == 1))
@@ -515,10 +794,11 @@ namespace CROW.Boss
                 }
             }
 
-            // 기본 추적 이동: 거리가 멀면 적극적으로 플레이어를 향해 성큼성큼 다가감
+            // 기본 추적 이동: 거리가 멀면 적극적으로 플레이어를 향해 성큼성큼 다가가며, 4.5m 이상 원거리 시 전력 질주
             if (horizontalDist > 1.35f)
             {
-                MoveHorizontal(facingDirection * moveSpeed);
+                float currentSpeed = horizontalDist > 4.5f ? moveSpeed * 1.3f : moveSpeed;
+                MoveHorizontal(facingDirection * currentSpeed);
             }
             else
             {
@@ -1421,6 +1701,9 @@ namespace CROW.Boss
                 Debug.Log("<color=#00FF88>[BossSecurityRobot] ★ 보스 최종 처형 완료! 우측 탈출문(Door_BossExit)이 개방되었습니다! ★</color>");
             }
 
+            // 글로벌 보스 처치 이벤트 발송 (인카운터/문 개방 연동)
+            OnBossDiedGlobal?.Invoke();
+
             // 보스 본체 비활성화 처리
             if (rb != null)
             {
@@ -1445,6 +1728,7 @@ namespace CROW.Boss
             {
                 StopCoroutine(activeActionRoutine);
             }
+            patternsExecutedInCurrentStance++;
             activeActionRoutine = StartCoroutine(routine);
         }
 
@@ -1642,7 +1926,13 @@ namespace CROW.Boss
             shard.transform.localScale = new Vector3(scale, scale * 0.65f, 1f);
 
             SpriteRenderer sr = shard.AddComponent<SpriteRenderer>();
-            var sqSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Textures/WhiteSquare16.png");
+            Sprite sqSprite = bodyRenderer != null ? bodyRenderer.sprite : null;
+#if UNITY_EDITOR
+            if (sqSprite == null)
+            {
+                sqSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Textures/WhiteSquare16.png");
+            }
+#endif
             if (sqSprite != null) sr.sprite = sqSprite;
             sr.color = color;
             sr.sortingOrder = 32;
@@ -1679,10 +1969,12 @@ namespace CROW.Boss
             isActing = false;
             isInvulnerable = false;
             isShieldBroken = false;
+            isBossActive = false; // 리셋 시 보스 AI 휴면 상태로 복귀
 
             currentHP = maxHP;
             currentStance = Stance.MeleeBaton;
             stanceTimer = 1.0f;
+            patternsExecutedInCurrentStance = 0;
             closeRangeTimer = 0f;
             attackCooldownTimer = 0.5f;
             facingDirection = -1f;
