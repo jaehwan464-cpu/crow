@@ -48,6 +48,8 @@ namespace CROW.Player
         private bool isAttacking;
         private Coroutine activeAttackRoutine;
         private Coroutine staggerRoutine;
+        private PlayerSkill_DashSlash dashSkill;
+        private MeshRenderer slashMeshRenderer;
 
         private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
         private static readonly int LegacyColorProp = Shader.PropertyToID("_Color");
@@ -67,6 +69,7 @@ namespace CROW.Player
             playerHealth = GetComponent<PlayerHealth>();
             visualFeedback = GetComponent<PlayerVisualFeedback>();
             knockbackReceiver = GetComponent<KnockbackReceiver>();
+            dashSkill = GetComponent<PlayerSkill_DashSlash>();
             controls = new CROW_Controls();
             mainCamera = Camera.main;
 
@@ -119,6 +122,7 @@ namespace CROW.Player
                     slashCol.size = Vector2.one;
                 }
                 var mr = attackSlashEffect.GetComponent<MeshRenderer>();
+                slashMeshRenderer = mr;
                 if (mr != null)
                 {
                     mr.enabled = true;
@@ -185,7 +189,7 @@ namespace CROW.Player
         private void OnAttackPerformed(InputAction.CallbackContext context)
         {
             if (IsInputBlocked) return;
-            var dashSkill = GetComponent<PlayerSkill_DashSlash>();
+            if (dashSkill == null) dashSkill = GetComponent<PlayerSkill_DashSlash>();
             if (dashSkill != null && (dashSkill.IsAiming || dashSkill.IsPostDelay)) return;
             if (playerDodge != null && playerDodge.IsDodging) return;
             if (playerMovement != null && (playerMovement.IsStaggered || playerMovement.IsStunned || !playerMovement.CanMove)) return;
@@ -244,7 +248,7 @@ namespace CROW.Player
             // AttackSlashEffect 활성화 및 회전/위치 설정 (공격 범위 박스 전방 표시)
             if (attackSlashEffect != null)
             {
-                var mr = attackSlashEffect.GetComponent<MeshRenderer>();
+                var mr = slashMeshRenderer != null ? slashMeshRenderer : (slashMeshRenderer = attackSlashEffect.GetComponent<MeshRenderer>());
                 if (mr != null)
                 {
                     mr.enabled = true;

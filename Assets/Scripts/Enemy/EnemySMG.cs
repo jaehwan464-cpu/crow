@@ -363,12 +363,28 @@ namespace CROW.Enemy
             return (Vector2)transform.position + new Vector2(facing * 0.58f, 0.75f);
         }
 
+        private static readonly System.Collections.Generic.List<Projectile> s_ProceduralProjectilePool = new System.Collections.Generic.List<Projectile>(32);
+
         private Projectile SpawnProjectileInstance(Vector2 spawnPos)
         {
+            for (int i = 0; i < s_ProceduralProjectilePool.Count; i++)
+            {
+                Projectile p = s_ProceduralProjectilePool[i];
+                if (p != null && !p.gameObject.activeSelf)
+                {
+                    p.transform.position = spawnPos;
+                    p.gameObject.SetActive(true);
+                    TrailRenderer trCached = p.GetComponent<TrailRenderer>();
+                    if (trCached != null) trCached.Clear();
+                    return p;
+                }
+            }
+
             if (projectilePrefab != null)
             {
                 Projectile spawned = Instantiate(projectilePrefab, spawnPos, Quaternion.identity);
                 spawned.gameObject.SetActive(true);
+                s_ProceduralProjectilePool.Add(spawned);
                 return spawned;
             }
 
@@ -399,7 +415,9 @@ namespace CROW.Enemy
             Hitbox hb = go.AddComponent<Hitbox>();
             hb.Configure(OwnerType.Enemy, AttackType.Projectile, 7f, transform);
 
-            return go.AddComponent<Projectile>();
+            Projectile created = go.AddComponent<Projectile>();
+            s_ProceduralProjectilePool.Add(created);
+            return created;
         }
 
         private void SetLaserSight(bool active)

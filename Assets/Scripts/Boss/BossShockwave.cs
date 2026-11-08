@@ -9,6 +9,7 @@ namespace CROW.Boss
     public class BossShockwave : MonoBehaviour
     {
         private static readonly List<BossShockwave> s_ActiveShockwaves = new List<BossShockwave>(16);
+        private static Material s_SharedShockwaveMaterial;
 
         [Header("Shockwave Settings")]
         public float speed = 6.0f;
@@ -109,6 +110,7 @@ namespace CROW.Boss
 
         public void Initialize(float directionX, float customSpeed = 6.0f, float customLifetime = 1.0f)
         {
+            EnsureVisuals();
             moveDirX = directionX >= 0f ? 1f : -1f;
             speed = customSpeed > 0f ? customSpeed : 6.0f;
             lifetime = customLifetime > 0f ? customLifetime : 1.0f;
@@ -229,11 +231,14 @@ namespace CROW.Boss
             {
                 Shader sh = Shader.Find("Universal Render Pipeline/Unlit");
                 if (sh == null) sh = Shader.Find("Sprites/Default");
-                Material mat = new Material(sh != null ? sh : Shader.Find("Hidden/Internal-Colored"));
-                Color c = new Color(0.2f, 0.88f, 1f, 0.9f);
-                mat.color = c;
-                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
-                mr.sharedMaterial = mat;
+                if (s_SharedShockwaveMaterial == null)
+                {
+                    s_SharedShockwaveMaterial = new Material(sh != null ? sh : Shader.Find("Hidden/Internal-Colored"));
+                    Color c = new Color(0.2f, 0.88f, 1f, 0.9f);
+                    s_SharedShockwaveMaterial.color = c;
+                    if (s_SharedShockwaveMaterial.HasProperty("_BaseColor")) s_SharedShockwaveMaterial.SetColor("_BaseColor", c);
+                }
+                mr.sharedMaterial = s_SharedShockwaveMaterial;
                 mr.sortingOrder = 28;
             }
         }

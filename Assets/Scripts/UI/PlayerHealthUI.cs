@@ -401,7 +401,7 @@ namespace CROW.UI
             }
 
             MeshRenderer mr = shard.GetComponent<MeshRenderer>();
-            mr.material = featherMat;
+            mr.sharedMaterial = featherMat;
             mr.sortingOrder = 48;
 
             shard.transform.position = origin;
@@ -513,7 +513,7 @@ namespace CROW.UI
                 MeshFilter sMf = sockObj.AddComponent<MeshFilter>();
                 sMf.sharedMesh = socketMesh;
                 MeshRenderer sMr = sockObj.AddComponent<MeshRenderer>();
-                sMr.material = featherMat;
+                sMr.sharedMaterial = featherMat;
                 sMr.sortingOrder = 45;
                 sMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 sMr.receiveShadows = false;
@@ -524,7 +524,7 @@ namespace CROW.UI
                 MeshFilter fMf = fillObj.AddComponent<MeshFilter>();
                 fMf.sharedMesh = fillMesh;
                 MeshRenderer fMr = fillObj.AddComponent<MeshRenderer>();
-                fMr.material = featherMat;
+                fMr.sharedMaterial = featherMat;
                 fMr.sortingOrder = 46;
                 fMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 fMr.receiveShadows = false;
@@ -535,7 +535,7 @@ namespace CROW.UI
                 MeshFilter spMf = spineObj.AddComponent<MeshFilter>();
                 spMf.sharedMesh = spineMesh;
                 MeshRenderer spMr = spineObj.AddComponent<MeshRenderer>();
-                spMr.material = featherMat;
+                spMr.sharedMaterial = featherMat;
                 spMr.sortingOrder = 47;
                 spMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 spMr.receiveShadows = false;

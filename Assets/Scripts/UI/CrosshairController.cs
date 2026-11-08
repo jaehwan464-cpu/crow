@@ -75,11 +75,6 @@ namespace CROW.UI
             }
         }
 
-        private void Update()
-        {
-            SyncToMouseWorldPosition();
-        }
-
         private void LateUpdate()
         {
             SyncToMouseWorldPosition();
