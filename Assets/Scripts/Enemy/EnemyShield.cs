@@ -128,8 +128,9 @@ namespace CROW.Enemy
             }
         }
 
-        private void OnDisable()
+        protected override void OnDisable()
         {
+            base.OnDisable();
             OnFacingChanged -= UpdateShieldAndHitboxTransforms;
 
             if (bashHitbox != null)
@@ -174,7 +175,7 @@ namespace CROW.Enemy
                 float verticalDelta = playerTransform != null ? Mathf.Abs(playerTransform.position.y - transform.position.y) : 0f;
                 float chaseMoveDir = GetChaseMoveDirectionX(dirToPlayer);
 
-                if (isClimbingStairs || verticalDelta > 1.2f)
+                if (isClimbingStairs || IsOnDifferentNavigationZone())
                 {
                     turnDelayTimer = 0f;
                     SetFacing(chaseMoveDir);

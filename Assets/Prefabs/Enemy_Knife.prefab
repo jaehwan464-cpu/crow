@@ -395,6 +395,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CROW.Enemy.DummyMeleeEnemy
   hurtboxObject: {fileID: 1259647193066506276}
   spawnPosition: {x: 7, y: 0.04, z: 0}
+  baseJumpForce: 14.5
+  maxJumpHeight: 4.2
+  jumpCooldown: 0.8
   targetMemoryDuration: 3.5
   initialFacingDirection: 1
   attackInterval: 2.5

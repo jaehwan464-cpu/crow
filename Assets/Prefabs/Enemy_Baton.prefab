@@ -506,6 +506,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CROW.Enemy.DummyBatonEnemy
   hurtboxObject: {fileID: 7970879200489033923}
   spawnPosition: {x: 16, y: 0.04, z: 0}
+  baseJumpForce: 14.5
+  maxJumpHeight: 4.2
+  jumpCooldown: 0.8
   targetMemoryDuration: 3.5
   initialFacingDirection: -1
   attackInterval: 2.8

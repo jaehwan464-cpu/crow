@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using CROW.Combat;
 using CROW.Player;
@@ -43,16 +44,89 @@ namespace CROW.Enemy
         protected BoxCollider2D bodyCollider;
         protected KnockbackReceiver knockbackReceiver;
         protected Transform playerTransform;
+        protected PlayerMovement cachedPlayerMovement;
         [SerializeField] protected Vector3 spawnPosition;
         protected LayerMask groundLayer;
         protected CROW.Environment.StairPlatform[] sceneStairs;
         protected bool isClimbingStairs;
+        protected bool stairEntryFromTop;
+        protected bool stairClimbingUp;
         protected CROW.Environment.StairPlatform activeStair;
+        protected CROW.Environment.StairPlatform desiredStair;
+        protected bool desiredStairAscend;
         protected float defaultGravityScale = 3.5f;
+
+        protected static Collider2D[] s_AllSceneOneWays;
+        private readonly List<Collider2D> droppedPlatforms = new List<Collider2D>(4);
+        private float dropThroughTimer = 0f;
+        private float dropThroughCooldownTimer = 0f;
 
         private static readonly RaycastHit2D[] s_GroundHitBuffer = new RaycastHit2D[16];
         private static readonly RaycastHit2D[] s_WallHitBuffer = new RaycastHit2D[16];
         private static readonly Collider2D[] s_PlatformBuffer = new Collider2D[16];
+
+        // --- 2D NavMesh (Floor & Platform Graph) Data Structures ---
+        private enum NavLinkType
+        {
+            AscendStair = 1,
+            DescendStair = 2,
+            JumpOneWay = 3,
+            DropOneWay = 4,
+            DropLedge = 5
+        }
+
+        private struct NavSurfaceNode
+        {
+            public int id;
+            public int floorIndex; // 1: 1F, 2: 2F, 3: 3F
+            public float surfaceY;
+            public float minX;
+            public float maxX;
+        }
+
+        private struct OneWaySpan
+        {
+            public float minX;
+            public float maxX;
+            public float topY;
+            public int upperNodeId;
+            public Collider2D primaryCollider;
+        }
+
+        private struct NavLink
+        {
+            public NavLinkType type;
+            public int fromNode;
+            public int toNode;
+            public float entryMinX;
+            public float entryMaxX;
+            public float exitX;
+            public float cost;
+            public CROW.Environment.StairPlatform stair;
+            public Collider2D platform;
+        }
+
+        private static NavSurfaceNode[] s_NavNodes;
+        private static NavLink[] s_NavLinks;
+        private static bool s_NavMeshBuilt = false;
+        private static float[] s_DijkstraDist = new float[32];
+        private static float[] s_DijkstraPosX = new float[32];
+        private static int[] s_DijkstraFirstLink = new int[32];
+        private static bool[] s_DijkstraVisited = new bool[32];
+
+        protected int lastEnemyNodeId = -1;
+        protected int lastPlayerNodeId = -1;
+
+        [Header("Jump Navigation Settings")]
+        [SerializeField] protected float baseJumpForce = 14.5f;
+        [SerializeField] protected float maxJumpHeight = 4.2f;
+        [SerializeField] protected float jumpCooldown = 0.8f;
+        protected bool isJumping = false;
+        protected float jumpCooldownTimer = 0f;
+        protected bool hasJumpTarget = false;
+        protected Vector2 currentJumpTarget;
+        protected float currentJumpHeightDelta;
+        protected Collider2D currentTargetJumpPlatform;
 
         [Header("Target Tracking Settings")]
         [SerializeField] protected float targetMemoryDuration = 3.5f;
@@ -70,6 +144,8 @@ namespace CROW.Enemy
         public EnemyState CurrentState => currentState;
         public bool IsDead => currentState == EnemyState.Dead;
         public bool IsClimbingStairs => isClimbingStairs;
+        public bool IsJumping => isJumping;
+        public bool IsGrounded => CheckIsGrounded();
         public float FacingDirection => facingDirection;
         public Transform PlayerTransform => playerTransform;
         public float LinearVelocityX => rb != null ? rb.linearVelocity.x : 0f;
@@ -140,6 +216,11 @@ namespace CROW.Enemy
         protected virtual void OnDestroy()
         {
             OnAlertBroadcast -= HandleAlertBroadcast;
+        }
+
+        protected virtual void OnDisable()
+        {
+            RestoreDroppedPlatforms();
         }
 
         protected virtual void HandleAlertBroadcast(Vector2 origin, float radius)
@@ -214,8 +295,856 @@ namespace CROW.Enemy
             }
         }
 
+        public static void CacheOneWayPlatforms()
+        {
+            if (s_AllSceneOneWays == null || s_AllSceneOneWays.Length == 0)
+            {
+                var cols = UnityEngine.Object.FindObjectsByType<Collider2D>(FindObjectsSortMode.None);
+                var list = new List<Collider2D>();
+                for (int i = 0; i < cols.Length; i++)
+                {
+                    var c = cols[i];
+                    if (c != null && c.usedByEffector && !c.isTrigger &&
+                        !CROW.Environment.StairPlatform.IsStairCollider(c) &&
+                        c.GetComponent<CROW.Environment.StairPlatform>() == null)
+                    {
+                        list.Add(c);
+                    }
+                }
+                s_AllSceneOneWays = list.ToArray();
+            }
+        }
+
+        public void BuildNavMeshIfNeeded()
+        {
+            if (s_NavMeshBuilt && s_NavNodes != null && s_NavNodes.Length > 0 && s_NavLinks != null)
+            {
+                return;
+            }
+
+            CacheStairs();
+            CacheOneWayPlatforms();
+
+            var allCols = UnityEngine.Object.FindObjectsByType<Collider2D>(FindObjectsSortMode.None);
+            int gMask = GetGroundLayer().value;
+
+            var rawSurfaces = new List<(float minX, float maxX, float topY)>(64);
+            var rawOneWays = new List<(float minX, float maxX, float topY, Collider2D col)>(32);
+
+            for (int i = 0; i < allCols.Length; i++)
+            {
+                var c = allCols[i];
+                if (c == null || !c.enabled || !c.gameObject.activeInHierarchy || c.isTrigger) continue;
+                if (((1 << c.gameObject.layer) & gMask) == 0) continue;
+                if (CROW.Environment.StairPlatform.IsStairCollider(c) || c.GetComponent<CROW.Environment.StairPlatform>() != null) continue;
+
+                Bounds b = c.bounds;
+                // 천장(Y >= 10.0m) 및 수직 벽면(높이 > 2.0m & 폭 < 1.8m) 제외
+                if (b.max.y >= 10.0f) continue;
+                if (b.size.y > 2.0f && b.size.x < 1.8f) continue;
+
+                rawSurfaces.Add((b.min.x, b.max.x, b.max.y));
+                if (c.usedByEffector)
+                {
+                    rawOneWays.Add((b.min.x, b.max.x, b.max.y, c));
+                }
+            }
+
+            // 1. 수평 보행 표면(NavSurfaceNode) 정렬 및 병합
+            rawSurfaces.Sort((a, b) =>
+            {
+                int cmpY = a.topY.CompareTo(b.topY);
+                return cmpY != 0 ? cmpY : a.minX.CompareTo(b.minX);
+            });
+
+            var mergedNodes = new List<NavSurfaceNode>(16);
+            for (int i = 0; i < rawSurfaces.Count; i++)
+            {
+                var cur = rawSurfaces[i];
+                bool merged = false;
+                for (int j = 0; j < mergedNodes.Count; j++)
+                {
+                    var node = mergedNodes[j];
+                    if (Mathf.Abs(node.surfaceY - cur.topY) <= 0.35f &&
+                        cur.minX <= node.maxX + 0.35f &&
+                        cur.maxX >= node.minX - 0.35f)
+                    {
+                        node.minX = Mathf.Min(node.minX, cur.minX);
+                        node.maxX = Mathf.Max(node.maxX, cur.maxX);
+                        mergedNodes[j] = node;
+                        merged = true;
+                        break;
+                    }
+                }
+
+                if (!merged)
+                {
+                    int fIdx = cur.topY < 1.2f ? 1 : (cur.topY < 5.0f ? 2 : 3);
+                    mergedNodes.Add(new NavSurfaceNode
+                    {
+                        id = mergedNodes.Count,
+                        floorIndex = fIdx,
+                        surfaceY = cur.topY,
+                        minX = cur.minX,
+                        maxX = cur.maxX
+                    });
+                }
+            }
+
+            s_NavNodes = mergedNodes.ToArray();
+
+            // 2. 원웨이 발판 구간(OneWaySpan) 병합
+            rawOneWays.Sort((a, b) =>
+            {
+                int cmpY = a.topY.CompareTo(b.topY);
+                return cmpY != 0 ? cmpY : a.minX.CompareTo(b.minX);
+            });
+
+            var mergedOneWays = new List<OneWaySpan>(16);
+            for (int i = 0; i < rawOneWays.Count; i++)
+            {
+                var cur = rawOneWays[i];
+                bool merged = false;
+                for (int j = 0; j < mergedOneWays.Count; j++)
+                {
+                    var ow = mergedOneWays[j];
+                    if (Mathf.Abs(ow.topY - cur.topY) <= 0.25f &&
+                        cur.minX <= ow.maxX + 0.25f &&
+                        cur.maxX >= ow.minX - 0.25f)
+                    {
+                        ow.minX = Mathf.Min(ow.minX, cur.minX);
+                        ow.maxX = Mathf.Max(ow.maxX, cur.maxX);
+                        mergedOneWays[j] = ow;
+                        merged = true;
+                        break;
+                    }
+                }
+
+                if (!merged)
+                {
+                    int uNode = FindSurfaceNodeContaining((cur.minX + cur.maxX) * 0.5f, cur.topY, 0.5f, 0.5f);
+                    mergedOneWays.Add(new OneWaySpan
+                    {
+                        minX = cur.minX,
+                        maxX = cur.maxX,
+                        topY = cur.topY,
+                        upperNodeId = uNode,
+                        primaryCollider = cur.col
+                    });
+                }
+            }
+
+            // 3. 층간/구역간 이동 링크(NavLink) 생성
+            var links = new List<NavLink>(64);
+
+            // 3-A. 계단 상/하향 링크
+            if (sceneStairs != null)
+            {
+                for (int i = 0; i < sceneStairs.Length; i++)
+                {
+                    var s = sceneStairs[i];
+                    if (s == null || s.StairCollider == null) continue;
+
+                    Bounds sb = s.StairCollider.bounds;
+                    float bottomX = s.BottomEntryX;
+                    float topX = s.AscendDirectionX > 0f ? sb.max.x : sb.min.x;
+
+                    int bNode = FindSurfaceNodeContaining(bottomX, s.BottomY, 1.0f, 0.8f);
+                    int tNode = FindSurfaceNodeContaining(topX, s.TopY, 1.0f, 0.8f);
+
+                    if (bNode >= 0 && tNode >= 0 && bNode != tNode)
+                    {
+                        float stairLen = Vector2.Distance(new Vector2(bottomX, s.BottomY), new Vector2(topX, s.TopY));
+                        links.Add(new NavLink
+                        {
+                            type = NavLinkType.AscendStair,
+                            fromNode = bNode,
+                            toNode = tNode,
+                            entryMinX = bottomX,
+                            entryMaxX = bottomX,
+                            exitX = topX,
+                            cost = stairLen,
+                            stair = s
+                        });
+                        links.Add(new NavLink
+                        {
+                            type = NavLinkType.DescendStair,
+                            fromNode = tNode,
+                            toNode = bNode,
+                            entryMinX = topX,
+                            entryMaxX = topX,
+                            exitX = bottomX,
+                            cost = stairLen,
+                            stair = s
+                        });
+                    }
+                }
+            }
+
+            // 3-B. 원웨이 발판 상향 점프 및 하향 드롭 링크
+            for (int i = 0; i < mergedOneWays.Count; i++)
+            {
+                var ow = mergedOneWays[i];
+                if (ow.upperNodeId < 0) continue;
+
+                var upperNode = s_NavNodes[ow.upperNodeId];
+                // 인접 솔리드 바닥 슬래브 모서리에 머리가 부딪히지 않도록 0.58m 안전 여유 확보
+                float leftMargin = (ow.minX > upperNode.minX + 0.1f) ? 0.58f : 0.35f;
+                float rightMargin = (ow.maxX < upperNode.maxX - 0.1f) ? 0.58f : 0.35f;
+                float midX = (ow.minX + ow.maxX) * 0.5f;
+                float safeMinX = Mathf.Min(ow.minX + leftMargin, midX);
+                float safeMaxX = Mathf.Max(ow.maxX - rightMargin, midX);
+
+                for (int n = 0; n < s_NavNodes.Length; n++)
+                {
+                    if (n == ow.upperNodeId) continue;
+                    var lowerNode = s_NavNodes[n];
+                    float dy = ow.topY - lowerNode.surfaceY;
+                    if (dy <= 0.5f) continue;
+
+                    float overlapMin = Mathf.Max(safeMinX, lowerNode.minX + 0.35f);
+                    float overlapMax = Mathf.Min(safeMaxX, lowerNode.maxX - 0.35f);
+
+                    if (overlapMax >= overlapMin)
+                    {
+                        float testX = (overlapMin + overlapMax) * 0.5f;
+                        // 중간에 다른 층 바닥이 가로막고 있는지 확인 (가장 바로 아래 있는 층만 직결)
+                        if (FindHighestNodeBelow(testX, ow.topY - 0.3f) == n)
+                        {
+                            links.Add(new NavLink
+                            {
+                                type = NavLinkType.DropOneWay,
+                                fromNode = ow.upperNodeId,
+                                toNode = n,
+                                entryMinX = overlapMin,
+                                entryMaxX = overlapMax,
+                                exitX = testX,
+                                cost = dy * 0.8f,
+                                platform = ow.primaryCollider
+                            });
+
+                            if (dy <= maxJumpHeight)
+                            {
+                                links.Add(new NavLink
+                                {
+                                    type = NavLinkType.JumpOneWay,
+                                    fromNode = n,
+                                    toNode = ow.upperNodeId,
+                                    entryMinX = overlapMin,
+                                    entryMaxX = overlapMax,
+                                    exitX = testX,
+                                    cost = dy * 1.15f,
+                                    platform = ow.primaryCollider
+                                });
+                            }
+                        }
+                    }
+                    else if (dy <= maxJumpHeight)
+                    {
+                        // 원웨이 발판 바로 아래가 계단 구멍일 때 인접 평지 모서리에서 대각선 점프/드롭 지원
+                        if (Mathf.Abs(lowerNode.maxX - ow.minX) <= 0.65f)
+                        {
+                            float jumpFromX = lowerNode.maxX - 0.3f;
+                            float landOnX = safeMinX;
+                            links.Add(new NavLink
+                            {
+                                type = NavLinkType.JumpOneWay,
+                                fromNode = n,
+                                toNode = ow.upperNodeId,
+                                entryMinX = jumpFromX,
+                                entryMaxX = jumpFromX,
+                                exitX = landOnX,
+                                cost = dy * 1.25f + 1.0f,
+                                platform = ow.primaryCollider
+                            });
+                            links.Add(new NavLink
+                            {
+                                type = NavLinkType.DropOneWay,
+                                fromNode = ow.upperNodeId,
+                                toNode = n,
+                                entryMinX = safeMinX,
+                                entryMaxX = safeMinX,
+                                exitX = jumpFromX,
+                                cost = dy * 0.9f + 1.0f,
+                                platform = ow.primaryCollider
+                            });
+                        }
+                        else if (Mathf.Abs(lowerNode.minX - ow.maxX) <= 0.65f)
+                        {
+                            float jumpFromX = lowerNode.minX + 0.3f;
+                            float landOnX = safeMaxX;
+                            links.Add(new NavLink
+                            {
+                                type = NavLinkType.JumpOneWay,
+                                fromNode = n,
+                                toNode = ow.upperNodeId,
+                                entryMinX = jumpFromX,
+                                entryMaxX = jumpFromX,
+                                exitX = landOnX,
+                                cost = dy * 1.25f + 1.0f,
+                                platform = ow.primaryCollider
+                            });
+                            links.Add(new NavLink
+                            {
+                                type = NavLinkType.DropOneWay,
+                                fromNode = ow.upperNodeId,
+                                toNode = n,
+                                entryMinX = safeMaxX,
+                                entryMaxX = safeMaxX,
+                                exitX = jumpFromX,
+                                cost = dy * 0.9f + 1.0f,
+                                platform = ow.primaryCollider
+                            });
+                        }
+                    }
+                }
+            }
+
+            // 3-C. 단차/절벽 낙하(DropLedge) 링크
+            for (int u = 0; u < s_NavNodes.Length; u++)
+            {
+                var upper = s_NavNodes[u];
+                if (upper.floorIndex <= 1) continue;
+
+                // 좌측 끝단 낙하
+                float leftDropX = upper.minX - 0.45f;
+                int leftLower = FindHighestNodeBelow(leftDropX, upper.surfaceY - 0.3f);
+                if (leftLower >= 0 && leftLower != u && !HasStairAtEdge(upper.minX, upper.surfaceY))
+                {
+                    float dy = upper.surfaceY - s_NavNodes[leftLower].surfaceY;
+                    links.Add(new NavLink
+                    {
+                        type = NavLinkType.DropLedge,
+                        fromNode = u,
+                        toNode = leftLower,
+                        entryMinX = upper.minX + 0.2f,
+                        entryMaxX = upper.minX + 0.2f,
+                        exitX = leftDropX,
+                        cost = dy * 0.9f + 0.5f
+                    });
+                }
+
+                // 우측 끝단 낙하
+                float rightDropX = upper.maxX + 0.45f;
+                int rightLower = FindHighestNodeBelow(rightDropX, upper.surfaceY - 0.3f);
+                if (rightLower >= 0 && rightLower != u && !HasStairAtEdge(upper.maxX, upper.surfaceY))
+                {
+                    float dy = upper.surfaceY - s_NavNodes[rightLower].surfaceY;
+                    links.Add(new NavLink
+                    {
+                        type = NavLinkType.DropLedge,
+                        fromNode = u,
+                        toNode = rightLower,
+                        entryMinX = upper.maxX - 0.2f,
+                        entryMaxX = upper.maxX - 0.2f,
+                        exitX = rightDropX,
+                        cost = dy * 0.9f + 0.5f
+                    });
+                }
+            }
+
+            s_NavLinks = links.ToArray();
+            s_NavMeshBuilt = true;
+        }
+
+        private bool HasStairAtEdge(float edgeX, float edgeY)
+        {
+            if (sceneStairs == null) return false;
+            for (int i = 0; i < sceneStairs.Length; i++)
+            {
+                var s = sceneStairs[i];
+                if (s == null || s.StairCollider == null) continue;
+                Bounds sb = s.StairCollider.bounds;
+                float topX = s.AscendDirectionX > 0f ? sb.max.x : sb.min.x;
+                if (Mathf.Abs(topX - edgeX) <= 0.6f && Mathf.Abs(s.TopY - edgeY) <= 0.6f) return true;
+                if (Mathf.Abs(s.BottomEntryX - edgeX) <= 0.6f && Mathf.Abs(s.BottomY - edgeY) <= 0.6f) return true;
+            }
+            return false;
+        }
+
+        private static int FindSurfaceNodeContaining(float x, float y, float tolX, float tolY)
+        {
+            if (s_NavNodes == null) return -1;
+            int best = -1;
+            float bestDist = float.MaxValue;
+            for (int i = 0; i < s_NavNodes.Length; i++)
+            {
+                var n = s_NavNodes[i];
+                if (Mathf.Abs(n.surfaceY - y) <= tolY && x >= n.minX - tolX && x <= n.maxX + tolX)
+                {
+                    float d = Mathf.Abs(n.surfaceY - y);
+                    if (d < bestDist)
+                    {
+                        bestDist = d;
+                        best = i;
+                    }
+                }
+            }
+            return best;
+        }
+
+        private static int FindHighestNodeBelow(float x, float maxY)
+        {
+            if (s_NavNodes == null) return -1;
+            int best = -1;
+            float highestY = float.MinValue;
+            for (int i = 0; i < s_NavNodes.Length; i++)
+            {
+                var n = s_NavNodes[i];
+                if (n.surfaceY <= maxY && x >= n.minX - 0.35f && x <= n.maxX + 0.35f)
+                {
+                    if (n.surfaceY > highestY)
+                    {
+                        highestY = n.surfaceY;
+                        best = i;
+                    }
+                }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// 액터(플레이어 또는 적)의 발 좌표를 기준으로 현재 속한 층/구역 노드(NavSurfaceNode) 인덱스를 반환합니다.
+        /// 제자리 점프 중일 때도 발 아래 가장 가까운 바닥 노드를 인식하여 허위 층 변경을 방지합니다.
+        /// </summary>
+        private int GetNodeForActor(Vector2 feetPos, ref int lastNodeId)
+        {
+            BuildNavMeshIfNeeded();
+            if (s_NavNodes == null || s_NavNodes.Length == 0) return -1;
+
+            // 1) 발 바로 아래(feetPos.y + 0.45m 이하)에 존재하는 가장 높은 보행 표면 탐색
+            int bestBelow = FindHighestNodeBelow(feetPos.x, feetPos.y + 0.45f);
+            if (bestBelow >= 0)
+            {
+                lastNodeId = bestBelow;
+                return bestBelow;
+            }
+
+            // 2) 만약 계단 구멍 위 허공 등을 지나는 중이라면 이전 유효 노드 또는 가장 가까운 노드 반환
+            if (lastNodeId >= 0 && lastNodeId < s_NavNodes.Length)
+            {
+                var prev = s_NavNodes[lastNodeId];
+                if (Mathf.Abs(feetPos.y - prev.surfaceY) <= 3.2f &&
+                    feetPos.x >= prev.minX - 2.5f && feetPos.x <= prev.maxX + 2.5f)
+                {
+                    return lastNodeId;
+                }
+            }
+
+            int closest = 0;
+            float bestScore = float.MaxValue;
+            for (int i = 0; i < s_NavNodes.Length; i++)
+            {
+                var n = s_NavNodes[i];
+                float dx = feetPos.x < n.minX ? (n.minX - feetPos.x) : (feetPos.x > n.maxX ? (feetPos.x - n.maxX) : 0f);
+                float dy = Mathf.Abs(feetPos.y - n.surfaceY) * 2.5f;
+                float score = dx + dy;
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    closest = i;
+                }
+            }
+            lastNodeId = closest;
+            return closest;
+        }
+
+        /// <summary>
+        /// 플레이어가 현재 계단에 위치해 있는지 판별합니다.
+        /// </summary>
+        public bool TryGetPlayerStair(out CROW.Environment.StairPlatform playerStair)
+        {
+            playerStair = null;
+            FindPlayerIfNeeded();
+            if (playerTransform == null) return false;
+
+            if (cachedPlayerMovement == null)
+            {
+                cachedPlayerMovement = playerTransform.GetComponent<PlayerMovement>();
+            }
+
+            if (cachedPlayerMovement != null && cachedPlayerMovement.IsClimbingStairs && cachedPlayerMovement.ActiveStair != null)
+            {
+                playerStair = cachedPlayerMovement.ActiveStair;
+                return true;
+            }
+
+            // 계단 경사면 중간에 서 있는 경우도 계단 위치로 인식
+            CacheStairs();
+            if (sceneStairs != null)
+            {
+                Vector2 pPos = playerTransform.position;
+                for (int i = 0; i < sceneStairs.Length; i++)
+                {
+                    var s = sceneStairs[i];
+                    if (s == null || s.StairCollider == null) continue;
+                    Bounds sb = s.StairCollider.bounds;
+                    if (pPos.x >= sb.min.x + 0.3f && pPos.x <= sb.max.x - 0.3f &&
+                        pPos.y > s.BottomY + 0.35f && pPos.y < s.TopY - 0.35f)
+                    {
+                        float surfY = s.GetSurfaceYAt(pPos.x);
+                        if (Mathf.Abs(pPos.y - surfY) <= 0.35f)
+                        {
+                            playerStair = s;
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 플레이어와 적이 서로 다른 층/구역(또는 다른 계단 상태)에 있어 내비게이션 경로 이동이 필요한지 반환합니다.
+        /// - 플레이어가 계단에 있으면: 적도 같은 계단에서 근접한 경우가 아니면 경로 추적 수행
+        /// - 플레이어가 일반 층에 있으면: 층/구역 노드(NavSurfaceNode)가 다를 때 경로 추적 수행 (동일 층 제자리 점프 시에는 동일 층 유지)
+        /// </summary>
+        public bool IsOnDifferentNavigationZone()
+        {
+            FindPlayerIfNeeded();
+            if (playerTransform == null) return false;
+
+            if (TryGetPlayerStair(out var playerStair))
+            {
+                if (isClimbingStairs && activeStair == playerStair)
+                {
+                    return Mathf.Abs(playerTransform.position.y - transform.position.y) > 1.1f;
+                }
+                return true;
+            }
+
+            if (isClimbingStairs || (isJumping && hasJumpTarget) || dropThroughTimer > 0f)
+            {
+                return true;
+            }
+
+            int enemyNode = GetNodeForActor(transform.position, ref lastEnemyNodeId);
+            int playerNode = GetNodeForActor(playerTransform.position, ref lastPlayerNodeId);
+            if (enemyNode < 0 || playerNode < 0)
+            {
+                return Mathf.Abs(playerTransform.position.y - transform.position.y) > 1.0f;
+            }
+
+            return enemyNode != playerNode;
+        }
+
+        /// <summary>
+        /// 2D NavMesh 그래프 상에서 Dijkstra 최단 경로 탐색을 수행하여 현재 노드에서 취해야 할 첫 번째 링크 인덱스를 반환합니다.
+        /// </summary>
+        private int FindBestLinkOnNavMesh(int startNode, float startX, int targetNode, float targetX)
+        {
+            if (s_NavNodes == null || s_NavLinks == null) return -1;
+            int nCount = s_NavNodes.Length;
+            if (startNode < 0 || startNode >= nCount || targetNode < 0 || targetNode >= nCount) return -1;
+            if (startNode == targetNode) return -1;
+
+            if (s_DijkstraDist.Length < nCount)
+            {
+                s_DijkstraDist = new float[nCount + 8];
+                s_DijkstraPosX = new float[nCount + 8];
+                s_DijkstraFirstLink = new int[nCount + 8];
+                s_DijkstraVisited = new bool[nCount + 8];
+            }
+
+            for (int i = 0; i < nCount; i++)
+            {
+                s_DijkstraDist[i] = float.MaxValue;
+                s_DijkstraPosX[i] = 0f;
+                s_DijkstraFirstLink[i] = -1;
+                s_DijkstraVisited[i] = false;
+            }
+
+            s_DijkstraDist[startNode] = 0f;
+            s_DijkstraPosX[startNode] = startX;
+
+            for (int iter = 0; iter < nCount; iter++)
+            {
+                int u = -1;
+                float bestD = float.MaxValue;
+                for (int i = 0; i < nCount; i++)
+                {
+                    if (!s_DijkstraVisited[i] && s_DijkstraDist[i] < bestD)
+                    {
+                        bestD = s_DijkstraDist[i];
+                        u = i;
+                    }
+                }
+
+                if (u < 0 || u == targetNode) break;
+                s_DijkstraVisited[u] = true;
+
+                float curX = s_DijkstraPosX[u];
+                for (int l = 0; l < s_NavLinks.Length; l++)
+                {
+                    var link = s_NavLinks[l];
+                    if (link.fromNode != u) continue;
+
+                    int v = link.toNode;
+                    if (v < 0 || v >= nCount) continue;
+
+                    float refX = (v == targetNode) ? targetX : (curX + targetX) * 0.5f;
+                    float entryX = Mathf.Clamp(refX, link.entryMinX, link.entryMaxX);
+                    float exitX = (link.entryMinX < link.entryMaxX) ? entryX : link.exitX;
+
+                    float walkCost = Mathf.Abs(curX - entryX);
+                    float newDist = s_DijkstraDist[u] + walkCost + link.cost;
+                    if (v == targetNode)
+                    {
+                        newDist += Mathf.Abs(targetX - exitX);
+                    }
+
+                    if (newDist < s_DijkstraDist[v])
+                    {
+                        s_DijkstraDist[v] = newDist;
+                        s_DijkstraPosX[v] = exitX;
+                        s_DijkstraFirstLink[v] = (u == startNode) ? l : s_DijkstraFirstLink[u];
+                    }
+                }
+            }
+
+            return s_DijkstraFirstLink[targetNode];
+        }
+
+        public Collider2D GetCurrentOneWayPlatform()
+        {
+            EnsureComponents();
+            if (bodyCollider == null) return null;
+
+            Vector2 scanCenter = (Vector2)transform.position + new Vector2(0f, 0.05f);
+            Vector2 scanSize = new Vector2(bodyCollider.size.x + 0.1f, 0.5f);
+            int count = Physics2D.OverlapBoxNonAlloc(scanCenter, scanSize, 0f, s_PlatformBuffer, GetGroundLayer());
+            for (int i = 0; i < count; i++)
+            {
+                Collider2D col = s_PlatformBuffer[i];
+                if (col == null || col == bodyCollider || col.isTrigger) continue;
+                if (col.usedByEffector && !CROW.Environment.StairPlatform.IsStairCollider(col))
+                {
+                    return col;
+                }
+            }
+            return null;
+        }
+
+        public bool TryDropThroughPlatform()
+        {
+            EnsureComponents();
+            if (bodyCollider == null) return false;
+            if (dropThroughTimer > 0f) return true;
+
+            Vector2 scanCenter = (Vector2)transform.position + new Vector2(0f, 0.05f);
+            Vector2 directScanSize = new Vector2(bodyCollider.size.x + 0.2f, 0.5f);
+            int count = Physics2D.OverlapBoxNonAlloc(scanCenter, directScanSize, 0f, s_PlatformBuffer, GetGroundLayer());
+
+            bool foundDropTarget = false;
+            for (int i = 0; i < count; i++)
+            {
+                Collider2D col = s_PlatformBuffer[i];
+                if (col == null || col == bodyCollider || col.isTrigger || col.transform.IsChildOf(transform)) continue;
+                if (col.usedByEffector && !CROW.Environment.StairPlatform.IsStairCollider(col))
+                {
+                    IgnorePlatformTemporarily(col);
+                    foundDropTarget = true;
+                }
+            }
+
+            if (!foundDropTarget) return false;
+
+            Vector2 adjacentScanSize = new Vector2(bodyCollider.size.x + 2.5f, 0.5f);
+            int adjCount = Physics2D.OverlapBoxNonAlloc(scanCenter, adjacentScanSize, 0f, s_PlatformBuffer, GetGroundLayer());
+            for (int i = 0; i < adjCount; i++)
+            {
+                Collider2D adjCol = s_PlatformBuffer[i];
+                if (adjCol != null && adjCol != bodyCollider && !adjCol.isTrigger &&
+                    adjCol.usedByEffector && !CROW.Environment.StairPlatform.IsStairCollider(adjCol))
+                {
+                    IgnorePlatformTemporarily(adjCol);
+                }
+            }
+
+            dropThroughTimer = 0.55f;
+            dropThroughCooldownTimer = 1.0f;
+
+            if (rb != null)
+            {
+                rb.gravityScale = defaultGravityScale;
+                rb.linearVelocity = new Vector2(rb.linearVelocity.x, Mathf.Min(rb.linearVelocity.y, -4.0f));
+            }
+
+            return true;
+        }
+
+        private void IgnorePlatformTemporarily(Collider2D platformCol)
+        {
+            if (platformCol == null || bodyCollider == null) return;
+            Physics2D.IgnoreCollision(bodyCollider, platformCol, true);
+            if (!droppedPlatforms.Contains(platformCol))
+            {
+                droppedPlatforms.Add(platformCol);
+            }
+        }
+
+        public void UpdateDropThroughTimer()
+        {
+            if (dropThroughCooldownTimer > 0f)
+            {
+                dropThroughCooldownTimer -= Time.deltaTime;
+            }
+
+            if (dropThroughTimer > 0f)
+            {
+                dropThroughTimer -= Time.deltaTime;
+
+                if (droppedPlatforms.Count > 0)
+                {
+                    float feetY = transform.position.y;
+                    bool allBelow = true;
+                    for (int i = 0; i < droppedPlatforms.Count; i++)
+                    {
+                        if (droppedPlatforms[i] != null && feetY >= droppedPlatforms[i].bounds.min.y - 0.1f)
+                        {
+                            allBelow = false;
+                            break;
+                        }
+                    }
+                    if (allBelow && dropThroughTimer < 0.35f)
+                    {
+                        RestoreDroppedPlatforms();
+                        return;
+                    }
+                }
+
+                if (dropThroughTimer <= 0f)
+                {
+                    RestoreDroppedPlatforms();
+                }
+            }
+        }
+
+        public void RestoreDroppedPlatforms()
+        {
+            if (bodyCollider != null && droppedPlatforms.Count > 0)
+            {
+                for (int i = 0; i < droppedPlatforms.Count; i++)
+                {
+                    if (droppedPlatforms[i] != null)
+                    {
+                        Physics2D.IgnoreCollision(bodyCollider, droppedPlatforms[i], false);
+                    }
+                }
+            }
+            droppedPlatforms.Clear();
+            dropThroughTimer = 0f;
+        }
+
+        public bool CheckIsGrounded()
+        {
+            if (isClimbingStairs) return true;
+            EnsureComponents();
+            if (bodyCollider == null) return false;
+
+            Vector2 boxCenter = new Vector2(bodyCollider.bounds.center.x, bodyCollider.bounds.min.y - 0.04f);
+            Vector2 boxSize = new Vector2(bodyCollider.size.x * 0.85f, 0.16f);
+
+            int count = Physics2D.OverlapBoxNonAlloc(boxCenter, boxSize, 0f, s_PlatformBuffer, GetGroundLayer());
+            for (int i = 0; i < count; i++)
+            {
+                var col = s_PlatformBuffer[i];
+                if (col == null || col == bodyCollider || col.isTrigger) continue;
+                if (droppedPlatforms.Contains(col)) continue;
+                if (Physics2D.GetIgnoreCollision(bodyCollider, col)) continue;
+
+                // 원웨이 발판을 위로 뚫고 점프 상승 중일 때는 착지로 오인하지 않음
+                if (col.usedByEffector && !CROW.Environment.StairPlatform.IsStairCollider(col))
+                {
+                    if (rb != null && rb.linearVelocity.y > 0.2f) continue;
+                }
+
+                return true;
+            }
+            return false;
+        }
+
+        public bool HasSolidCeilingAbove(float checkDist)
+        {
+            EnsureComponents();
+            if (bodyCollider == null) return false;
+
+            float halfW = bodyCollider.size.x * 0.44f;
+            float topY = bodyCollider.bounds.max.y + 0.05f;
+            float centerX = bodyCollider.bounds.center.x;
+            float castDist = Mathf.Max(checkDist - bodyCollider.size.y, 0.5f);
+            LayerMask mask = GetGroundLayer();
+
+            for (int r = -1; r <= 1; r++)
+            {
+                Vector2 origin = new Vector2(centerX + r * halfW, topY);
+                int hitCount = Physics2D.RaycastNonAlloc(origin, Vector2.up, s_WallHitBuffer, castDist, mask);
+                for (int i = 0; i < hitCount; i++)
+                {
+                    var hit = s_WallHitBuffer[i];
+                    if (hit.collider == null || hit.collider == bodyCollider || hit.collider.isTrigger) continue;
+                    if (droppedPlatforms.Contains(hit.collider)) continue;
+                    if (Physics2D.GetIgnoreCollision(bodyCollider, hit.collider)) continue;
+
+                    // 원웨이 발판 및 계단은 관통 통과 가능하므로 솔리드 천장이 아님
+                    if (hit.collider.usedByEffector) continue;
+                    if (CROW.Environment.StairPlatform.IsStairCollider(hit.collider) ||
+                        hit.collider.GetComponent<CROW.Environment.StairPlatform>() != null) continue;
+
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public bool TryJump(float targetHeightDelta, float targetHorizontalVelocity)
+        {
+            if (isClimbingStairs) return false;
+            if (jumpCooldownTimer > 0f) return false;
+            if (!CheckIsGrounded()) return false;
+
+            EnsureComponents();
+            if (rb == null) return false;
+
+            // 도달 목표 높이에 안전 여유치 0.45m를 더해 상부 발판 상단면을 확실히 넘도록 체공 포물선 산출
+            float neededHeight = Mathf.Clamp(targetHeightDelta + 0.45f, 1.2f, maxJumpHeight + 0.45f);
+            float gravity = Mathf.Abs(Physics2D.gravity.y * defaultGravityScale);
+            if (gravity <= 0.01f) gravity = 34.335f;
+
+            float vy = Mathf.Sqrt(2f * gravity * neededHeight);
+            vy = Mathf.Clamp(vy, 11.5f, 17.5f);
+
+            isJumping = true;
+            jumpCooldownTimer = jumpCooldown;
+
+            rb.gravityScale = defaultGravityScale;
+            rb.linearVelocity = new Vector2(targetHorizontalVelocity, vy);
+            return true;
+        }
+
+        public void UpdateJumpState()
+        {
+            if (jumpCooldownTimer > 0f)
+            {
+                jumpCooldownTimer -= Time.deltaTime;
+            }
+
+            if (isJumping && rb != null && rb.linearVelocity.y <= 0.05f)
+            {
+                if (CheckIsGrounded())
+                {
+                    isJumping = false;
+                    hasJumpTarget = false;
+                    currentTargetJumpPlatform = null;
+                }
+            }
+        }
+
         public void UpdateStairCollisions()
         {
+            UpdateDropThroughTimer();
+            UpdateJumpState();
             EnsureComponents();
             BoxCollider2D col = bodyCollider;
             if (col == null) return;
@@ -232,53 +1161,51 @@ namespace CROW.Enemy
 
             FindPlayerIfNeeded();
             bool hasTarget = (currentState == EnemyState.Chase) || (targetMemoryTimer > 0f);
-            bool playerIsHigher = playerTransform != null && (playerTransform.position.y > feetPos.y + 0.35f);
-            bool playerIsLower = playerTransform != null && (playerTransform.position.y < feetPos.y - 0.35f);
-            bool shouldTryClimb = (playerIsHigher || isClimbingStairs) && hasTarget;
 
             if (activeStair == null)
             {
-                if (stairMountCooldownTimer > 0f) return;
-
-                for (int i = 0; i < sceneStairs.Length; i++)
+                if (stairMountCooldownTimer <= 0f && hasTarget && desiredStair != null && desiredStair.StairCollider != null)
                 {
-                    var stair = sceneStairs[i];
-                    if (stair == null || stair.StairCollider == null) continue;
-
-                    float ascendDir = stair.AscendDirectionX;
-                    Bounds sBounds = stair.StairCollider.bounds;
+                    float ascendDir = desiredStair.AscendDirectionX;
+                    Bounds sBounds = desiredStair.StairCollider.bounds;
                     float topEntryX = ascendDir > 0f ? sBounds.max.x : sBounds.min.x;
+                    float bottomEntryX = desiredStair.BottomEntryX;
 
-                    // 1) 아래에서 위로 탑승
-                    bool nearBottomEntry = stair.IsNearBottomEntry(feetPos, ascendDir);
-                    if (shouldTryClimb && nearBottomEntry)
+                    if (desiredStairAscend)
                     {
-                        isClimbingStairs = true;
-                        activeStair = stair;
-
-                        // 계단 표면 위로 즉시 스냅 (계단 밑에 파묻히거나 매달리는 현상 원천 차단)
-                        float surfaceY = stair.GetSurfaceYAt(transform.position.x);
-                        if (transform.position.y < surfaceY)
+                        // 하단 입구(BottomEntryX ± 0.55m)에 정확히 도달했을 때 상향 탑승
+                        if (Mathf.Abs(feetPos.x - bottomEntryX) <= 0.55f && Mathf.Abs(feetPos.y - desiredStair.BottomY) <= 0.65f)
                         {
-                            transform.position = new Vector3(transform.position.x, surfaceY, transform.position.z);
-                            if (rb != null) rb.position = transform.position;
+                            isClimbingStairs = true;
+                            activeStair = desiredStair;
+                            stairEntryFromTop = false;
+                            stairClimbingUp = true;
+
+                            float surfaceY = desiredStair.GetSurfaceYAt(transform.position.x);
+                            if (transform.position.y < surfaceY)
+                            {
+                                transform.position = new Vector3(transform.position.x, surfaceY, transform.position.z);
+                                if (rb != null) rb.position = transform.position;
+                            }
                         }
-                        break;
                     }
-
-                    // 2) 위에서 아래로 탑승 (플레이어가 아래층에 있고 적이 상단 진입구 근처일 때)
-                    bool nearTopEntry = Mathf.Abs(feetPos.x - topEntryX) <= 1.5f && Mathf.Abs(feetPos.y - stair.TopY) <= 0.6f;
-                    if (playerIsLower && nearTopEntry && hasTarget)
+                    else
                     {
-                        isClimbingStairs = true;
-                        activeStair = stair;
-                        float surfaceY = stair.GetSurfaceYAt(transform.position.x);
-                        if (transform.position.y < surfaceY)
+                        // 상단 입구(topEntryX ± 0.55m)에 정확히 도달했을 때 하향 탑승
+                        if (Mathf.Abs(feetPos.x - topEntryX) <= 0.55f && Mathf.Abs(feetPos.y - desiredStair.TopY) <= 0.65f)
                         {
-                            transform.position = new Vector3(transform.position.x, surfaceY, transform.position.z);
-                            if (rb != null) rb.position = transform.position;
+                            isClimbingStairs = true;
+                            activeStair = desiredStair;
+                            stairEntryFromTop = true;
+                            stairClimbingUp = false;
+
+                            float surfaceY = desiredStair.GetSurfaceYAt(transform.position.x);
+                            if (transform.position.y < surfaceY)
+                            {
+                                transform.position = new Vector3(transform.position.x, surfaceY, transform.position.z);
+                                if (rb != null) rb.position = transform.position;
+                            }
                         }
-                        break;
                     }
                 }
             }
@@ -293,17 +1220,21 @@ namespace CROW.Enemy
                 float backEdgeX = feetPos.x - ascendDir * halfWidth;
                 float vx = rb != null ? rb.linearVelocity.x : 0f;
 
-                // 1) 상단 착지 판정 (위로 등판 중이고 상단에 도달한 경우)
-                bool movingUp = vx * ascendDir >= -0.05f;
-                bool reachedTop = movingUp && (feetPos.y >= activeStair.TopY - 0.25f) && ((leadEdgeX - topEntryX) * ascendDir >= -0.1f);
+                if (stairEntryFromTop && feetPos.y < activeStair.TopY - 0.4f)
+                {
+                    stairEntryFromTop = false;
+                }
 
-                // 2) 하단 착지 판정 (아래로 하강 중이고 하단 입구에 도달한 경우)
-                bool movingDown = vx * ascendDir <= 0.05f;
+                // 1) 상단 착지 판정
+                bool movingUp = vx * ascendDir >= 0.15f;
+                bool reachedTop = !stairEntryFromTop && movingUp && (feetPos.y >= activeStair.TopY - 0.25f) && ((leadEdgeX - topEntryX) * ascendDir >= -0.1f);
+
+                // 2) 하단 착지 판정
+                bool movingDown = vx * ascendDir <= -0.15f;
                 bool reachedBottom = movingDown && (feetPos.y <= activeStair.BottomY + 0.15f) && ((backEdgeX - bottomEntryX) * ascendDir <= 0.1f);
 
                 bool horizontallyInStair = (feetPos.x >= sBounds.min.x - 0.6f && feetPos.x <= sBounds.max.x + 0.6f);
 
-                // 상단 착지 완료 처리: 2층/3층 바닥면 위로 안전하게 착지 및 중력/수직속도 복구
                 if (reachedTop)
                 {
                     float dismountX = topEntryX + ascendDir * (halfWidth + 0.15f);
@@ -315,10 +1246,11 @@ namespace CROW.Enemy
                         rb.gravityScale = defaultGravityScale;
                     }
                     isClimbingStairs = false;
+                    stairEntryFromTop = false;
                     activeStair = null;
-                    stairMountCooldownTimer = 0.4f;
+                    desiredStair = null;
+                    stairMountCooldownTimer = 0.35f;
                 }
-                // 하단 착지 완료 처리: 1층 바닥면 위로 안전하게 착지 및 중력/수직속도 복구
                 else if (reachedBottom)
                 {
                     float dismountX = bottomEntryX - ascendDir * (halfWidth + 0.15f);
@@ -330,8 +1262,10 @@ namespace CROW.Enemy
                         rb.gravityScale = defaultGravityScale;
                     }
                     isClimbingStairs = false;
+                    stairEntryFromTop = false;
                     activeStair = null;
-                    stairMountCooldownTimer = 0.4f;
+                    desiredStair = null;
+                    stairMountCooldownTimer = 0.35f;
                 }
                 else if (!horizontallyInStair && !activeStair.IsNearBottomEntry(feetPos, ascendDir))
                 {
@@ -341,6 +1275,7 @@ namespace CROW.Enemy
                         rb.linearVelocity = new Vector2(rb.linearVelocity.x, 0f);
                     }
                     isClimbingStairs = false;
+                    stairEntryFromTop = false;
                     activeStair = null;
                     stairMountCooldownTimer = 0.3f;
                 }
@@ -355,18 +1290,19 @@ namespace CROW.Enemy
                 Physics2D.IgnoreCollision(col, stair.StairCollider, !shouldCollide);
             }
 
-            // 4) 상단 착지 바닥(Floor 슬래브) 모서리 및 One-Way 관통 발판 걸림 방지
-            // 계단 등판 중 적의 발 높이가 아직 바닥 상단면에 도달하지 않았으면 충돌 일시 무시하여 수직 벽면 끼임 완전 차단
-            Vector2 scanSize = new Vector2(col.size.x + 3.0f, col.size.y + 2.5f);
+            // 상단 착지 바닥 모서리 및 원웨이 점프 상승 중 관통 보장
+            Vector2 scanSize = new Vector2(col.size.x + 3.0f, col.size.y + 4.5f);
             int platCount = Physics2D.OverlapBoxNonAlloc(transform.position, scanSize, 0f, s_PlatformBuffer, GetGroundLayer());
             for (int p = 0; p < platCount; p++)
             {
                 var plat = s_PlatformBuffer[p];
                 if (plat == null || plat == col || plat.isTrigger) continue;
-                if (!CROW.Environment.StairPlatform.IsStairCollider(plat))
+                if (droppedPlatforms.Contains(plat)) continue;
+                if (!CROW.Environment.StairPlatform.IsStairCollider(plat) && plat.GetComponent<CROW.Environment.StairPlatform>() == null)
                 {
-                    bool belowPlatformTop = isClimbingStairs && (feetPos.y < plat.bounds.max.y - 0.05f);
-                    Physics2D.IgnoreCollision(col, plat, belowPlatformTop);
+                    bool ignoreForStair = isClimbingStairs && (feetPos.y < plat.bounds.max.y - 0.05f);
+                    bool ignoreForOneWayJump = isJumping && hasJumpTarget && plat.usedByEffector && (feetPos.y < plat.bounds.max.y - 0.02f);
+                    Physics2D.IgnoreCollision(col, plat, ignoreForStair || ignoreForOneWayJump);
                 }
             }
         }
@@ -383,15 +1319,12 @@ namespace CROW.Enemy
                 float currentVx = targetVx;
 
                 // 30도 경사면 탄젠트 비율: tan(30°) ≈ 0.577350269f
-                // currentVx 부호에 따라 올라갈 때는 targetVy > 0, 내려갈 때는 targetVy < 0으로 양방향 등판/하강 자연 지원
                 float slopeRatio = ascendDir * 0.577350269f;
                 float targetVy = currentVx * slopeRatio;
 
-                // 계단 표면 높이 추종 (스프링 P-Controller 속도 보정으로 물리 스냅 떨림 0% 달성)
                 float surfaceY = activeStair.GetSurfaceYAt(transform.position.x);
                 float yError = surfaceY - transform.position.y;
 
-                // 극심한 관통(0.35m 초과) 시에만 안전 스냅, 평상시에는 속도 보정만으로 부드럽게 흡수하여 화면 진동/지터링 원천 제거
                 if (yError > 0.35f || yError < -0.45f)
                 {
                     transform.position = new Vector3(transform.position.x, surfaceY, transform.position.z);
@@ -405,7 +1338,44 @@ namespace CROW.Enemy
             else
             {
                 rb.gravityScale = defaultGravityScale;
+
+                // 상향 점프 도약 및 낭떠러지 도약 체크
+                CheckAndExecuteChaseJump(targetVx);
+
                 rb.linearVelocity = new Vector2(targetVx, rb.linearVelocity.y);
+            }
+        }
+
+        private void CheckAndExecuteChaseJump(float targetVx)
+        {
+            if (isClimbingStairs) return;
+            if (jumpCooldownTimer > 0f) return;
+            if (!CheckIsGrounded()) return;
+
+            // 1) NavMesh가 지정한 목표 상부 발판/점프 지점을 향한 도약
+            if (hasJumpTarget)
+            {
+                float distX = Mathf.Abs(transform.position.x - currentJumpTarget.x);
+                if (distX <= 0.35f)
+                {
+                    if (!HasSolidCeilingAbove(currentJumpHeightDelta))
+                    {
+                        float dxToTarget = currentJumpTarget.x - transform.position.x;
+                        float jumpVx = Mathf.Abs(dxToTarget) > 0.1f ? Mathf.Sign(dxToTarget) * 1.5f : 0f;
+                        TryJump(currentJumpHeightDelta, jumpVx);
+                        return;
+                    }
+                }
+            }
+
+            // 2) 동일 층 추격 중 낭떠러지/발판 틈새를 마주쳤을 때 도약 점프
+            if (currentState == EnemyState.Chase && !hasJumpTarget && desiredStair == null && Mathf.Abs(targetVx) > 0.2f)
+            {
+                float dir = Mathf.Sign(targetVx);
+                if (!HasGroundAhead(dir, 0.4f, 0.8f))
+                {
+                    TryJump(1.2f, targetVx);
+                }
             }
         }
 
@@ -414,123 +1384,187 @@ namespace CROW.Enemy
             FindPlayerIfNeeded();
             if (playerTransform == null) return FacingDirection;
 
-            float dy = playerTransform.position.y - transform.position.y;
-            float dx = playerTransform.position.x - transform.position.x;
+            BuildNavMeshIfNeeded();
 
+            Vector2 playerPos = playerTransform.position;
+            Vector2 enemyPos = transform.position;
+            float dx = playerPos.x - enemyPos.x;
+            float dy = playerPos.y - enemyPos.y;
+
+            bool playerOnStair = TryGetPlayerStair(out var playerStair);
+
+            // 1. 이미 계단 등판/하강 중인 경우
             if (activeStair != null && isClimbingStairs)
             {
+                hasJumpTarget = false;
+                currentTargetJumpPlatform = null;
                 float ascendDir = activeStair.AscendDirectionX;
 
-                // 1) 플레이어가 적보다 명확히 아래에 있는 경우 -> 즉시 뒤돌아 계단 하강!
-                if (dy < -0.35f)
+                // 플레이어가 현재 적과 동일한 계단에 위치해 있으면: 플레이어의 위치(높이/X좌표)를 직접 추적
+                if (playerOnStair && playerStair == activeStair)
                 {
-                    return -ascendDir;
-                }
-                // 2) 플레이어가 적보다 명확히 위에 있는 경우 -> 계단 지속 상승!
-                else if (dy > 0.35f)
-                {
-                    return ascendDir;
-                }
-                // 3) 높이 차이가 0.35m 이내로 좁혀진 경우 (계단 상단/하단 출구 도달 또는 층간 진입):
-                else
-                {
-                    // 하단 출구 근처(발 높이가 BottomY + 0.6m 이내)라면, 1층 바닥으로의 완전한 탈출을 위해 하강 지속(-ascendDir)
-                    if (transform.position.y <= activeStair.BottomY + 0.6f)
+                    if (Mathf.Abs(dy) > 0.2f)
                     {
-                        return -ascendDir;
+                        return dy > 0f ? ascendDir : -ascendDir;
                     }
-                    // 상단 출구 근처(발 높이가 TopY - 0.6m 이상)라면, 2층/3층 바닥으로의 완전한 안착을 위해 등판 지속(ascendDir)
-                    else if (transform.position.y >= activeStair.TopY - 0.6f)
+                    return Mathf.Abs(dx) > 0.05f ? Mathf.Sign(dx) : defaultDirToPlayer;
+                }
+
+                // 그 외에는 진입 시 결정된 등판/하강 방향을 끝까지 완주하여 계단 중간 배회 원천 차단
+                return stairClimbingUp ? ascendDir : -ascendDir;
+            }
+
+            // 2. 이미 원웨이 발판 점프 체공 중인 경우: 착지 전까지 점프 목표 X좌표 중앙 유지 (천장 모서리 충돌 방지)
+            if (isJumping && hasJumpTarget)
+            {
+                float jumpDx = currentJumpTarget.x - enemyPos.x;
+                return Mathf.Abs(jumpDx) > 0.12f ? Mathf.Sign(jumpDx) : 0f;
+            }
+
+            // 3. 이미 원웨이 발판을 하강 관통 중인 경우
+            if (dropThroughTimer > 0f)
+            {
+                return defaultDirToPlayer;
+            }
+
+            int enemyNode = GetNodeForActor(enemyPos, ref lastEnemyNodeId);
+
+            // 4. 플레이어가 계단에 있는 경우: 위치 기준으로 계단 진입점 추적 또는 해당 계단이 있는 층으로 이동
+            if (playerOnStair && playerStair != null && playerStair.StairCollider != null)
+            {
+                Bounds sb = playerStair.StairCollider.bounds;
+                float bottomX = playerStair.BottomEntryX;
+                float topX = playerStair.AscendDirectionX > 0f ? sb.max.x : sb.min.x;
+
+                int bNode = FindSurfaceNodeContaining(bottomX, playerStair.BottomY, 1.0f, 0.8f);
+                int tNode = FindSurfaceNodeContaining(topX, playerStair.TopY, 1.0f, 0.8f);
+
+                if (enemyNode >= 0 && enemyNode == bNode)
+                {
+                    hasJumpTarget = false;
+                    currentTargetJumpPlatform = null;
+                    desiredStair = playerStair;
+                    desiredStairAscend = true;
+                    float dist = Mathf.Abs(enemyPos.x - bottomX);
+                    return dist > 0.25f ? Mathf.Sign(bottomX - enemyPos.x) : playerStair.AscendDirectionX;
+                }
+                else if (enemyNode >= 0 && enemyNode == tNode)
+                {
+                    hasJumpTarget = false;
+                    currentTargetJumpPlatform = null;
+                    desiredStair = playerStair;
+                    desiredStairAscend = false;
+                    float dist = Mathf.Abs(enemyPos.x - topX);
+                    return dist > 0.25f ? Mathf.Sign(topX - enemyPos.x) : -playerStair.AscendDirectionX;
+                }
+                else if (enemyNode >= 0)
+                {
+                    // 다른 층에 있는 계단이면 해당 계단의 가까운 입구 노드로 NavMesh 경로 탐색
+                    int targetStairNode = (Mathf.Abs(enemyPos.y - playerStair.BottomY) <= Mathf.Abs(enemyPos.y - playerStair.TopY)) ? bNode : tNode;
+                    float targetEntryX = (targetStairNode == bNode) ? bottomX : topX;
+                    if (targetStairNode >= 0)
                     {
-                        return ascendDir;
-                    }
-                    // 그 외 계단 중턱에서 플레이어와 높이가 겹쳤을 때는 기존 진행 모멘텀 유지
-                    else
-                    {
-                        float vx = rb != null ? rb.linearVelocity.x : 0f;
-                        return (vx * ascendDir >= -0.05f) ? ascendDir : -ascendDir;
+                        int linkToStair = FindBestLinkOnNavMesh(enemyNode, enemyPos.x, targetStairNode, targetEntryX);
+                        if (linkToStair >= 0)
+                        {
+                            return ExecuteNavLink(s_NavLinks[linkToStair], enemyPos, targetEntryX, defaultDirToPlayer);
+                        }
                     }
                 }
             }
 
-            CacheStairs();
-            if (sceneStairs != null && sceneStairs.Length > 0 && playerTransform != null)
+            // 5. 플레이어가 계단에 없는 경우: 층별/구역별(NavSurfaceNode) 구분 및 NavMesh 최단 경로 탐색
+            int playerNode = GetNodeForActor(playerPos, ref lastPlayerNodeId);
+
+            // 5-A. 동일 층 및 동일 연결 구역에 위치한 경우: 수평 직진 추격
+            if (enemyNode < 0 || playerNode < 0 || enemyNode == playerNode)
             {
-                bool playerOnUpperLevel = dy > 0.5f;
-                bool playerOnLowerLevel = dy < -0.5f;
+                desiredStair = null;
+                hasJumpTarget = false;
+                currentTargetJumpPlatform = null;
+                return Mathf.Abs(dx) > 0.05f ? Mathf.Sign(dx) : defaultDirToPlayer;
+            }
 
-                if (playerOnUpperLevel)
-                {
-                    CROW.Environment.StairPlatform nearestStair = null;
-                    float minEntryDist = float.MaxValue;
+            // 5-B. 서로 다른 층 또는 단절된 구역에 위치한 경우: 2D NavMesh 최단 경로 링크 실행
+            int bestLinkIdx = FindBestLinkOnNavMesh(enemyNode, enemyPos.x, playerNode, playerPos.x);
+            if (bestLinkIdx >= 0 && s_NavLinks != null && bestLinkIdx < s_NavLinks.Length)
+            {
+                return ExecuteNavLink(s_NavLinks[bestLinkIdx], enemyPos, playerPos.x, defaultDirToPlayer);
+            }
 
-                    for (int i = 0; i < sceneStairs.Length; i++)
+            desiredStair = null;
+            hasJumpTarget = false;
+            currentTargetJumpPlatform = null;
+            return defaultDirToPlayer;
+        }
+
+        private float ExecuteNavLink(NavLink link, Vector2 enemyPos, float finalTargetX, float defaultDirToPlayer)
+        {
+            switch (link.type)
+            {
+                case NavLinkType.AscendStair:
+                    hasJumpTarget = false;
+                    currentTargetJumpPlatform = null;
+                    desiredStair = link.stair;
+                    desiredStairAscend = true;
+                    if (link.stair != null)
                     {
-                        var stair = sceneStairs[i];
-                        if (stair == null || stair.StairCollider == null) continue;
-
-                        // 현재 층(발 높이)에서 탑승 가능한 계단 중 가장 가까운 계단 진입구 탐색
-                        if (Mathf.Abs(transform.position.y - stair.BottomY) <= 1.2f)
-                        {
-                            float dist = Mathf.Abs(transform.position.x - stair.BottomEntryX);
-                            if (dist < minEntryDist)
-                            {
-                                minEntryDist = dist;
-                                nearestStair = stair;
-                            }
-                        }
+                        float dist = Mathf.Abs(enemyPos.x - link.entryMinX);
+                        return dist > 0.25f ? Mathf.Sign(link.entryMinX - enemyPos.x) : link.stair.AscendDirectionX;
                     }
+                    break;
 
-                    if (nearestStair != null)
+                case NavLinkType.DescendStair:
+                    hasJumpTarget = false;
+                    currentTargetJumpPlatform = null;
+                    desiredStair = link.stair;
+                    desiredStairAscend = false;
+                    if (link.stair != null)
                     {
-                        if (minEntryDist > 0.35f)
-                        {
-                            return Mathf.Sign(nearestStair.BottomEntryX - transform.position.x);
-                        }
-                        else
-                        {
-                            // 계단 입구에 다다랐으면 계단 등판 방향으로 전진하여 탑승 유도
-                            return nearestStair.AscendDirectionX;
-                        }
+                        float dist = Mathf.Abs(enemyPos.x - link.entryMinX);
+                        return dist > 0.25f ? Mathf.Sign(link.entryMinX - enemyPos.x) : -link.stair.AscendDirectionX;
                     }
-                }
-                else if (playerOnLowerLevel)
-                {
-                    CROW.Environment.StairPlatform nearestStair = null;
-                    float minEntryDist = float.MaxValue;
+                    break;
 
-                    for (int i = 0; i < sceneStairs.Length; i++)
+                case NavLinkType.JumpOneWay:
+                    desiredStair = null;
+                    float jumpPad = (link.entryMaxX - link.entryMinX >= 0.4f) ? 0.15f : 0f;
+                    float jumpX = Mathf.Clamp(enemyPos.x, link.entryMinX + jumpPad, link.entryMaxX - jumpPad);
+                    float targetY = (s_NavNodes != null && link.toNode >= 0 && link.toNode < s_NavNodes.Length)
+                        ? s_NavNodes[link.toNode].surfaceY
+                        : enemyPos.y + 3.5f;
+
+                    hasJumpTarget = true;
+                    currentJumpTarget = new Vector2(jumpX, targetY);
+                    currentJumpHeightDelta = Mathf.Max(1.2f, targetY - enemyPos.y);
+                    currentTargetJumpPlatform = link.platform;
+
+                    float jumpDx = jumpX - enemyPos.x;
+                    return Mathf.Abs(jumpDx) > 0.12f ? Mathf.Sign(jumpDx) : 0f;
+
+                case NavLinkType.DropOneWay:
+                    desiredStair = null;
+                    hasJumpTarget = false;
+                    currentTargetJumpPlatform = null;
+                    float dropPad = (link.entryMaxX - link.entryMinX >= 0.4f) ? 0.15f : 0f;
+                    float dropX = Mathf.Clamp(enemyPos.x, link.entryMinX + dropPad, link.entryMaxX - dropPad);
+                    bool inDropWindow = (enemyPos.x >= link.entryMinX - 0.15f && enemyPos.x <= link.entryMaxX + 0.15f) ||
+                                        Mathf.Abs(enemyPos.x - dropX) <= 0.35f;
+                    if (inDropWindow)
                     {
-                        var stair = sceneStairs[i];
-                        if (stair == null || stair.StairCollider == null) continue;
-
-                        // 상단 진입구 탐색
-                        if (Mathf.Abs(transform.position.y - stair.TopY) <= 1.2f)
+                        if (dropThroughCooldownTimer <= 0f)
                         {
-                            float topEntryX = stair.AscendDirectionX > 0f ? stair.StairCollider.bounds.max.x : stair.StairCollider.bounds.min.x;
-                            float dist = Mathf.Abs(transform.position.x - topEntryX);
-                            if (dist < minEntryDist)
-                            {
-                                minEntryDist = dist;
-                                nearestStair = stair;
-                            }
+                            TryDropThroughPlatform();
                         }
+                        return defaultDirToPlayer;
                     }
+                    return Mathf.Sign(dropX - enemyPos.x);
 
-                    if (nearestStair != null)
-                    {
-                        float topEntryX = nearestStair.AscendDirectionX > 0f ? nearestStair.StairCollider.bounds.max.x : nearestStair.StairCollider.bounds.min.x;
-                        if (minEntryDist > 0.35f)
-                        {
-                            return Mathf.Sign(topEntryX - transform.position.x);
-                        }
-                        else
-                        {
-                            // 상단 입구에 다다랐으면 계단 하강 방향으로 전진하여 탑승 유도
-                            return -nearestStair.AscendDirectionX;
-                        }
-                    }
-                }
+                case NavLinkType.DropLedge:
+                    desiredStair = null;
+                    hasJumpTarget = false;
+                    currentTargetJumpPlatform = null;
+                    return Mathf.Sign(link.exitX - enemyPos.x);
             }
 
             return defaultDirToPlayer;
@@ -577,8 +1611,8 @@ namespace CROW.Enemy
         {
             EnsureComponents();
 
-            // 계단 등판/하강 중에는 경사면 및 착지 슬래브를 따라 이동하므로 항상 전진 보장
-            if (isClimbingStairs) return true;
+            // 계단 등판/하강 중이거나 발판 하강 중, 또는 점프 체공 중에는 항상 전진 보장
+            if (isClimbingStairs || dropThroughTimer > 0f || isJumping) return true;
 
             float halfWidth = bodyCollider != null ? bodyCollider.size.x * 0.5f : 0.35f;
             float checkDistX = Mathf.Max(forwardOffset, halfWidth + 0.1f);
@@ -589,6 +1623,18 @@ namespace CROW.Enemy
                 var hit = s_GroundHitBuffer[i];
                 if (hit.collider == null || hit.collider.isTrigger) continue;
                 if (bodyCollider != null && hit.collider == bodyCollider) continue;
+
+                // 계단 경사면 콜라이더는 IgnoreCollision 여부와 무관하게 유효 발판으로 인정 (계단 상단 진입 시 낭떠러지 오인 방지)
+                if (CROW.Environment.StairPlatform.IsStairCollider(hit.collider))
+                {
+                    return true;
+                }
+
+                // 원웨이 관통 발판도 유효 발판으로 인정
+                if (hit.collider.usedByEffector)
+                {
+                    return true;
+                }
 
                 // 충돌 무시(IgnoreCollision) 중인 콜라이더(예: 탑승하지 않고 아래로 통과하는 계단 경사면)는
                 // 허공 취급하고 그 아래의 실제 평지 바닥을 계속 탐색
@@ -606,7 +1652,7 @@ namespace CROW.Enemy
 
         public bool HasWallAhead(float dirX, float forwardDist = 0.5f)
         {
-            if (isClimbingStairs) return false; // 계단 등판 중에는 정면 벽 체크 무시 (상단 착지 슬래브 오감지 방지)
+            if (isClimbingStairs || isJumping) return false; // 계단 등판 또는 점프 중에는 정면 벽 체크 무시
 
             EnsureComponents();
             float halfWidth = bodyCollider != null ? bodyCollider.size.x * 0.5f : 0.35f;
@@ -645,7 +1691,7 @@ namespace CROW.Enemy
             return dx >= 0f ? 1f : -1f;
         }
 
-        public bool CanSeePlayer(float frontRange, float backRange, float maxVerticalDelta = 2.2f)
+        public bool CanSeePlayer(float frontRange, float backRange, float maxVerticalDelta = 4.2f)
         {
             FindPlayerIfNeeded();
             if (playerTransform == null) return false;
@@ -653,7 +1699,7 @@ namespace CROW.Enemy
             float dx = playerTransform.position.x - transform.position.x;
             float dy = Mathf.Abs(playerTransform.position.y - transform.position.y);
 
-            // 경계(추격/타깃기억/계단) 상태일 때만 시야 범위를 전방위 및 층간(상하 5.0m)으로 대폭 확장
+            // 경계(추격/타깃기억/계단) 상태일 때 시야 범위를 전방위 및 층간(상하 8.0m, 최대 2개 층)으로 대폭 확장
             float effectiveVerticalLimit = maxVerticalDelta;
             float effectiveFrontRange = frontRange;
             float effectiveBackRange = backRange;
@@ -661,7 +1707,7 @@ namespace CROW.Enemy
             bool isAlert = (currentState == EnemyState.Chase) || (targetMemoryTimer > 0f) || isClimbingStairs;
             if (isAlert)
             {
-                effectiveVerticalLimit = Mathf.Max(effectiveVerticalLimit, 5.0f);
+                effectiveVerticalLimit = Mathf.Max(effectiveVerticalLimit, 8.0f);
                 effectiveFrontRange = Mathf.Max(effectiveFrontRange, 14.0f);
                 effectiveBackRange = Mathf.Max(effectiveBackRange, 8.0f); // 어그로 상태에서는 뒤통수 시야도 8m로 확장
             }
@@ -750,8 +1796,22 @@ namespace CROW.Enemy
             }
 
             isClimbingStairs = false;
+            stairEntryFromTop = false;
+            stairClimbingUp = false;
             activeStair = null;
+            desiredStair = null;
+            desiredStairAscend = false;
+            stairMountCooldownTimer = 0f;
+            lastEnemyNodeId = -1;
+            lastPlayerNodeId = -1;
             targetMemoryTimer = 0f;
+            isJumping = false;
+            jumpCooldownTimer = 0f;
+            hasJumpTarget = false;
+            currentTargetJumpPlatform = null;
+            RestoreDroppedPlatforms();
+            dropThroughTimer = 0f;
+            dropThroughCooldownTimer = 0f;
             UpdateStairCollisions();
 
             var vf = GetComponent<EnemyVisualFeedback>();

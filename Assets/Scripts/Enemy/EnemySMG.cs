@@ -80,10 +80,11 @@ namespace CROW.Enemy
             }
         }
 
-        private void OnDisable()
+        protected override void OnDisable()
         {
             if (knockbackReceiver != null)
             {
+                base.OnDisable();
                 knockbackReceiver.OnWallSplat -= HandleWallSplat;
             }
         }
@@ -146,8 +147,8 @@ namespace CROW.Enemy
                 float dirToPlayer = GetDirectionToPlayer();
                 float advanceDir = GetChaseMoveDirectionX(dirToPlayer);
 
-                float verticalDelta = playerTransform != null ? Mathf.Abs(playerTransform.position.y - transform.position.y) : 0f;
-                bool differentFloor = verticalDelta > 1.2f;
+
+                bool differentFloor = IsOnDifferentNavigationZone();
                 bool hasClearShot = HasClearLineOfFire();
 
                 float facing = (isClimbingStairs || differentFloor) ? advanceDir : dirToPlayer;

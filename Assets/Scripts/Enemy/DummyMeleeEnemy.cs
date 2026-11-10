@@ -73,10 +73,11 @@ namespace CROW.Enemy
             }
         }
 
-        private void OnDisable()
+        protected override void OnDisable()
         {
             if (meleeHitbox != null)
             {
+                base.OnDisable();
                 meleeHitbox.OnClash -= HandleClash;
             }
 
@@ -127,10 +128,10 @@ namespace CROW.Enemy
                 float dist = GetHorizontalDistanceToPlayer();
                 float dirToPlayer = GetDirectionToPlayer();
                 float moveDir = GetChaseMoveDirectionX(dirToPlayer);
-                float verticalDelta = playerTransform != null ? Mathf.Abs(playerTransform.position.y - transform.position.y) : 0f;
+                bool differentFloor = IsOnDifferentNavigationZone();
 
                 // 계단 오르내림 중이거나 층간 이동 중일 때는 이동 진행 방향을 주시 (문워크 방지)
-                if (isClimbingStairs || verticalDelta > 1.0f)
+                if (isClimbingStairs || differentFloor)
                 {
                     SetFacing(moveDir);
                 }
@@ -139,7 +140,7 @@ namespace CROW.Enemy
                     SetFacing(dirToPlayer);
                 }
 
-                if (dist <= attackRange && !isClimbingStairs && verticalDelta < 0.6f)
+                if (dist <= attackRange && !isClimbingStairs && !differentFloor)
                 {
                     targetVelocityX = 0f;
                     if (attackTimer <= 0f)
@@ -155,7 +156,7 @@ namespace CROW.Enemy
                 else
                 {
                     SetState(EnemyState.Chase);
-                    if (HasGroundAhead(moveDir) && !HasWallAhead(moveDir))
+                    if ((isClimbingStairs || differentFloor || HasGroundAhead(moveDir)) && !HasWallAhead(moveDir))
                     {
                         targetVelocityX = moveDir * chaseSpeed;
                     }

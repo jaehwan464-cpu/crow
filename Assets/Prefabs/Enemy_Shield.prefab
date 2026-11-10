@@ -879,6 +879,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CROW.Enemy.EnemyShield
   hurtboxObject: {fileID: 6931822932094316929}
   spawnPosition: {x: 12, y: 0.04, z: 0}
+  baseJumpForce: 14.5
+  maxJumpHeight: 4.2
+  jumpCooldown: 0.8
   targetMemoryDuration: 3.5
   initialFacingDirection: -1
   frontShield: {fileID: 7667597081072532928}

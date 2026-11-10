@@ -86,10 +86,11 @@ namespace CROW.Enemy
             }
         }
 
-        private void OnDisable()
+        protected override void OnDisable()
         {
             if (meleeHitbox != null)
             {
+                base.OnDisable();
                 meleeHitbox.OnClash -= HandleClash;
             }
 
@@ -139,11 +140,11 @@ namespace CROW.Enemy
             {
                 float dist = GetHorizontalDistanceToPlayer();
                 float dirToPlayer = GetDirectionToPlayer();
-                float verticalDelta = playerTransform != null ? Mathf.Abs(playerTransform.position.y - transform.position.y) : 0f;
+                bool differentFloor = IsOnDifferentNavigationZone();
                 float chaseMoveDir = GetChaseMoveDirectionX(dirToPlayer);
 
                 // 계단 오르내림 중이거나 층간 이동 중일 때는 이동 진행 방향을 주시 (문워크 방지)
-                if (isClimbingStairs || verticalDelta > 1.0f)
+                if (isClimbingStairs || differentFloor)
                 {
                     SetFacing(chaseMoveDir);
                 }
@@ -152,7 +153,7 @@ namespace CROW.Enemy
                     SetFacing(dirToPlayer);
                 }
 
-                bool canReachToAttack = dist <= attackRange && !isClimbingStairs && verticalDelta < 0.6f;
+                bool canReachToAttack = dist <= attackRange && !isClimbingStairs && !differentFloor;
 
                 bool hasGuard = currentGuardCount > 0;
                 if (hasGuard)
@@ -174,7 +175,7 @@ namespace CROW.Enemy
                     else
                     {
                         SetState(EnemyState.Chase);
-                        if (HasGroundAhead(chaseMoveDir) && !HasWallAhead(chaseMoveDir))
+                        if ((isClimbingStairs || differentFloor || HasGroundAhead(chaseMoveDir)) && !HasWallAhead(chaseMoveDir))
                         {
                             targetVelocityX = chaseMoveDir * chaseSpeed;
                         }
@@ -187,7 +188,7 @@ namespace CROW.Enemy
                 else
                 {
                     // 2) 가드 파괴 시: 계단 등판 중에는 지속 전진, 평지에서는 안전거리 조절
-                    if (isClimbingStairs)
+                    if (isClimbingStairs || differentFloor)
                     {
                         SetState(EnemyState.Chase);
                         targetVelocityX = chaseMoveDir * chaseSpeed;
@@ -203,7 +204,7 @@ namespace CROW.Enemy
                         else
                         {
                             SetState(EnemyState.Chase);
-                            if (HasGroundAhead(chaseMoveDir) && !HasWallAhead(chaseMoveDir))
+                            if ((isClimbingStairs || differentFloor || HasGroundAhead(chaseMoveDir)) && !HasWallAhead(chaseMoveDir))
                             {
                                 targetVelocityX = chaseMoveDir * chaseSpeed;
                             }
@@ -231,7 +232,7 @@ namespace CROW.Enemy
                         }
                         else if (dist > cautiousRange + 0.35f)
                         {
-                            if (HasGroundAhead(chaseMoveDir) && !HasWallAhead(chaseMoveDir))
+                            if ((isClimbingStairs || differentFloor || HasGroundAhead(chaseMoveDir)) && !HasWallAhead(chaseMoveDir))
                             {
                                 targetVelocityX = chaseMoveDir * cautiousSpeed;
                             }

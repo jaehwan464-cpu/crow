@@ -53,10 +53,11 @@ namespace CROW.Enemy
             }
         }
 
-        private void OnDisable()
+        protected override void OnDisable()
         {
             if (knockbackReceiver != null)
             {
+                base.OnDisable();
                 knockbackReceiver.OnWallSplat -= HandleWallSplat;
             }
         }
@@ -102,8 +103,8 @@ namespace CROW.Enemy
                 float dirToPlayer = GetDirectionToPlayer();
                 float advanceDir = GetChaseMoveDirectionX(dirToPlayer);
 
-                float verticalDelta = playerTransform != null ? Mathf.Abs(playerTransform.position.y - transform.position.y) : 0f;
-                bool differentFloor = verticalDelta > 1.2f;
+
+                bool differentFloor = IsOnDifferentNavigationZone();
                 bool hasClearShot = HasClearLineOfFire();
 
                 // 계단 등판 중이거나 층간 이동 중일 때는 이동 진행 방향 주시 (문워크 방지)
