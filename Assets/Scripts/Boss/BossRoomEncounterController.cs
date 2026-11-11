@@ -36,8 +36,8 @@ namespace CROW.Boss
         [SerializeField] private BossSecurityRobot boss;
 
         [Header("Camera Arena Bounds")]
-        [SerializeField] private Vector2 arenaBoundsMin = new Vector2(101.5f, -0.5f);
-        [SerializeField] private Vector2 arenaBoundsMax = new Vector2(137.5f, 11.5f);
+        [SerializeField] private Vector2 arenaBoundsMin = new Vector2(101.5f, 52.30f);
+        [SerializeField] private Vector2 arenaBoundsMax = new Vector2(137.5f, 64.30f);
         [SerializeField] [Range(0f, 1f)] private float secondaryFocusWeight = 0.35f;
 
         [Header("State")]

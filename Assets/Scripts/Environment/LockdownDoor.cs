@@ -13,18 +13,43 @@ namespace CROW.Environment
     public class LockdownDoor : MonoBehaviour
     {
         private static LockdownDoor instance;
+        private static readonly System.Collections.Generic.List<LockdownDoor> s_AllDoors = new System.Collections.Generic.List<LockdownDoor>(16);
+        private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
+        private static readonly int LegacyColorProp = Shader.PropertyToID("_Color");
+
+        public static System.Collections.Generic.IReadOnlyList<LockdownDoor> AllDoors => s_AllDoors;
+
         public static LockdownDoor Instance
         {
             get
             {
                 if (instance == null)
                 {
-                    instance = Object.FindFirstObjectByType<LockdownDoor>();
+                    var all = Object.FindObjectsByType<LockdownDoor>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                    for (int i = 0; i < all.Length; i++)
+                    {
+                        if (all[i] != null && (all[i].isBossEntranceDoor || all[i].gameObject.name == "Lockdown_ExitDoor"))
+                        {
+                            instance = all[i];
+                            break;
+                        }
+                    }
+                    if (instance == null && all.Length > 0)
+                    {
+                        instance = all[0];
+                    }
                 }
                 return instance;
             }
             private set => instance = value;
         }
+
+        [Header("Sector / Floor Filter")]
+        [SerializeField] private bool filterByFloorY = false;
+        [SerializeField] private float minFloorY = -1.0f;
+        [SerializeField] private float maxFloorY = 3.0f;
+        [SerializeField] private float maxSectorX = 101.5f;
+        [SerializeField] private bool isBossEntranceDoor = false;
 
         [Header("Door Visual References")]
         [SerializeField] private Renderer doorFrameRenderer;
@@ -59,21 +84,9 @@ namespace CROW.Environment
 
         private void Awake()
         {
-            if (Instance == null || !Instance)
+            if (isBossEntranceDoor || gameObject.name == "Lockdown_ExitDoor" || Instance == null)
             {
                 Instance = this;
-            }
-            else if (Instance != this)
-            {
-                if (Application.isPlaying)
-                {
-                    Destroy(gameObject);
-                    return;
-                }
-                else
-                {
-                    Instance = this;
-                }
             }
 
             if (doorPanelTransform != null)
@@ -90,13 +103,54 @@ namespace CROW.Environment
             UpdateVisuals();
         }
 
+        public void ConfigureFloorGate(float floorY, float heightSpan = 3.2f, float sectorMaxX = 101.5f, bool bossDoor = false)
+        {
+            filterByFloorY = true;
+            minFloorY = floorY - 0.6f;
+            maxFloorY = floorY + heightSpan;
+            maxSectorX = sectorMaxX;
+            isBossEntranceDoor = bossDoor;
+            if (bossDoor)
+            {
+                Instance = this;
+            }
+            if (doorPanelTransform != null)
+            {
+                initialPanelLocalPos = doorPanelTransform.localPosition;
+            }
+            else if (doorPanelRenderer != null)
+            {
+                initialPanelLocalPos = doorPanelRenderer.transform.localPosition;
+            }
+            EnsureColliders();
+            CountInitialEnemies();
+            UpdateVisuals();
+        }
+
+        public static void ResetAllDoors()
+        {
+            var doors = Object.FindObjectsByType<LockdownDoor>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < doors.Length; i++)
+            {
+                if (doors[i] != null)
+                {
+                    doors[i].ResetDoor();
+                }
+            }
+        }
+
         private void OnEnable()
         {
+            if (!s_AllDoors.Contains(this))
+            {
+                s_AllDoors.Add(this);
+            }
             EnemyBase.OnEnemyDiedGlobal += HandleEnemyDied;
         }
 
         private void OnDisable()
         {
+            s_AllDoors.Remove(this);
             EnemyBase.OnEnemyDiedGlobal -= HandleEnemyDied;
         }
 
@@ -144,13 +198,22 @@ namespace CROW.Environment
             {
                 mainSectorEnemies.Clear();
                 EnemyBase[] allEnemies = Object.FindObjectsByType<EnemyBase>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-                float doorX = transform.position.x;
+                float doorX = filterByFloorY ? maxSectorX : transform.position.x;
                 for (int i = 0; i < allEnemies.Length; i++)
                 {
-                    if (allEnemies[i] != null && allEnemies[i].transform.position.x < doorX)
+                    EnemyBase e = allEnemies[i];
+                    if (e == null) continue;
+                    Vector3 ePos = e.transform.position;
+                    if (ePos.x >= doorX) continue;
+                    if (filterByFloorY && (ePos.y < minFloorY || ePos.y > maxFloorY)) continue;
+
+                    // 방폭문(X=13.0 좌측 격벽, X=86.0 우측 격벽) 뒤쪽 계단실 영역에 적이 있으면 전투 구역 안쪽으로 즉시 재배치
+                    if (ePos.x < 14.5f || (ePos.x > 84.5f && ePos.x < 101.0f))
                     {
-                        mainSectorEnemies.Add(allEnemies[i]);
+                        float safeX = Mathf.Clamp(ePos.x, 18.0f, 80.0f);
+                        e.transform.position = new Vector3(safeX, ePos.y, ePos.z);
                     }
+                    mainSectorEnemies.Add(e);
                 }
                 initialEnemyCount = mainSectorEnemies.Count;
                 remainingEnemies = CalculateLivingCount();
@@ -319,14 +382,11 @@ namespace CROW.Environment
             }
             else
             {
-                if (Application.isPlaying)
-                {
-                    r.material.color = color;
-                }
-                else if (r.sharedMaterial != null)
-                {
-                    r.sharedMaterial.color = color;
-                }
+                var block = new MaterialPropertyBlock();
+                r.GetPropertyBlock(block);
+                block.SetColor(BaseColorProp, color);
+                block.SetColor(LegacyColorProp, color);
+                r.SetPropertyBlock(block);
             }
         }
 

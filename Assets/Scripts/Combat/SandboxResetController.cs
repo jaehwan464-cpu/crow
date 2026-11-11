@@ -176,7 +176,7 @@ namespace CROW.Combat
 
                 if (playerMovement != null)
                 {
-                    playerMovement.transform.position = new Vector3(106.5f, 0.0f, 0.0f);
+                    playerMovement.transform.position = new Vector3(106.5f, 52.80f, 0.0f);
                     Rigidbody2D prb = playerMovement.GetComponent<Rigidbody2D>();
                     if (prb != null)
                     {
@@ -303,15 +303,8 @@ namespace CROW.Combat
                     Object.FindFirstObjectByType<BossRoomEncounterController>()?.ResetEncounter();
                 }
 
-                // 6. 봉쇄 격벽(탈출문) 상태 초기화
-                if (LockdownDoor.Instance != null)
-                {
-                    LockdownDoor.Instance.ResetDoor();
-                }
-                else
-                {
-                    Object.FindFirstObjectByType<LockdownDoor>()?.ResetDoor();
-                }
+                // 6. 봉쇄 격벽(탈출문 및 층별 격벽) 상태 일괄 초기화
+                LockdownDoor.ResetAllDoors();
 
                 // 7. 카메라 시작 지점으로 즉시 스냅
                 if (CameraFollow.Instance != null)

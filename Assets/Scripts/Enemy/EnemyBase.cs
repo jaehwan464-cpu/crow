@@ -72,7 +72,9 @@ namespace CROW.Enemy
             DescendStair = 2,
             JumpOneWay = 3,
             DropOneWay = 4,
-            DropLedge = 5
+            DropLedge = 5,
+            UseStairDoor = 6,
+            WalkFlat = 7
         }
 
         private struct NavSurfaceNode
@@ -104,15 +106,16 @@ namespace CROW.Enemy
             public float cost;
             public CROW.Environment.StairPlatform stair;
             public Collider2D platform;
+            public CROW.Environment.EnemyStairDoor stairDoor;
         }
 
         private static NavSurfaceNode[] s_NavNodes;
         private static NavLink[] s_NavLinks;
         private static bool s_NavMeshBuilt = false;
-        private static float[] s_DijkstraDist = new float[32];
-        private static float[] s_DijkstraPosX = new float[32];
-        private static int[] s_DijkstraFirstLink = new int[32];
-        private static bool[] s_DijkstraVisited = new bool[32];
+        private static float[] s_DijkstraDist = new float[128];
+        private static float[] s_DijkstraPosX = new float[128];
+        private static int[] s_DijkstraFirstLink = new int[128];
+        private static bool[] s_DijkstraVisited = new bool[128];
 
         protected int lastEnemyNodeId = -1;
         protected int lastPlayerNodeId = -1;
@@ -133,6 +136,22 @@ namespace CROW.Enemy
         protected float targetMemoryTimer = 0f;
         protected Vector3 lastKnownPlayerPosition;
         protected float stairMountCooldownTimer = 0f;
+        protected bool isUsingStairDoor = false;
+        protected float stairDoorTransitTimer = 0f;
+        protected float stairDoorCooldownTimer = 0f;
+        protected bool stairDoorExitNotified = false;
+        protected CROW.Environment.EnemyStairDoor desiredStairDoor;
+        protected int desiredStairDoorStaleTicks = 0;
+        protected CROW.Environment.EnemyStairDoor activeStairDoor;
+        protected CROW.Environment.EnemyStairDoor activeStairDoorTarget;
+        private GameObject visualRootObject;
+        private Collider2D hurtboxCollider;
+        private Collider2D frontShieldCollider;
+        private bool hasSavedStairDoorTransitState = false;
+        private bool savedRbSimulated = true;
+        private bool savedBodyColliderEnabled = true;
+        private bool savedHurtboxColliderEnabled = true;
+        private bool savedFrontShieldColliderEnabled = true;
 
         [Header("Facing & Patrol Settings")]
         [SerializeField] protected float initialFacingDirection = -1f;
@@ -144,6 +163,7 @@ namespace CROW.Enemy
         public EnemyState CurrentState => currentState;
         public bool IsDead => currentState == EnemyState.Dead;
         public bool IsClimbingStairs => isClimbingStairs;
+        public bool IsUsingStairDoor => isUsingStairDoor;
         public bool IsJumping => isJumping;
         public bool IsGrounded => CheckIsGrounded();
         public float FacingDirection => facingDirection;
@@ -178,6 +198,25 @@ namespace CROW.Enemy
             }
             if (bodyCollider == null) bodyCollider = GetComponent<BoxCollider2D>();
             if (knockbackReceiver == null) knockbackReceiver = GetComponent<KnockbackReceiver>();
+            if (visualRootObject == null)
+            {
+                Transform vr = transform.Find("VisualRoot");
+                if (vr != null) visualRootObject = vr.gameObject;
+            }
+            if (hurtboxObject == null)
+            {
+                Transform hb = transform.Find("Hurtbox");
+                if (hb != null) hurtboxObject = hb.gameObject;
+            }
+            if (hurtboxCollider == null && hurtboxObject != null)
+            {
+                hurtboxCollider = hurtboxObject.GetComponent<Collider2D>();
+            }
+            if (frontShieldCollider == null)
+            {
+                Transform fs = transform.Find("FrontShield");
+                if (fs != null) frontShieldCollider = fs.GetComponent<Collider2D>();
+            }
         }
 
         protected virtual void Awake()
@@ -339,14 +378,25 @@ namespace CROW.Enemy
                 if (CROW.Environment.StairPlatform.IsStairCollider(c) || c.GetComponent<CROW.Environment.StairPlatform>() != null) continue;
 
                 Bounds b = c.bounds;
-                // 천장(Y >= 10.0m) 및 수직 벽면(높이 > 2.0m & 폭 < 1.8m) 제외
-                if (b.max.y >= 10.0f) continue;
+                // 천장(Y >= 70.0m 또는 Ceiling 오브젝트), 방폭문(Lockdown_) 및 수직 벽면(높이 > 2.0m & 폭 < 1.8m) 제외
+                if (b.max.y >= 70.0f || c.gameObject.name.Contains("Ceiling") || c.gameObject.name.StartsWith("Lockdown_")) continue;
                 if (b.size.y > 2.0f && b.size.x < 1.8f) continue;
 
-                rawSurfaces.Add((b.min.x, b.max.x, b.max.y));
-                if (c.usedByEffector)
+                // 타워 구역(X < 101.5m)에서는 좌/우측 방폭문(X=13.0, X=86.0) 뒤쪽 계단실 영역으로 적이 진입하지 않도록 보행 노드 X범위를 전투 구역 내부로 제한
+                float nodeMinX = b.min.x;
+                float nodeMaxX = b.max.x;
+                if (nodeMaxX <= 101.6f)
                 {
-                    rawOneWays.Add((b.min.x, b.max.x, b.max.y, c));
+                    nodeMinX = Mathf.Max(nodeMinX, 14.2f);
+                    nodeMaxX = Mathf.Min(nodeMaxX, 84.8f);
+                    if (nodeMaxX <= nodeMinX + 0.4f) continue;
+                }
+
+                rawSurfaces.Add((nodeMinX, nodeMaxX, b.max.y));
+                // 섹터 간 계단 통로 덮개(SectorLanding)는 방폭문 뒤 계단실 직상방이므로 적 하강(DropOneWay) 대상에서 제외
+                if (c.usedByEffector && !c.gameObject.name.Contains("SectorLanding"))
+                {
+                    rawOneWays.Add((nodeMinX, nodeMaxX, b.max.y, c));
                 }
             }
 
@@ -357,7 +407,7 @@ namespace CROW.Enemy
                 return cmpY != 0 ? cmpY : a.minX.CompareTo(b.minX);
             });
 
-            var mergedNodes = new List<NavSurfaceNode>(16);
+            var mergedNodes = new List<NavSurfaceNode>(64);
             for (int i = 0; i < rawSurfaces.Count; i++)
             {
                 var cur = rawSurfaces[i];
@@ -379,7 +429,8 @@ namespace CROW.Enemy
 
                 if (!merged)
                 {
-                    int fIdx = cur.topY < 1.2f ? 1 : (cur.topY < 5.0f ? 2 : 3);
+                    // 2개 층(아랫층 + 윗층 = 9.60m 높이)을 하나의 방폭문 구역(Sector 1~6) 인덱스로 그룹화
+                    int fIdx = Mathf.Max(1, Mathf.FloorToInt((cur.topY + 0.8f) / 9.60f) + 1);
                     mergedNodes.Add(new NavSurfaceNode
                     {
                         id = mergedNodes.Count,
@@ -435,9 +486,9 @@ namespace CROW.Enemy
             }
 
             // 3. 층간/구역간 이동 링크(NavLink) 생성
-            var links = new List<NavLink>(64);
+            var links = new List<NavLink>(128);
 
-            // 3-A. 계단 상/하향 링크
+            // 3-A. 계단 상/하향 링크 (동일 방폭문 구역 내부 계단만 적 이동 허용, 구역 간 봉쇄 계단은 격리)
             if (sceneStairs != null)
             {
                 for (int i = 0; i < sceneStairs.Length; i++)
@@ -452,7 +503,7 @@ namespace CROW.Enemy
                     int bNode = FindSurfaceNodeContaining(bottomX, s.BottomY, 1.0f, 0.8f);
                     int tNode = FindSurfaceNodeContaining(topX, s.TopY, 1.0f, 0.8f);
 
-                    if (bNode >= 0 && tNode >= 0 && bNode != tNode)
+                    if (bNode >= 0 && tNode >= 0 && bNode != tNode && s_NavNodes[bNode].floorIndex == s_NavNodes[tNode].floorIndex)
                     {
                         float stairLen = Vector2.Distance(new Vector2(bottomX, s.BottomY), new Vector2(topX, s.TopY));
                         links.Add(new NavLink
@@ -499,6 +550,7 @@ namespace CROW.Enemy
                 {
                     if (n == ow.upperNodeId) continue;
                     var lowerNode = s_NavNodes[n];
+                    if (lowerNode.floorIndex != upperNode.floorIndex) continue;
                     float dy = ow.topY - lowerNode.surfaceY;
                     if (dy <= 0.5f) continue;
 
@@ -609,7 +661,7 @@ namespace CROW.Enemy
                 // 좌측 끝단 낙하
                 float leftDropX = upper.minX - 0.45f;
                 int leftLower = FindHighestNodeBelow(leftDropX, upper.surfaceY - 0.3f);
-                if (leftLower >= 0 && leftLower != u && !HasStairAtEdge(upper.minX, upper.surfaceY))
+                if (leftLower >= 0 && leftLower != u && s_NavNodes[leftLower].floorIndex == upper.floorIndex && !HasStairAtEdge(upper.minX, upper.surfaceY))
                 {
                     float dy = upper.surfaceY - s_NavNodes[leftLower].surfaceY;
                     links.Add(new NavLink
@@ -627,7 +679,7 @@ namespace CROW.Enemy
                 // 우측 끝단 낙하
                 float rightDropX = upper.maxX + 0.45f;
                 int rightLower = FindHighestNodeBelow(rightDropX, upper.surfaceY - 0.3f);
-                if (rightLower >= 0 && rightLower != u && !HasStairAtEdge(upper.maxX, upper.surfaceY))
+                if (rightLower >= 0 && rightLower != u && s_NavNodes[rightLower].floorIndex == upper.floorIndex && !HasStairAtEdge(upper.maxX, upper.surfaceY))
                 {
                     float dy = upper.surfaceY - s_NavNodes[rightLower].surfaceY;
                     links.Add(new NavLink
@@ -643,8 +695,68 @@ namespace CROW.Enemy
                 }
             }
 
+            // 계단문(EnemyStairDoor) 쌍 -> 양방향 포탈 NavLink 등록
+            var stairDoors = CROW.Environment.EnemyStairDoor.GetCachedDoors();
+            if (stairDoors != null)
+            {
+                for (int i = 0; i < stairDoors.Length; i++)
+                {
+                    var door = stairDoors[i];
+                    if (door == null || !door.gameObject.activeInHierarchy) continue;
+                    var paired = door.PairedDoor;
+                    if (paired == null || paired == door || !paired.gameObject.activeInHierarchy) continue;
+
+                    int fromNode = FindNavNodeIndexAt(s_NavNodes, door.EntryX, door.FloorY);
+                    int toNode = FindNavNodeIndexAt(s_NavNodes, paired.EntryX, paired.FloorY);
+                    if (fromNode < 0 || toNode < 0 || fromNode == toNode) continue;
+
+                    links.Add(new NavLink
+                    {
+                        type = NavLinkType.UseStairDoor,
+                        fromNode = fromNode,
+                        toNode = toNode,
+                        entryMinX = door.EntryX,
+                        entryMaxX = door.EntryX,
+                        exitX = paired.EntryX,
+                        cost = Mathf.Max(3.6f, door.TravelDuration * 5.0f + 1.5f),
+                        stairDoor = door
+                    });
+                }
+            }
+
             s_NavLinks = links.ToArray();
             s_NavMeshBuilt = true;
+        }
+
+        public static void InvalidateNavMesh()
+        {
+            s_NavMeshBuilt = false;
+        }
+
+        private static int FindNavNodeIndexAt(NavSurfaceNode[] nodes, float x, float y)
+        {
+            if (nodes == null) return -1;
+            int bestIdx = -1;
+            float bestScore = float.MaxValue;
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                float dy = Mathf.Abs(nodes[i].surfaceY - y);
+                if (dy > 0.75f) continue;
+
+                float dx = 0f;
+                if (x < nodes[i].minX) dx = nodes[i].minX - x;
+                else if (x > nodes[i].maxX) dx = x - nodes[i].maxX;
+
+                if (dx > 0.5f) continue;
+
+                float score = dy + dx * 2.0f;
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    bestIdx = i;
+                }
+            }
+            return bestIdx;
         }
 
         private bool HasStairAtEdge(float edgeX, float edgeY)
@@ -814,7 +926,7 @@ namespace CROW.Enemy
                 return true;
             }
 
-            if (isClimbingStairs || (isJumping && hasJumpTarget) || dropThroughTimer > 0f)
+            if (isClimbingStairs || isUsingStairDoor || (isJumping && hasJumpTarget) || dropThroughTimer > 0f)
             {
                 return true;
             }
@@ -918,7 +1030,7 @@ namespace CROW.Enemy
             {
                 Collider2D col = s_PlatformBuffer[i];
                 if (col == null || col == bodyCollider || col.isTrigger) continue;
-                if (col.usedByEffector && !CROW.Environment.StairPlatform.IsStairCollider(col))
+                if (col.usedByEffector && !CROW.Environment.StairPlatform.IsStairCollider(col) && !col.gameObject.name.Contains("SectorLanding"))
                 {
                     return col;
                 }
@@ -941,7 +1053,7 @@ namespace CROW.Enemy
             {
                 Collider2D col = s_PlatformBuffer[i];
                 if (col == null || col == bodyCollider || col.isTrigger || col.transform.IsChildOf(transform)) continue;
-                if (col.usedByEffector && !CROW.Environment.StairPlatform.IsStairCollider(col))
+                if (col.usedByEffector && !CROW.Environment.StairPlatform.IsStairCollider(col) && !col.gameObject.name.Contains("SectorLanding"))
                 {
                     IgnorePlatformTemporarily(col);
                     foundDropTarget = true;
@@ -956,7 +1068,7 @@ namespace CROW.Enemy
             {
                 Collider2D adjCol = s_PlatformBuffer[i];
                 if (adjCol != null && adjCol != bodyCollider && !adjCol.isTrigger &&
-                    adjCol.usedByEffector && !CROW.Environment.StairPlatform.IsStairCollider(adjCol))
+                    adjCol.usedByEffector && !CROW.Environment.StairPlatform.IsStairCollider(adjCol) && !adjCol.gameObject.name.Contains("SectorLanding"))
                 {
                     IgnorePlatformTemporarily(adjCol);
                 }
@@ -1141,11 +1253,232 @@ namespace CROW.Enemy
             }
         }
 
+        private void BeginStairDoorTransit(CROW.Environment.EnemyStairDoor entryDoor, CROW.Environment.EnemyStairDoor exitDoor)
+        {
+            if (entryDoor == null || exitDoor == null) return;
+            EnsureComponents();
+
+            isUsingStairDoor = true;
+            desiredStairDoor = null;
+            desiredStairDoorStaleTicks = 0;
+            desiredStair = null;
+            desiredStairAscend = false;
+            hasJumpTarget = false;
+            currentTargetJumpPlatform = null;
+
+            activeStairDoor = entryDoor;
+            activeStairDoorTarget = exitDoor;
+            stairDoorTransitTimer = Mathf.Max(0.15f, entryDoor.TravelDuration);
+            stairDoorExitNotified = false;
+
+            hasSavedStairDoorTransitState = true;
+            if (rb != null)
+            {
+                savedRbSimulated = rb.simulated;
+                rb.linearVelocity = Vector2.zero;
+                rb.angularVelocity = 0f;
+                rb.simulated = false;
+            }
+            if (bodyCollider != null)
+            {
+                savedBodyColliderEnabled = bodyCollider.enabled;
+                bodyCollider.enabled = false;
+            }
+            if (hurtboxCollider != null)
+            {
+                savedHurtboxColliderEnabled = hurtboxCollider.enabled;
+                hurtboxCollider.enabled = false;
+            }
+            if (frontShieldCollider != null)
+            {
+                savedFrontShieldColliderEnabled = frontShieldCollider.enabled;
+                frontShieldCollider.enabled = false;
+            }
+            if (visualRootObject != null)
+            {
+                visualRootObject.SetActive(false);
+            }
+
+            transform.position = new Vector3(entryDoor.EntryX, entryDoor.FloorY, transform.position.z);
+            if (rb != null)
+            {
+                rb.position = new Vector2(entryDoor.EntryX, entryDoor.FloorY);
+            }
+            Physics2D.SyncTransforms();
+
+            entryDoor.NotifyEnemyTransit();
+        }
+
+        private void CompleteStairDoorTransit()
+        {
+            var exit = activeStairDoorTarget;
+            if (exit != null)
+            {
+                if (!stairDoorExitNotified)
+                {
+                    stairDoorExitNotified = true;
+                    exit.NotifyEnemyTransit();
+                }
+
+                transform.position = new Vector3(exit.EntryX, exit.FloorY, transform.position.z);
+                if (rb != null)
+                {
+                    rb.position = new Vector2(exit.EntryX, exit.FloorY);
+                }
+                Physics2D.SyncTransforms();
+            }
+
+            RestoreStairDoorTransitState(forceEnable: false);
+            lastEnemyNodeId = -1;
+            stairDoorCooldownTimer = 0.85f;
+            Physics2D.SyncTransforms();
+        }
+
+        private void RestoreStairDoorTransitState(bool forceEnable)
+        {
+            EnsureComponents();
+
+            if (rb != null)
+            {
+                rb.simulated = forceEnable || !hasSavedStairDoorTransitState || savedRbSimulated;
+                rb.linearVelocity = Vector2.zero;
+                rb.angularVelocity = 0f;
+            }
+            if (bodyCollider != null)
+            {
+                bodyCollider.enabled = forceEnable || !hasSavedStairDoorTransitState || savedBodyColliderEnabled;
+            }
+            if (hurtboxCollider != null)
+            {
+                hurtboxCollider.enabled = forceEnable || !hasSavedStairDoorTransitState || savedHurtboxColliderEnabled;
+            }
+            if (frontShieldCollider != null)
+            {
+                frontShieldCollider.enabled = forceEnable || !hasSavedStairDoorTransitState || savedFrontShieldColliderEnabled;
+            }
+            if (visualRootObject != null)
+            {
+                visualRootObject.SetActive(true);
+            }
+
+            hasSavedStairDoorTransitState = false;
+            isUsingStairDoor = false;
+            activeStairDoor = null;
+            activeStairDoorTarget = null;
+            desiredStairDoor = null;
+            desiredStairDoorStaleTicks = 0;
+            stairDoorTransitTimer = 0f;
+            stairDoorExitNotified = false;
+        }
+
+        private bool UpdateStairDoorTransit(float dt)
+        {
+            EnsureComponents();
+
+            if (isUsingStairDoor)
+            {
+                if (IsDead || activeStairDoorTarget == null || !activeStairDoorTarget.gameObject.activeInHierarchy)
+                {
+                    RestoreStairDoorTransitState(forceEnable: false);
+                    return false;
+                }
+
+                stairDoorTransitTimer -= dt;
+                float warnLead = Mathf.Min(0.20f, activeStairDoorTarget.TravelDuration * 0.5f);
+                if (!stairDoorExitNotified && stairDoorTransitTimer <= warnLead)
+                {
+                    stairDoorExitNotified = true;
+                    activeStairDoorTarget.NotifyEnemyTransit();
+                }
+
+                if (stairDoorTransitTimer <= 0f)
+                {
+                    CompleteStairDoorTransit();
+                }
+
+                return true;
+            }
+
+            if (stairDoorCooldownTimer > 0f)
+            {
+                stairDoorCooldownTimer = Mathf.Max(0f, stairDoorCooldownTimer - dt);
+            }
+
+            if (desiredStairDoor != null)
+            {
+                if (desiredStairDoorStaleTicks > 0)
+                {
+                    desiredStairDoorStaleTicks--;
+                }
+
+                if (IsDead || desiredStairDoorStaleTicks <= 0 || isClimbingStairs || (isJumping && hasJumpTarget) || dropThroughTimer > 0f)
+                {
+                    desiredStairDoor = null;
+                }
+                else if (stairDoorCooldownTimer <= 0f &&
+                         desiredStairDoor.PairedDoor != null &&
+                         desiredStairDoor.gameObject.activeInHierarchy &&
+                         desiredStairDoor.PairedDoor.gameObject.activeInHierarchy &&
+                         (knockbackReceiver == null || !knockbackReceiver.IsKnockedBack))
+                {
+                    bool sameFloorAsPlayer = false;
+                    FindPlayerIfNeeded();
+                    if (playerTransform != null && !TryGetPlayerStair(out _))
+                    {
+                        int eNode = GetNodeForActor(transform.position, ref lastEnemyNodeId);
+                        int pNode = GetNodeForActor(playerTransform.position, ref lastPlayerNodeId);
+                        if (eNode >= 0 && eNode == pNode)
+                        {
+                            sameFloorAsPlayer = true;
+                        }
+                    }
+
+                    if (sameFloorAsPlayer)
+                    {
+                        desiredStairDoor = null;
+                    }
+                    else if (Mathf.Abs(transform.position.x - desiredStairDoor.EntryX) <= 0.45f &&
+                             Mathf.Abs(transform.position.y - desiredStairDoor.FloorY) <= 0.65f &&
+                             CheckIsGrounded())
+                    {
+                        BeginStairDoorTransit(desiredStairDoor, desiredStairDoor.PairedDoor);
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
         public void UpdateStairCollisions()
         {
+            if (UpdateStairDoorTransit(Time.fixedDeltaTime))
+            {
+                return;
+            }
             UpdateDropThroughTimer();
             UpdateJumpState();
             EnsureComponents();
+
+            // 타워 구간(X < 101.0m)의 적은 좌/우 방폭문(X=13.0, X=86.0) 뒤쪽 계단실로 밀려나거나 넘어가지 않도록 전투 구역 내부로 위치 클램핑
+            if (!IsDead && transform.position.x < 101.0f)
+            {
+                float curX = transform.position.x;
+                if (curX < 14.2f || curX > 84.8f)
+                {
+                    float clampedX = Mathf.Clamp(curX, 14.2f, 84.8f);
+                    transform.position = new Vector3(clampedX, transform.position.y, transform.position.z);
+                    if (rb != null)
+                    {
+                        rb.position = new Vector2(clampedX, rb.position.y);
+                        if ((curX < 14.2f && rb.linearVelocity.x < 0f) || (curX > 84.8f && rb.linearVelocity.x > 0f))
+                        {
+                            rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+                        }
+                    }
+                }
+            }
+
             BoxCollider2D col = bodyCollider;
             if (col == null) return;
             CacheStairs();
@@ -1312,6 +1645,11 @@ namespace CROW.Enemy
             EnsureComponents();
             if (rb == null) return;
             if (knockbackReceiver != null && knockbackReceiver.IsKnockedBack) return;
+            if (isUsingStairDoor)
+            {
+                if (rb.simulated) rb.linearVelocity = Vector2.zero;
+                return;
+            }
 
             if (isClimbingStairs && activeStair != null)
             {
@@ -1393,9 +1731,16 @@ namespace CROW.Enemy
 
             bool playerOnStair = TryGetPlayerStair(out var playerStair);
 
+            // 0. 이미 계단문(포탈) 이동 중인 경우
+            if (isUsingStairDoor)
+            {
+                return 0f;
+            }
+
             // 1. 이미 계단 등판/하강 중인 경우
             if (activeStair != null && isClimbingStairs)
             {
+                desiredStairDoor = null;
                 hasJumpTarget = false;
                 currentTargetJumpPlatform = null;
                 float ascendDir = activeStair.AscendDirectionX;
@@ -1417,6 +1762,7 @@ namespace CROW.Enemy
             // 2. 이미 원웨이 발판 점프 체공 중인 경우: 착지 전까지 점프 목표 X좌표 중앙 유지 (천장 모서리 충돌 방지)
             if (isJumping && hasJumpTarget)
             {
+                desiredStairDoor = null;
                 float jumpDx = currentJumpTarget.x - enemyPos.x;
                 return Mathf.Abs(jumpDx) > 0.12f ? Mathf.Sign(jumpDx) : 0f;
             }
@@ -1424,13 +1770,16 @@ namespace CROW.Enemy
             // 3. 이미 원웨이 발판을 하강 관통 중인 경우
             if (dropThroughTimer > 0f)
             {
+                desiredStairDoor = null;
                 return defaultDirToPlayer;
             }
 
             int enemyNode = GetNodeForActor(enemyPos, ref lastEnemyNodeId);
 
-            // 4. 플레이어가 계단에 있는 경우: 위치 기준으로 계단 진입점 추적 또는 해당 계단이 있는 층으로 이동
-            if (playerOnStair && playerStair != null && playerStair.StairCollider != null)
+            // 4. 플레이어가 계단에 있는 경우: 동일 복층 구역(Sector) 계단일 때만 위치 기준으로 계단 진입점 추적
+            int enemyMainFloor = Mathf.FloorToInt((enemyPos.y + 0.8f) / 9.60f) + 1;
+            int playerMainFloor = Mathf.FloorToInt((playerPos.y + 0.8f) / 9.60f) + 1;
+            if (playerOnStair && playerStair != null && playerStair.StairCollider != null && enemyMainFloor == playerMainFloor)
             {
                 Bounds sb = playerStair.StairCollider.bounds;
                 float bottomX = playerStair.BottomEntryX;
@@ -1480,6 +1829,7 @@ namespace CROW.Enemy
             if (enemyNode < 0 || playerNode < 0 || enemyNode == playerNode)
             {
                 desiredStair = null;
+                desiredStairDoor = null;
                 hasJumpTarget = false;
                 currentTargetJumpPlatform = null;
                 return Mathf.Abs(dx) > 0.05f ? Mathf.Sign(dx) : defaultDirToPlayer;
@@ -1493,6 +1843,7 @@ namespace CROW.Enemy
             }
 
             desiredStair = null;
+            desiredStairDoor = null;
             hasJumpTarget = false;
             currentTargetJumpPlatform = null;
             return defaultDirToPlayer;
@@ -1503,6 +1854,7 @@ namespace CROW.Enemy
             switch (link.type)
             {
                 case NavLinkType.AscendStair:
+                    desiredStairDoor = null;
                     hasJumpTarget = false;
                     currentTargetJumpPlatform = null;
                     desiredStair = link.stair;
@@ -1515,6 +1867,7 @@ namespace CROW.Enemy
                     break;
 
                 case NavLinkType.DescendStair:
+                    desiredStairDoor = null;
                     hasJumpTarget = false;
                     currentTargetJumpPlatform = null;
                     desiredStair = link.stair;
@@ -1528,6 +1881,7 @@ namespace CROW.Enemy
 
                 case NavLinkType.JumpOneWay:
                     desiredStair = null;
+                    desiredStairDoor = null;
                     float jumpPad = (link.entryMaxX - link.entryMinX >= 0.4f) ? 0.15f : 0f;
                     float jumpX = Mathf.Clamp(enemyPos.x, link.entryMinX + jumpPad, link.entryMaxX - jumpPad);
                     float targetY = (s_NavNodes != null && link.toNode >= 0 && link.toNode < s_NavNodes.Length)
@@ -1544,6 +1898,7 @@ namespace CROW.Enemy
 
                 case NavLinkType.DropOneWay:
                     desiredStair = null;
+                    desiredStairDoor = null;
                     hasJumpTarget = false;
                     currentTargetJumpPlatform = null;
                     float dropPad = (link.entryMaxX - link.entryMinX >= 0.4f) ? 0.15f : 0f;
@@ -1562,9 +1917,32 @@ namespace CROW.Enemy
 
                 case NavLinkType.DropLedge:
                     desiredStair = null;
+                    desiredStairDoor = null;
                     hasJumpTarget = false;
                     currentTargetJumpPlatform = null;
                     return Mathf.Sign(link.exitX - enemyPos.x);
+
+                case NavLinkType.UseStairDoor:
+                    desiredStair = null;
+                    hasJumpTarget = false;
+                    currentTargetJumpPlatform = null;
+                    desiredStairDoor = link.stairDoor;
+                    desiredStairDoorStaleTicks = 5;
+                    if (link.stairDoor != null)
+                    {
+                        float doorDx = link.entryMinX - enemyPos.x;
+                        return Mathf.Abs(doorDx) > 0.08f ? Mathf.Sign(doorDx) : 0f;
+                    }
+                    desiredStairDoor = null;
+                    desiredStairDoorStaleTicks = 0;
+                    break;
+
+                case NavLinkType.WalkFlat:
+                    desiredStair = null;
+                    desiredStairDoor = null;
+                    hasJumpTarget = false;
+                    currentTargetJumpPlatform = null;
+                    return Mathf.Abs(finalTargetX - enemyPos.x) > 0.05f ? Mathf.Sign(finalTargetX - enemyPos.x) : defaultDirToPlayer;
             }
 
             return defaultDirToPlayer;
@@ -1691,16 +2069,20 @@ namespace CROW.Enemy
             return dx >= 0f ? 1f : -1f;
         }
 
-        public bool CanSeePlayer(float frontRange, float backRange, float maxVerticalDelta = 4.2f)
+        public bool CanSeePlayer(float frontRange, float backRange, float maxVerticalDelta = 5.5f)
         {
             FindPlayerIfNeeded();
             if (playerTransform == null) return false;
 
+            int enemySector = Mathf.FloorToInt((transform.position.y + 0.8f) / 9.60f) + 1;
+            int playerSector = Mathf.FloorToInt((playerTransform.position.y + 0.8f) / 9.60f) + 1;
+            if (enemySector != playerSector) return false;
+
             float dx = playerTransform.position.x - transform.position.x;
             float dy = Mathf.Abs(playerTransform.position.y - transform.position.y);
 
-            // 경계(추격/타깃기억/계단) 상태일 때 시야 범위를 전방위 및 층간(상하 8.0m, 최대 2개 층)으로 대폭 확장
-            float effectiveVerticalLimit = maxVerticalDelta;
+            // 경계(추격/타깃기억/계단) 상태일 때 시야 범위를 복층 구역 전체(상하 8.5m)로 대폭 확장
+            float effectiveVerticalLimit = Mathf.Max(maxVerticalDelta, 5.5f);
             float effectiveFrontRange = frontRange;
             float effectiveBackRange = backRange;
 
@@ -1812,6 +2194,8 @@ namespace CROW.Enemy
             RestoreDroppedPlatforms();
             dropThroughTimer = 0f;
             dropThroughCooldownTimer = 0f;
+            RestoreStairDoorTransitState(forceEnable: true);
+            stairDoorCooldownTimer = 0f;
             UpdateStairCollisions();
 
             var vf = GetComponent<EnemyVisualFeedback>();

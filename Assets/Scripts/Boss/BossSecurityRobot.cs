@@ -571,7 +571,7 @@ namespace CROW.Boss
                             patternsExecutedInCurrentStance = Mathf.Max(0, patternsExecutedInCurrentStance - 1);
                             return;
                         }
-                        else if (transform.position.y > 0.8f)
+                        else if (transform.position.y > spawnPosition.y + 0.8f)
                         {
                             // 보스가 발판 위에 있고 플레이어가 아래층에 있음 -> 하향 낙하/급강하(Downward Slam)
                             StartAction(DownwardSlamRoutine());
@@ -2187,7 +2187,7 @@ namespace CROW.Boss
 
             if (spawnPosition == Vector3.zero)
             {
-                spawnPosition = transform.position.x > 50f ? transform.position : new Vector3(123f, 0f, 0f);
+                spawnPosition = transform.position.x > 50f ? transform.position : new Vector3(123f, 52.80f, 0f);
             }
 
             transform.position = spawnPosition;

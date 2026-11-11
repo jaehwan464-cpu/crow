@@ -141,7 +141,7 @@ namespace CROW.Enemy
 
         private void Update()
         {
-            if (IsDead)
+            if (IsDead || IsUsingStairDoor)
             {
                 targetVelocityX = 0f;
                 return;
@@ -265,7 +265,7 @@ namespace CROW.Enemy
 
         private void CheckCatchDodgingPlayer()
         {
-            if (IsDead || isGuardBroken || dodgeCatchCooldownTimer > 0f) return;
+            if (IsDead || IsUsingStairDoor || isGuardBroken || dodgeCatchCooldownTimer > 0f) return;
 
             FindPlayerIfNeeded();
             if (playerTransform == null) return;

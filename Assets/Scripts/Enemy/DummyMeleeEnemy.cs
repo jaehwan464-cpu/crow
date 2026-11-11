@@ -89,7 +89,7 @@ namespace CROW.Enemy
 
         private void Update()
         {
-            if (IsDead)
+            if (IsDead || IsUsingStairDoor)
             {
                 targetVelocityX = 0f;
                 return;
