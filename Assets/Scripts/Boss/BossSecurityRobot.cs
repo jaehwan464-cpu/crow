@@ -1583,13 +1583,7 @@ namespace CROW.Boss
             if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.08f, 0.02f);
             if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.28f, 0.16f);
 
-            FindPlayerIfNeeded();
-            if (playerMovement != null)
-            {
-                playerMovement.ApplyStun(1.5f, false);
-            }
-
-            Debug.Log("[BossSecurityRobot] 정면 돌진 베기 방패 충돌! 단단한 물체 판정 -> 플레이어 1.5초 스턴 적용.");
+            Debug.Log("[BossSecurityRobot] 정면 돌진 베기 방패 충돌! 방패 방어 -> 플레이어 반동 튕겨남 및 감속 후딜레이 적용.");
         }
 
         /// <summary>

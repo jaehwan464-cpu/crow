@@ -190,7 +190,12 @@ namespace CROW.Player
         {
             if (IsInputBlocked) return;
             if (dashSkill == null) dashSkill = GetComponent<PlayerSkill_DashSlash>();
-            if (dashSkill != null && (dashSkill.IsAiming || dashSkill.IsPostDelay)) return;
+            if (dashSkill != null && dashSkill.enabled)
+            {
+                if (dashSkill.IsAiming || dashSkill.IsPostDelay || dashSkill.LastExecuteFrame == Time.frameCount) return;
+                bool rightMousePressed = Mouse.current != null ? Mouse.current.rightButton.isPressed : Input.GetMouseButton(1);
+                if (rightMousePressed && dashSkill.CurrentCharges > 0) return;
+            }
             if (playerDodge != null && playerDodge.IsDodging) return;
             if (playerMovement != null && (playerMovement.IsStaggered || playerMovement.IsStunned || !playerMovement.CanMove)) return;
             if (knockbackReceiver != null && knockbackReceiver.IsKnockedBack) return;

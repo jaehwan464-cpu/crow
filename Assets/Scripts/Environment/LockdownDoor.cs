@@ -139,6 +139,25 @@ namespace CROW.Environment
             }
         }
 
+        /// <summary>
+        /// 해당 높이(worldY)의 구역 아래에 아직 개방되지 않은 방폭문이 있는지 확인합니다.
+        /// 아랫층 섹터 방폭문이 잠겨 있으면 윗층(아직 닫힌 층)의 적은 플레이어를 감지할 수 없습니다.
+        /// </summary>
+        public static bool IsFloorUnlocked(float worldY)
+        {
+            for (int i = 0; i < s_AllDoors.Count; i++)
+            {
+                LockdownDoor door = s_AllDoors[i];
+                if (door == null || !door.gameObject.activeInHierarchy) continue;
+                if (!door.filterByFloorY || door.isBossEntranceDoor) continue;
+                if (door.maxFloorY < worldY - 0.1f && !door.isUnlocked)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
         private void OnEnable()
         {
             if (!s_AllDoors.Contains(this))

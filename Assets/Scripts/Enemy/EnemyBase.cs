@@ -57,6 +57,7 @@ namespace CROW.Enemy
         protected float defaultGravityScale = 3.5f;
 
         protected static Collider2D[] s_AllSceneOneWays;
+        private static readonly List<EnemyBase> s_ActiveEnemies = new List<EnemyBase>(96);
         private readonly List<Collider2D> droppedPlatforms = new List<Collider2D>(4);
         private float dropThroughTimer = 0f;
         private float dropThroughCooldownTimer = 0f;
@@ -173,6 +174,12 @@ namespace CROW.Enemy
 
         public bool UpdateTargetMemory(bool seesPlayer)
         {
+            if (!CROW.Environment.LockdownDoor.IsFloorUnlocked(transform.position.y))
+            {
+                targetMemoryTimer = 0f;
+                return false;
+            }
+
             if (seesPlayer)
             {
                 targetMemoryTimer = targetMemoryDuration;
@@ -250,11 +257,16 @@ namespace CROW.Enemy
             }
 
             OnAlertBroadcast += HandleAlertBroadcast;
+            if (!s_ActiveEnemies.Contains(this))
+            {
+                s_ActiveEnemies.Add(this);
+            }
         }
 
         protected virtual void OnDestroy()
         {
             OnAlertBroadcast -= HandleAlertBroadcast;
+            s_ActiveEnemies.Remove(this);
         }
 
         protected virtual void OnDisable()
@@ -265,6 +277,12 @@ namespace CROW.Enemy
         protected virtual void HandleAlertBroadcast(Vector2 origin, float radius)
         {
             if (IsDead || !gameObject.activeInHierarchy) return;
+            if (!CROW.Environment.LockdownDoor.IsFloorUnlocked(transform.position.y)) return;
+
+            int enemySector = Mathf.FloorToInt((transform.position.y + 0.8f) / 9.60f) + 1;
+            int originSector = Mathf.FloorToInt((origin.y + 0.8f) / 9.60f) + 1;
+            if (enemySector != originSector) return;
+
             float distSqr = ((Vector2)transform.position - origin).sqrMagnitude;
             if (distSqr <= radius * radius)
             {
@@ -1320,17 +1338,24 @@ namespace CROW.Enemy
                     exit.NotifyEnemyTransit();
                 }
 
-                transform.position = new Vector3(exit.EntryX, exit.FloorY, transform.position.z);
+                // 출현 시 문 프레임에 끼이지 않도록 복도 안쪽 방향으로 0.40m 전진 배치
+                float exitOffsetDir = 1f;
+                if (exit.EntryX > 60.0f) exitOffsetDir = -1f; // 동측 문: 좌측(복도 안쪽)으로 출현
+                else if (exit.EntryX < 30.0f) exitOffsetDir = 1f; // 서측 문: 우측(복도 안쪽)으로 출현
+                else exitOffsetDir = (FacingDirection != 0f) ? FacingDirection : 1f; // 중앙 문: 현재 진행방향으로 출현
+
+                float exitX = exit.EntryX + (exitOffsetDir * 0.40f);
+                transform.position = new Vector3(exitX, exit.FloorY, transform.position.z);
                 if (rb != null)
                 {
-                    rb.position = new Vector2(exit.EntryX, exit.FloorY);
+                    rb.position = new Vector2(exitX, exit.FloorY);
                 }
                 Physics2D.SyncTransforms();
             }
 
             RestoreStairDoorTransitState(forceEnable: false);
             lastEnemyNodeId = -1;
-            stairDoorCooldownTimer = 0.85f;
+            stairDoorCooldownTimer = 1.0f;
             Physics2D.SyncTransforms();
         }
 
@@ -1437,8 +1462,8 @@ namespace CROW.Enemy
                     {
                         desiredStairDoor = null;
                     }
-                    else if (Mathf.Abs(transform.position.x - desiredStairDoor.EntryX) <= 0.45f &&
-                             Mathf.Abs(transform.position.y - desiredStairDoor.FloorY) <= 0.65f &&
+                    else if (Mathf.Abs(transform.position.x - desiredStairDoor.EntryX) <= 0.70f &&
+                             Mathf.Abs(transform.position.y - desiredStairDoor.FloorY) <= 0.75f &&
                              CheckIsGrounded())
                     {
                         BeginStairDoorTransit(desiredStairDoor, desiredStairDoor.PairedDoor);
@@ -1460,18 +1485,22 @@ namespace CROW.Enemy
             UpdateJumpState();
             EnsureComponents();
 
-            // 타워 구간(X < 101.0m)의 적은 좌/우 방폭문(X=13.0, X=86.0) 뒤쪽 계단실로 밀려나거나 넘어가지 않도록 전투 구역 내부로 위치 클램핑
-            if (!IsDead && transform.position.x < 101.0f)
+            // 전투 구역 경계 클램핑:
+            // - 일반 층(1F~11F): X=[14.2, 84.8] (방폭문 X=13.0, X=86.0 안쪽)
+            // - 최상층(12F, Y > 50.0m): X=[14.2, 100.8] (보스룸 방폭문 X=101.5 앞까지 접근 허용하되 문 관통 방지)
+            if (!IsDead && transform.position.x < 101.2f)
             {
                 float curX = transform.position.x;
-                if (curX < 14.2f || curX > 84.8f)
+                float minX = 14.2f;
+                float maxX = (transform.position.y > 50.0f) ? 100.8f : 84.8f;
+                if (curX < minX || curX > maxX)
                 {
-                    float clampedX = Mathf.Clamp(curX, 14.2f, 84.8f);
+                    float clampedX = Mathf.Clamp(curX, minX, maxX);
                     transform.position = new Vector3(clampedX, transform.position.y, transform.position.z);
                     if (rb != null)
                     {
                         rb.position = new Vector2(clampedX, rb.position.y);
-                        if ((curX < 14.2f && rb.linearVelocity.x < 0f) || (curX > 84.8f && rb.linearVelocity.x > 0f))
+                        if ((curX < minX && rb.linearVelocity.x < 0f) || (curX > maxX && rb.linearVelocity.x > 0f))
                         {
                             rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
                         }
@@ -1680,8 +1709,45 @@ namespace CROW.Enemy
                 // 상향 점프 도약 및 낭떠러지 도약 체크
                 CheckAndExecuteChaseJump(targetVx);
 
-                rb.linearVelocity = new Vector2(targetVx, rb.linearVelocity.y);
+                float finalVx = targetVx + ComputeEnemySeparationVelocityX(targetVx);
+                rb.linearVelocity = new Vector2(finalVx, rb.linearVelocity.y);
             }
+        }
+
+        private float ComputeEnemySeparationVelocityX(float baseTargetVx)
+        {
+            if (IsDead || isUsingStairDoor || isClimbingStairs || isJumping || dropThroughTimer > 0f) return 0f;
+            if (currentState == EnemyState.Windup || currentState == EnemyState.Attack || currentState == EnemyState.Groggy) return 0f;
+
+            const float minSpacing = 1.05f;
+            float myX = transform.position.x;
+            float myY = transform.position.y;
+            float pushSum = 0f;
+
+            for (int i = 0; i < s_ActiveEnemies.Count; i++)
+            {
+                EnemyBase other = s_ActiveEnemies[i];
+                if (other == null || other == this || other.IsDead || other.isUsingStairDoor || !other.gameObject.activeInHierarchy) continue;
+
+                if (Mathf.Abs(other.transform.position.y - myY) > 0.9f) continue;
+
+                float dx = myX - other.transform.position.x;
+                float absDx = Mathf.Abs(dx);
+                if (absDx >= minSpacing) continue;
+
+                float dirAway = absDx > 0.02f ? Mathf.Sign(dx) : (GetInstanceID() < other.GetInstanceID() ? -1f : 1f);
+                float strength = (minSpacing - absDx) / minSpacing;
+                pushSum += dirAway * strength * 1.9f;
+            }
+
+            if (Mathf.Approximately(pushSum, 0f)) return 0f;
+
+            float pushDir = Mathf.Sign(pushSum);
+            float projectedX = myX + pushDir * 0.45f;
+            if (myX < 101.0f && (projectedX < 14.5f || projectedX > 84.5f)) return 0f;
+            if (!HasGroundAhead(pushDir, 0.35f) || HasWallAhead(pushDir, 0.35f)) return 0f;
+
+            return Mathf.Clamp(pushSum, -1.8f, 1.8f);
         }
 
         private void CheckAndExecuteChaseJump(float targetVx)
@@ -1927,11 +1993,15 @@ namespace CROW.Enemy
                     hasJumpTarget = false;
                     currentTargetJumpPlatform = null;
                     desiredStairDoor = link.stairDoor;
-                    desiredStairDoorStaleTicks = 5;
+                    desiredStairDoorStaleTicks = 10;
                     if (link.stairDoor != null)
                     {
                         float doorDx = link.entryMinX - enemyPos.x;
-                        return Mathf.Abs(doorDx) > 0.08f ? Mathf.Sign(doorDx) : 0f;
+                        if (Mathf.Abs(doorDx) > 0.15f)
+                        {
+                            return Mathf.Sign(doorDx);
+                        }
+                        return doorDx != 0f ? Mathf.Sign(doorDx) : FacingDirection;
                     }
                     desiredStairDoor = null;
                     desiredStairDoorStaleTicks = 0;
@@ -1985,6 +2055,13 @@ namespace CROW.Enemy
             return groundLayer;
         }
 
+        protected LayerMask GetWallLayer()
+        {
+            // Ground (Layer 6) + Default (Layer 0: 방폭문 Lockdown Door 콜라이더 감지용)
+            LayerMask gMask = GetGroundLayer();
+            return gMask | (1 << 0);
+        }
+
         public bool HasGroundAhead(float dirX, float forwardOffset = 0.45f, float downCheckDist = 0.9f)
         {
             EnsureComponents();
@@ -2036,7 +2113,7 @@ namespace CROW.Enemy
             float halfWidth = bodyCollider != null ? bodyCollider.size.x * 0.5f : 0.35f;
             float checkDistX = halfWidth + forwardDist;
             Vector2 origin = (Vector2)transform.position + new Vector2(0f, 0.6f);
-            int hitCount = Physics2D.RaycastNonAlloc(origin, new Vector2(Mathf.Sign(dirX), 0f), s_WallHitBuffer, checkDistX, GetGroundLayer());
+            int hitCount = Physics2D.RaycastNonAlloc(origin, new Vector2(Mathf.Sign(dirX), 0f), s_WallHitBuffer, checkDistX, GetWallLayer());
             for (int i = 0; i < hitCount; i++)
             {
                 var hit = s_WallHitBuffer[i];
@@ -2073,6 +2150,9 @@ namespace CROW.Enemy
         {
             FindPlayerIfNeeded();
             if (playerTransform == null) return false;
+            if (!CROW.Environment.LockdownDoor.IsFloorUnlocked(transform.position.y)) return false;
+
+            if ((transform.position.x < 101.5f) != (playerTransform.position.x < 101.5f)) return false;
 
             int enemySector = Mathf.FloorToInt((transform.position.y + 0.8f) / 9.60f) + 1;
             int playerSector = Mathf.FloorToInt((playerTransform.position.y + 0.8f) / 9.60f) + 1;

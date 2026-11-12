@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using UnityEngine;
 using CROW.CameraSystem;
 using CROW.Combat;
@@ -15,6 +15,7 @@ namespace CROW.Enemy
         [SerializeField] private float shieldLocalOffsetY = 0.72f;
         [SerializeField] private float normalBlockPlayerKnockback = 4.5f;
         [SerializeField] private float normalBlockRecoilDuration = 0.16f;
+        [SerializeField] private float dashSlashGuardBreakDuration = 1.5f;
 
         [Header("Shield Bash Settings")]
         [SerializeField] private float bashTriggerRange = 1.6f;
@@ -474,6 +475,15 @@ namespace CROW.Enemy
             Vector2 center = GetCenterPosition();
             Vector2 forward = new Vector2(FacingDirection, 0f);
 
+            if (hitDirection.sqrMagnitude > 0.0001f)
+            {
+                float headOnDot = Vector2.Dot(forward, -hitDirection.normalized);
+                if (headOnDot < 0.25f)
+                {
+                    return false;
+                }
+            }
+
             Vector2 toSource = attackerOriginOrHitPoint - center;
             if (toSource.sqrMagnitude < 0.001f)
             {
@@ -596,6 +606,9 @@ namespace CROW.Enemy
             {
                 visualFeedback.TriggerGuardBlockFlash();
             }
+
+            // 플레이어 돌진베기 충돌 시 방패병에게 스턴(가드 파괴 및 그로기) 부여
+            BreakGuard(dashSlashGuardBreakDuration);
         }
 
         public override void TakeDamage(HitInfo hitInfo)

@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using CROW.CameraSystem;
@@ -22,10 +22,15 @@ namespace CROW.Player
         [SerializeField] private float slowMotionScale = 0.4f;
         [SerializeField] private float maxAimDuration = 0.8f;
 
-        [Header("Post-Delay Durations")]
+        [Header("Post-Delay Durations & Slowdown")]
         [SerializeField] private float stunSolidDuration = 1.0f;
         [SerializeField] private float stunMissDuration = 1.0f;
-        [SerializeField] private float stunFrontShieldDuration = 1.5f;
+        [SerializeField] private float stunFrontShieldDuration = 1.0f;
+        [SerializeField, Range(0.1f, 1.0f)] private float postDelayMoveSpeedMultiplier = 1.0f;
+
+        [Header("Shield Bounce Settings")]
+        [SerializeField] private float shieldBounceRecoilForce = 5.5f;
+        [SerializeField] private float shieldBounceRecoilDuration = 0.22f;
 
         // State properties
         public int MaxCharges => maxCharges;
@@ -35,8 +40,12 @@ namespace CROW.Player
         public bool IsPostDelay { get; private set; }
         public float PostDelayTimer { get; private set; }
         public float PostDelayDuration { get; private set; }
+        public float PostDelayMoveSpeedMultiplier => postDelayMoveSpeedMultiplier;
+        public int LastExecuteFrame { get; private set; } = -1;
 
         private PlayerMovement playerMovement;
+        private PlayerAttack playerAttack;
+        private PlayerDodge playerDodge;
         private PlayerVisualFeedback playerVisualFeedback;
         private KnockbackReceiver knockbackReceiver;
         private DashSlashIndicator dashIndicator;
@@ -68,6 +77,8 @@ namespace CROW.Player
         private void EnsureReferences()
         {
             if (playerMovement == null) playerMovement = GetComponent<PlayerMovement>();
+            if (playerAttack == null) playerAttack = GetComponent<PlayerAttack>();
+            if (playerDodge == null) playerDodge = GetComponent<PlayerDodge>();
             if (playerVisualFeedback == null) playerVisualFeedback = GetComponent<PlayerVisualFeedback>();
             if (knockbackReceiver == null) knockbackReceiver = GetComponent<KnockbackReceiver>();
             if (mainCamera == null) mainCamera = Camera.main;
@@ -213,10 +224,12 @@ namespace CROW.Player
                 // 1. Check for solid obstacles along aim line up to maxRange (walls, ceilings, regular solid platforms)
                 Vector2 playerFeet = (Vector2)transform.position;
                 bool hitSolidObstacle = DetectSolidWall(playerCenter, playerFeet, aimAngle, aimDir, maxRange, out RaycastHit2D closestSolidObstacle);
-                float maxScanDist = hitSolidObstacle ? closestSolidObstacle.distance : maxRange;
+                float maxScanDist = hitSolidObstacle
+                    ? (closestSolidObstacle.normal.y > 0.7f ? Mathf.Min(maxRange, closestSolidObstacle.distance + 0.6f) : closestSolidObstacle.distance)
+                    : maxRange;
 
                 // 2. Real-time trajectory scan for enemies along aim line up to solid obstacle
-                int hitCount = Physics2D.BoxCastNonAlloc(playerCenter, new Vector2(0.6f, 1.2f), aimAngle, aimDir, s_EnemyAimHits, maxScanDist, EnemyLayer);
+                int hitCount = Physics2D.BoxCastNonAlloc(playerCenter, new Vector2(0.7f, 1.25f), 0f, aimDir, s_EnemyAimHits, maxScanDist, EnemyLayer);
                 bool hasTarget = false;
                 Vector2 targetEnemyPos = Vector2.zero;
                 float distToTarget = float.MaxValue;
@@ -270,6 +283,12 @@ namespace CROW.Player
 
         private void StartAiming()
         {
+            EnsureReferences();
+            if (playerAttack != null && playerAttack.IsAttacking)
+            {
+                playerAttack.CancelCurrentAttackState();
+            }
+
             IsAiming = true;
             if (dashIndicator != null)
             {
@@ -303,8 +322,23 @@ namespace CROW.Player
 
         private void ExecuteDashSlash(Vector2 startPos, Vector2 targetPos, Vector2 aimDir, float dashDistance)
         {
+            EnsureReferences();
+            LastExecuteFrame = Time.frameCount;
             CurrentCharges--;
             CancelAiming();
+
+            if (playerAttack != null)
+            {
+                playerAttack.CancelCurrentAttackState();
+            }
+            if (playerDodge != null && playerDodge.IsDodging)
+            {
+                playerDodge.CancelDodge();
+            }
+            if (knockbackReceiver != null)
+            {
+                knockbackReceiver.ClearKnockback();
+            }
 
             if (playerVisualFeedback != null)
             {
@@ -331,18 +365,57 @@ namespace CROW.Player
                     if (blockedShield.OwnerBoss != null) ignoredShieldOwner = blockedShield.OwnerBoss;
                     else if (blockedShield.OwnerShield != null) ignoredShieldOwner = blockedShield.OwnerShield;
                 }
-                SliceEnemiesAlongPath(startPos, aimAngle, aimDir, effectiveSliceDist, out int _, ignoredShieldOwner);
-                HandleFrontShieldCollision(startPos, aimDir, closestShieldHit, blockedShield);
+                int killCount = SliceEnemiesAlongPath(startPos, aimAngle, aimDir, effectiveSliceDist, out int hitCount, ignoredShieldOwner);
+                if (killCount > 0)
+                {
+                    float shieldStopDist = Mathf.Max(0f, closestShieldHit.distance - 0.42f);
+                    Vector2 shieldStopCenter = startPos + aimDir * shieldStopDist;
+                    Vector2 impactPoint = closestShieldHit.point != Vector2.zero
+                        ? closestShieldHit.point
+                        : (blockedShield != null ? (Vector2)blockedShield.transform.position : shieldStopCenter);
+                    SpawnMetalSpark(impactPoint);
+                    if (blockedShield != null)
+                    {
+                        blockedShield.NotifyDashSlashBlocked(impactPoint);
+                    }
+
+                    HandleDashArrival(shieldStopCenter, aimDir, killCount, hitCount);
+                }
+                else
+                {
+                    HandleFrontShieldCollision(startPos, aimDir, closestShieldHit, blockedShield);
+                }
             }
             else if (hitSolidWall)
             {
-                SliceEnemiesAlongPath(startPos, aimAngle, aimDir, closestSolidWall.distance, out int _);
-                HandleSolidWallCollision(startPos, aimDir, closestSolidWall);
+                bool isFloorHit = closestSolidWall.normal.y > 0.7f;
+                float sliceDist = isFloorHit
+                    ? Mathf.Min(dashDistance, closestSolidWall.distance + 0.6f)
+                    : closestSolidWall.distance;
+                int killCount = SliceEnemiesAlongPath(startPos, aimAngle, aimDir, sliceDist, out int hitCount);
+                if (killCount > 0 || isFloorHit)
+                {
+                    float stopDist = isFloorHit
+                        ? closestSolidWall.distance
+                        : Mathf.Max(0.1f, closestSolidWall.distance - 0.4f);
+                    Vector2 stopCenter = startPos + aimDir * stopDist;
+                    if (isFloorHit && closestSolidWall.collider != null)
+                    {
+                        float floorTopY = Mathf.Max(closestSolidWall.point.y, closestSolidWall.collider.bounds.max.y);
+                        float minCenterY = floorTopY + 0.02f + PlayerCenterOffsetY;
+                        if (stopCenter.y < minCenterY) stopCenter.y = minCenterY;
+                    }
+                    HandleDashArrival(stopCenter, aimDir, killCount, hitCount);
+                }
+                else
+                {
+                    HandleSolidWallCollision(startPos, aimDir, closestSolidWall);
+                }
             }
             else
             {
                 int killCount = SliceEnemiesAlongPath(startPos, aimAngle, aimDir, dashDistance, out int hitCount);
-                HandleDashArrival(targetPos, killCount, hitCount);
+                HandleDashArrival(targetPos, aimDir, killCount, hitCount);
             }
         }
 
@@ -385,7 +458,7 @@ namespace CROW.Player
         private bool DetectSolidWall(Vector2 startPos, Vector2 playerFeet, float aimAngle, Vector2 aimDir, float dashDistance, out RaycastHit2D closestSolidWall)
         {
             closestSolidWall = default;
-            int hitCount = Physics2D.BoxCastNonAlloc(startPos, new Vector2(0.4f, 0.9f), aimAngle, aimDir, s_GroundAimHits, dashDistance, GroundLayer);
+            int hitCount = Physics2D.BoxCastNonAlloc(startPos, new Vector2(0.35f, 0.35f), 0f, aimDir, s_GroundAimHits, dashDistance, GroundLayer);
             bool hitSolidWall = false;
 
             for (int i = 0; i < hitCount; i++)
@@ -405,8 +478,8 @@ namespace CROW.Player
 
                 // 4. 지상에서 수평/완만한 대시 시 현재 서 있는 바닥 타일 이음새 오감지 방지:
                 // 표면이 상향(normal.y > 0.7f)이고, 콜라이더 상단이 발 높이 이하(col.bounds.max.y <= playerFeet.y + 0.15f)이며,
-                // 하향 각도가 급격하지 않은 경우(aimDir.y >= -0.25f)는 주행 바닥면이므로 장애물로 간주하지 않음
-                if (s_GroundAimHits[i].normal.y > 0.7f && col.bounds.max.y <= playerFeet.y + 0.15f && aimDir.y >= -0.25f)
+                // 하향 각도가 급격하지 않은 경우(aimDir.y >= -0.45f)는 주행 바닥면이므로 장애물로 간주하지 않음
+                if (s_GroundAimHits[i].normal.y > 0.7f && col.bounds.max.y <= playerFeet.y + 0.15f && aimDir.y >= -0.45f)
                 {
                     continue;
                 }
@@ -423,7 +496,9 @@ namespace CROW.Player
 
         private int SliceEnemiesAlongPath(Vector2 startPos, float aimAngle, Vector2 aimDir, float effectiveSliceDist, out int hitCount, IDamageable ignoredDamageable = null)
         {
-            int rayHitCount = Physics2D.BoxCastNonAlloc(startPos, new Vector2(0.6f, 1.2f), aimAngle, aimDir, s_SliceEnemyHits, effectiveSliceDist, EnemyLayer);
+            Vector2 scanStart = startPos - aimDir * 0.2f;
+            float scanDist = effectiveSliceDist + 0.2f;
+            int rayHitCount = Physics2D.BoxCastNonAlloc(scanStart, new Vector2(0.7f, 1.25f), 0f, aimDir, s_SliceEnemyHits, scanDist, EnemyLayer);
             int killCount = 0;
             hitCount = 0;
             s_DamagedEntities.Clear();
@@ -468,7 +543,16 @@ namespace CROW.Player
             Vector2 shieldStopCenter = startPos + aimDir * shieldStopDist;
             Vector2 shieldStopFeet = shieldStopCenter - Vector2.up * PlayerCenterOffsetY;
 
-            // 1. 보스 정면 방패 충돌 시: 단단한 물체 판정 (방패 파괴 불가 + 플레이어 1.5초 스턴 적용)
+            // 반동 방향 계산: 방패 전면 바깥쪽 방향으로 튕겨나감
+            float recoilDirX = Mathf.Abs(aimDir.x) >= 0.1f ? -Mathf.Sign(aimDir.x) : 1f;
+            if (Mathf.Abs(aimDir.x) < 0.1f && blockedShield != null)
+            {
+                if (blockedShield.OwnerShield != null) recoilDirX = blockedShield.OwnerShield.FacingDirection;
+                else if (blockedShield.OwnerBoss != null) recoilDirX = blockedShield.OwnerBoss.FacingDirection;
+            }
+            Vector2 recoilDir = new Vector2(recoilDirX, 0.25f);
+
+            // 1. 보스 정면 방패 충돌 시: 방패 방어 및 플레이어 튕겨남 + 후딜레이 감속 적용
             if (blockedShield != null && blockedShield.OwnerBoss != null && blockedShield.OwnerBoss.IsFrontShieldActive)
             {
                 CROW.Boss.BossSecurityRobot boss = blockedShield.OwnerBoss;
@@ -496,20 +580,19 @@ namespace CROW.Player
                 SpawnMetalSpark(bossImpactPoint);
                 blockedShield.NotifyDashSlashBlocked(bossImpactPoint);
 
+                if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.08f, 0.02f);
+                if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.26f, 0.16f);
+
                 if (knockbackReceiver != null)
                 {
-                    knockbackReceiver.ApplyKnockback(-aimDir, 3.5f, 0.2f);
+                    knockbackReceiver.ApplyKnockback(recoilDir, shieldBounceRecoilForce, shieldBounceRecoilDuration);
                 }
 
-                if (playerMovement != null)
-                {
-                    playerMovement.ApplyStun(stunFrontShieldDuration, false);
-                }
                 StartPostDelay(stunFrontShieldDuration);
                 return;
             }
 
-            // 2. 일반 방패병(EnemyShield) 정면 방패 충돌 시: 가드 파괴 및 플레이어 즉시 후속 행동 허용
+            // 2. 일반 방패병(EnemyShield) 정면 방패 충돌 시: 방패 방어(파괴 불가) 및 플레이어 약간 튕겨남 + 후딜레이 감속
             if (blockedShield != null && blockedShield.OwnerShield != null)
             {
                 EnemyShield owner = blockedShield.OwnerShield;
@@ -539,24 +622,19 @@ namespace CROW.Player
             if (blockedShield != null)
             {
                 blockedShield.NotifyDashSlashBlocked(impactPoint);
-                if (blockedShield.OwnerShield != null)
-                {
-                    // 방패병 가드 파괴 및 1.8초 그로기(무방비) 상태 부여
-                    blockedShield.OwnerShield.BreakGuard(1.8f);
-                }
             }
 
             if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.08f, 0.02f);
             if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.26f, 0.16f);
 
-            // 가벼운 반동 넉백 (스턴 없음)
+            // 방패 반동 튕겨남
             if (knockbackReceiver != null)
             {
-                knockbackReceiver.ApplyKnockback(-aimDir, 2.2f, 0.12f);
+                knockbackReceiver.ApplyKnockback(recoilDir, shieldBounceRecoilForce, shieldBounceRecoilDuration);
             }
 
-            // 플레이어 역카운터 스턴 및 긴 후경직 완전 제거 -> 즉시 후속 평타/처형 가능
-            EndPostDelay();
+            // 후딜레이 적용 (이동 감속 + 공격/회피/대시 봉인)
+            StartPostDelay(stunFrontShieldDuration);
         }
 
         private void HandleSolidWallCollision(Vector2 startPos, Vector2 aimDir, RaycastHit2D closestSolidWall)
@@ -565,6 +643,12 @@ namespace CROW.Player
             Vector2 wallStopCenter = startPos + aimDir * wallStopDist;
             Vector2 wallStopFeet = wallStopCenter - Vector2.up * PlayerCenterOffsetY;
             transform.position = new Vector3(wallStopFeet.x, wallStopFeet.y, transform.position.z);
+            if (TryGetComponent<Rigidbody2D>(out Rigidbody2D rb))
+            {
+                rb.position = wallStopFeet;
+                rb.linearVelocity = Vector2.zero;
+            }
+            Physics2D.SyncTransforms();
 
             // Metal sparks and camera shake
             SpawnMetalSpark(closestSolidWall.point);
@@ -580,18 +664,51 @@ namespace CROW.Player
             StartPostDelay(stunSolidDuration);
         }
 
-        private void HandleDashArrival(Vector2 targetPos, int killCount, int hitCount)
+        private void HandleDashArrival(Vector2 targetPos, Vector2 aimDir, int killCount, int hitCount)
         {
             Vector2 targetFeet = targetPos - Vector2.up * PlayerCenterOffsetY;
+
+            // 하향/수평 대시 도착 시 발 위치(targetFeet)가 일반 고체 바닥 콜라이더 내부로 파고들지 않도록 지면 높이 보정
+            RaycastHit2D groundHit = Physics2D.Raycast(targetPos, Vector2.down, PlayerCenterOffsetY + 0.05f, GroundLayer);
+            if (groundHit.collider != null && !groundHit.collider.isTrigger &&
+                !groundHit.collider.usedByEffector && !CROW.Environment.StairPlatform.IsStairCollider(groundHit.collider) &&
+                groundHit.normal.y > 0.7f)
+            {
+                float surfaceY = groundHit.point.y + 0.02f;
+                if (targetFeet.y < surfaceY)
+                {
+                    targetFeet.y = surfaceY;
+                }
+            }
+
             transform.position = new Vector3(targetFeet.x, targetFeet.y, transform.position.z);
+            if (TryGetComponent<Rigidbody2D>(out Rigidbody2D rb))
+            {
+                rb.position = targetFeet;
+                rb.linearVelocity = Vector2.zero;
+            }
+            Physics2D.SyncTransforms();
+
+            if (knockbackReceiver != null)
+            {
+                knockbackReceiver.ClearKnockback();
+            }
+
+            if (playerMovement != null)
+            {
+                if (Mathf.Abs(aimDir.x) > 0.05f)
+                {
+                    playerMovement.FacingDirection = Mathf.Sign(aimDir.x);
+                }
+                playerMovement.RefreshGrounded();
+            }
 
             if (killCount > 0)
             {
                 // Kill Success: 0s Post-Delay! Immediate continuous action allowed!
                 if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.06f);
                 if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.2f, 0.12f);
-                IsPostDelay = false;
-                if (postDelayBarRoot != null) postDelayBarRoot.SetActive(false);
+                EndPostDelay();
             }
             else
             {

@@ -34,6 +34,7 @@ namespace CROW.Player
         private Rigidbody2D rb;
         private BoxCollider2D bodyCollider;
         private KnockbackReceiver knockbackReceiver;
+        private PlayerSkill_DashSlash dashSkill;
         private CROW_Controls controls;
         private StairPlatform[] sceneStairs;
 
@@ -460,6 +461,7 @@ namespace CROW.Player
         private void HandleMovement()
         {
             float effectiveHorizontal = canMove ? horizontalInput : 0f;
+            float currentMoveSpeed = moveSpeed;
 
             if (isGrounded && !isJumping && dropThroughTimer <= 0f)
             {
@@ -476,13 +478,13 @@ namespace CROW.Player
 
                 rb.gravityScale = defaultGravityScale;
                 Vector2 tangent = new Vector2(slopeNormal.y, -slopeNormal.x).normalized;
-                rb.linearVelocity = tangent * (effectiveHorizontal * moveSpeed);
+                rb.linearVelocity = tangent * (effectiveHorizontal * currentMoveSpeed);
                 return;
             }
 
             // 공중 이동
             rb.gravityScale = defaultGravityScale;
-            rb.linearVelocity = new Vector2(effectiveHorizontal * moveSpeed, rb.linearVelocity.y);
+            rb.linearVelocity = new Vector2(effectiveHorizontal * currentMoveSpeed, rb.linearVelocity.y);
         }
 
         private void HandleJump()
@@ -970,6 +972,7 @@ namespace CROW.Player
             if (rb == null) rb = GetComponent<Rigidbody2D>();
             if (bodyCollider == null) bodyCollider = GetComponent<BoxCollider2D>();
             if (knockbackReceiver == null) knockbackReceiver = GetComponent<KnockbackReceiver>();
+            if (dashSkill == null) dashSkill = GetComponent<PlayerSkill_DashSlash>();
             if (groundCheckPoint == null)
             {
                 Transform gc = transform.Find("GroundCheck");
