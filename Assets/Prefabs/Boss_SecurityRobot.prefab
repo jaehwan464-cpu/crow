@@ -773,12 +773,17 @@ MonoBehaviour:
   stanceSwitchInterval: 2.5
   rangedSwitchDistance: 4.5
   meleeSwitchDistance: 3
-  moveSpeed: 3.8
+  maxPatternsPerStance: 2
+  moveSpeed: 5.4
+  phase2SpeedMultiplier: 1.25
   aggroRange: 30
   shieldArcHalfAngleDeg: 45
   arenaMinX: 103
   arenaMaxX: 135.5
   arenaCenterX: 119.5
+  verticalLeapMinHeight: 1.4
+  verticalPursuitCooldown: 1.35
+  isBossActive: 0
   frontShield: {fileID: 7231763960592708937}
   frontShieldCollider: {fileID: 2019686281938440522}
   frontShieldVisual: {fileID: 8076515065388578067}
@@ -788,6 +793,7 @@ MonoBehaviour:
   laserSight: {fileID: 1320380979815831005}
   bodyRenderer: {fileID: 6710597029289828654}
   meleeHitboxObject: {fileID: 2216052477632580514}
+  visorEyeRenderer: {fileID: 0}
   bulletPrefab: {fileID: 2525852923244993967, guid: dcca760a26f4cff49abfabdfe94b5f6b, type: 3}
   shockwavePrefab: {fileID: 2958934097320913164, guid: f8b8f0405fea7dc4ea9c1753d1c513b4, type: 3}
   doorBossExit: {fileID: 0}

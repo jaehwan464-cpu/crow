@@ -35,7 +35,8 @@ namespace CROW.Boss
         private int patternsExecutedInCurrentStance = 0;
 
         [Header("Arena & Movement Settings")]
-        [SerializeField] private float moveSpeed = 4.2f;
+        [SerializeField] private float moveSpeed = 5.4f;
+        [SerializeField] private float phase2SpeedMultiplier = 1.25f;
         [SerializeField] private float aggroRange = 35.0f;
         [SerializeField] private float shieldArcHalfAngleDeg = 45f; // 정면 90도(±45도) 커버
         [SerializeField] private float arenaMinX = 103.0f;
@@ -44,7 +45,7 @@ namespace CROW.Boss
 
         [Header("Vertical Pursuit Settings")]
         [SerializeField] private float verticalLeapMinHeight = 1.4f;
-        [SerializeField] private float verticalPursuitCooldown = 2.2f;
+        [SerializeField] private float verticalPursuitCooldown = 1.35f;
         private float verticalPursuitTimer = 0f;
         private float verticalDisparityTimer = 0f;
 
@@ -559,7 +560,7 @@ namespace CROW.Boss
                 if (Mathf.Abs(verticalDist) > verticalLeapMinHeight)
                 {
                     verticalDisparityTimer += Time.deltaTime;
-                    if (verticalDisparityTimer > 0.45f && verticalPursuitTimer <= 0f)
+                    if (verticalDisparityTimer > 0.22f && verticalPursuitTimer <= 0f)
                     {
                         verticalDisparityTimer = 0f;
                         verticalPursuitTimer = verticalPursuitCooldown;
@@ -605,8 +606,8 @@ namespace CROW.Boss
             isBossActive = true;
             stanceTimer = 1.0f;
             patternsExecutedInCurrentStance = 0;
-            attackCooldownTimer = 0.5f;
-            verticalPursuitTimer = 1.0f;
+            attackCooldownTimer = 0.25f;
+            verticalPursuitTimer = 0.5f;
             verticalDisparityTimer = 0f;
             ApplyStanceState(currentStance, true);
             Debug.Log("<color=#FF3333>[BossSecurityRobot] ★ 보스룸 진입 감지 -> 보스 AI 활성화(전투 개시)! ★</color>");
@@ -628,7 +629,7 @@ namespace CROW.Boss
             patternsExecutedInCurrentStance = 0;
             stanceTimer = stanceSwitchInterval;
             closeRangeTimer = 0f;
-            attackCooldownTimer = 0.35f;
+            attackCooldownTimer = isShieldBroken ? 0.12f : 0.20f;
 
             ApplyStanceState(currentStance, false);
 
@@ -655,9 +656,9 @@ namespace CROW.Boss
             Vector2 boosterPos = GetCenterPosition() + new Vector2(-facingDirection * 0.55f, 0.1f);
             Hitbox.SpawnSparkEffect(boosterPos, new Color(0.2f, 0.85f, 1f, 1f), 0.85f, 0.16f);
 
-            // 0.22초간 신속 후퇴 이동 (2.8m 이동)
-            float duration = 0.22f;
-            float speed = 12.8f;
+            // 신속 후퇴 이동 (2.8m 이동)
+            float duration = 0.20f;
+            float speed = isShieldBroken ? 15.0f : 13.8f;
             float elapsed = 0f;
 
             while (elapsed < duration)
@@ -673,7 +674,7 @@ namespace CROW.Boss
             }
 
             MoveHorizontal(0f);
-            yield return WaitCache.ForSeconds(0.12f);
+            yield return WaitCache.ForSeconds(0.08f);
 
             isActing = false;
             activeActionRoutine = null;
@@ -688,14 +689,14 @@ namespace CROW.Boss
             MoveHorizontal(0f);
             FacePlayer();
 
-            // 도약 전조 (0.18초 웅크리기 + 발밑 부스터 스파크 분출)
+            // 도약 전조 (0.14초 웅크리기 + 발밑 부스터 스파크 분출)
             Vector2 feetPos = (Vector2)transform.position + Vector2.up * 0.1f;
             Hitbox.SpawnSparkEffect(feetPos, new Color(0.2f, 0.85f, 1f, 1f), 1.2f, 0.22f);
             if (bodyRenderer != null)
             {
                 bodyRenderer.color = new Color(0.45f, 0.9f, 1f, 1f);
             }
-            yield return WaitCache.ForSeconds(0.18f);
+            yield return WaitCache.ForSeconds(0.14f);
 
             if (bodyRenderer != null)
             {
@@ -711,7 +712,7 @@ namespace CROW.Boss
 
             float targetX = playerTransform != null ? playerTransform.position.x : transform.position.x;
             float deltaX = targetX - transform.position.x;
-            float vx = Mathf.Clamp(deltaX / Mathf.Max(0.2f, timeToPeak * 0.95f), -10.5f, 10.5f);
+            float vx = Mathf.Clamp(deltaX / Mathf.Max(0.2f, timeToPeak * 0.95f), -12.5f, 12.5f);
 
             if (rb != null)
             {
@@ -719,7 +720,7 @@ namespace CROW.Boss
             }
 
             // 상승 초기 대기
-            yield return WaitCache.ForSeconds(0.22f);
+            yield return WaitCache.ForSeconds(0.18f);
 
             // 착지 감지 대기
             float leapTimeout = 2.0f;
@@ -739,7 +740,7 @@ namespace CROW.Boss
             Hitbox.SpawnSparkEffect(landPos + Vector2.up * 0.2f, new Color(0.8f, 0.85f, 1f, 1f), 1.1f, 0.2f);
             if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.25f, 0.16f);
 
-            yield return WaitCache.ForSeconds(0.2f);
+            yield return WaitCache.ForSeconds(0.12f);
 
             isActing = false;
             activeActionRoutine = null;
@@ -754,23 +755,23 @@ namespace CROW.Boss
             MoveHorizontal(0f);
             FacePlayer();
 
-            // 하강 전조 (0.15초)
+            // 하강 전조 (0.12초)
             Vector2 feetPos = (Vector2)transform.position + Vector2.up * 0.1f;
             Hitbox.SpawnSparkEffect(feetPos, new Color(1f, 0.45f, 0.2f, 1f), 1.0f, 0.16f);
-            yield return WaitCache.ForSeconds(0.15f);
+            yield return WaitCache.ForSeconds(0.12f);
 
             DropThroughCurrentPlatform(0.5f);
 
             float targetX = playerTransform != null ? playerTransform.position.x : transform.position.x;
             float deltaX = targetX - transform.position.x;
-            float vx = Mathf.Clamp(deltaX * 1.5f, -8.5f, 8.5f);
+            float vx = Mathf.Clamp(deltaX * 1.8f, -10.5f, 10.5f);
 
             if (rb != null)
             {
-                rb.linearVelocity = new Vector2(vx, -14.0f);
+                rb.linearVelocity = new Vector2(vx, -17.0f);
             }
 
-            yield return WaitCache.ForSeconds(0.18f);
+            yield return WaitCache.ForSeconds(0.15f);
 
             float slamTimeout = 2.0f;
             while (slamTimeout > 0f)
@@ -788,7 +789,7 @@ namespace CROW.Boss
             Hitbox.SpawnSparkEffect(landPos + Vector2.up * 0.2f, new Color(1f, 0.5f, 0.2f, 1f), 1.3f, 0.25f);
             if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.35f, 0.2f);
 
-            yield return WaitCache.ForSeconds(0.22f);
+            yield return WaitCache.ForSeconds(0.14f);
 
             isActing = false;
             activeActionRoutine = null;
@@ -915,6 +916,11 @@ namespace CROW.Boss
             }
         }
 
+        private float GetEffectiveMoveSpeed()
+        {
+            return isShieldBroken ? moveSpeed * phase2SpeedMultiplier : moveSpeed;
+        }
+
         // =====================================================================
         // 근접 태세 (MeleeBaton) AI 및 세부 패턴
         // =====================================================================
@@ -923,11 +929,11 @@ namespace CROW.Boss
             // [HP 6~5: 방패 장착 상태]
             if (!isShieldBroken)
             {
-                // 패턴 2 조건: 플레이어가 1.5m 이내에 0.5초 이상 머물 시 근접 방패 밀치기 발동
+                // 패턴 2 조건: 플레이어가 1.5m 이내에 0.35초 이상 머물 시 근접 방패 밀치기 발동
                 if (horizontalDist <= 1.5f)
                 {
                     closeRangeTimer += Time.deltaTime;
-                    if (closeRangeTimer >= 0.5f)
+                    if (closeRangeTimer >= 0.35f)
                     {
                         closeRangeTimer = 0f;
                         StartAction(Pattern_ShieldPushRoutine());
@@ -959,10 +965,10 @@ namespace CROW.Boss
             // [HP 4~2: 방패 파괴 상태]
             else
             {
-                // 공격 유효 사거리(4.0m 이내) 진입 시 패턴 시전
-                if (attackCooldownTimer <= 0f && horizontalDist <= 4.0f)
+                // 공격 유효 사거리(4.3m 이내) 진입 시 패턴 시전
+                if (attackCooldownTimer <= 0f && horizontalDist <= 4.3f)
                 {
-                    if (horizontalDist <= 2.3f && (meleePatternToggle % 2 == 0))
+                    if (horizontalDist <= 2.6f && (meleePatternToggle % 2 == 0))
                     {
                         meleePatternToggle++;
                         StartAction(Pattern_DoubleHorizontalSlashRoutine());
@@ -976,10 +982,11 @@ namespace CROW.Boss
                 }
             }
 
-            // 기본 추적 이동: 거리가 멀면 적극적으로 플레이어를 향해 성큼성큼 다가가며, 4.5m 이상 원거리 시 전력 질주
+            // 기본 추적 이동: 거리가 멀면 적극적으로 플레이어를 향해 다가가며, 4.2m 이상 원거리 시 전력 질주 (2페이즈는 가속)
             if (horizontalDist > 1.35f)
             {
-                float currentSpeed = horizontalDist > 4.5f ? moveSpeed * 1.3f : moveSpeed;
+                float baseSpeed = GetEffectiveMoveSpeed();
+                float currentSpeed = horizontalDist > 4.2f ? baseSpeed * 1.3f : baseSpeed;
                 MoveHorizontal(facingDirection * currentSpeed);
             }
             else
@@ -989,7 +996,7 @@ namespace CROW.Boss
         }
 
         /// <summary>
-        /// [HP 6~5 근접 패턴 1] 방패 돌진 & 내려치기: 전방 3.5m 직선 돌진 후 바닥 강타 (전방 1.2m 피격 판정, 후딜 0.8초)
+        /// [HP 6~5 근접 패턴 1] 방패 돌진 & 내려치기: 전방 3.5m 직선 돌진 후 바닥 강타 (전방 1.2m 피격 판정, 후딜 0.52초)
         /// </summary>
         private IEnumerator Pattern_ShieldChargeAndSlamRoutine()
         {
@@ -998,14 +1005,14 @@ namespace CROW.Boss
             FacePlayer();
             float chargeDir = facingDirection;
 
-            // 전조 (0.28초)
+            // 전조 (0.24초)
             FlashBossColor(new Color(0.35f, 0.75f, 1f, 1f));
-            yield return WaitCache.ForSeconds(0.28f);
+            yield return WaitCache.ForSeconds(0.24f);
             RestoreBossColors();
 
             // 전방 3.5m 직선 돌진
             float targetDistance = 3.5f;
-            float chargeSpeed = 12.0f;
+            float chargeSpeed = 14.5f;
             float traveled = 0f;
 
             while (traveled < targetDistance)
@@ -1035,17 +1042,17 @@ namespace CROW.Boss
 
             CheckAndDamagePlayerInBox(slamCenter, new Vector2(1.2f, 1.4f), chargeDir, 1, 5.5f, 0f, false);
 
-            // 후딜 0.8초
-            yield return WaitCache.ForSeconds(0.8f);
+            // 후딜 0.52초
+            yield return WaitCache.ForSeconds(0.52f);
 
             if (batonVisual != null) batonVisual.transform.localRotation = Quaternion.identity;
-            attackCooldownTimer = 0.5f;
+            attackCooldownTimer = 0.30f;
             isActing = false;
             activeActionRoutine = null;
         }
 
         /// <summary>
-        /// [HP 6~5 근접 패턴 2] 근접 방패 밀치기: 1.5m 이내 0.5초 체류 시 전조 0.25초 후 밀침 -> HP 1 감소, 넉백 4m, 0.8초 스턴 (벽 충돌 시 Wall Splat +0.5초)
+        /// [HP 6~5 근접 패턴 2] 근접 방패 밀치기: 1.5m 이내 0.35초 체류 시 전조 0.22초 후 밀침 -> HP 1 감소, 넉백 4m, 0.8초 스턴 (벽 충돌 시 Wall Splat +0.5초)
         /// </summary>
         private IEnumerator Pattern_ShieldPushRoutine()
         {
@@ -1054,9 +1061,9 @@ namespace CROW.Boss
             FacePlayer();
             float pushDir = facingDirection;
 
-            // 전조 0.25초
+            // 전조 0.22초
             FlashBossColor(new Color(1f, 0.88f, 0.2f, 1f));
-            yield return WaitCache.ForSeconds(0.25f);
+            yield return WaitCache.ForSeconds(0.22f);
             RestoreBossColors();
 
             // 방패 강하게 밀침 연출
@@ -1072,11 +1079,11 @@ namespace CROW.Boss
             // 플레이어 피격 판정: HP 1 감소, 넉백 4m (force ~10.0f), 0.8초 스턴 + 벽 충돌 시 Wall Splat 0.5초 추가
             CheckAndDamagePlayerInBox(bashCenter, new Vector2(1.75f, 1.8f), pushDir, 1, 10.0f, 0.8f, true);
 
-            yield return WaitCache.ForSeconds(0.25f);
+            yield return WaitCache.ForSeconds(0.18f);
             UpdateChildDirectionalOffsets();
 
-            yield return WaitCache.ForSeconds(0.35f);
-            attackCooldownTimer = 0.45f;
+            yield return WaitCache.ForSeconds(0.22f);
+            attackCooldownTimer = 0.28f;
             isActing = false;
             activeActionRoutine = null;
         }
@@ -1096,7 +1103,7 @@ namespace CROW.Boss
             {
                 batonVisual.transform.localRotation = Quaternion.Euler(0f, 0f, swingDir * 45f);
             }
-            yield return WaitCache.ForSeconds(0.25f);
+            yield return WaitCache.ForSeconds(0.20f);
 
             // 휘두르기 판정 (MeleeHitbox 활성화 -> 플레이어 평타와 충돌 시 Hitbox.ExecuteClash -> HandleMeleeClash 호출)
             if (batonVisual != null)
@@ -1115,7 +1122,7 @@ namespace CROW.Boss
                 meleeHitboxObject.SetActive(true);
             }
 
-            yield return WaitCache.ForSeconds(0.24f);
+            yield return WaitCache.ForSeconds(0.20f);
 
             if (meleeHitboxObject != null)
             {
@@ -1126,8 +1133,8 @@ namespace CROW.Boss
                 batonVisual.transform.localRotation = Quaternion.identity;
             }
 
-            yield return WaitCache.ForSeconds(0.45f);
-            attackCooldownTimer = 0.45f;
+            yield return WaitCache.ForSeconds(0.28f);
+            attackCooldownTimer = 0.28f;
             isActing = false;
             activeActionRoutine = null;
         }
@@ -1148,7 +1155,7 @@ namespace CROW.Boss
         }
 
         /// <summary>
-        /// [HP 4~2 근접 패턴 1] 양손 2연속 횡베기: 1타 좌->우 횡베기(범위 1.5m) -> 0.15초 후 2타 올려베기(범위 1.8m) -> 후딜 0.7초
+        /// [HP 4~2 근접 패턴 1] 양손 2연속 횡베기: 1타 좌->우 횡베기(범위 1.5m) -> 0.11초 후 2타 전진 올려베기(범위 1.8m) -> 후딜 0.32초
         /// </summary>
         private IEnumerator Pattern_DoubleHorizontalSlashRoutine()
         {
@@ -1159,39 +1166,42 @@ namespace CROW.Boss
 
             // 선딜
             if (batonVisual != null) batonVisual.transform.localRotation = Quaternion.Euler(0f, 0f, slashDir * 55f);
-            yield return WaitCache.ForSeconds(0.22f);
+            yield return WaitCache.ForSeconds(0.16f);
 
-            // 1타: 좌->우 횡베기 (범위 1.5m)
+            // 1타: 좌->우 횡베기 (범위 1.5m, 전진 스텝)
             if (batonVisual != null) batonVisual.transform.localRotation = Quaternion.Euler(0f, 0f, -slashDir * 75f);
-            MoveHorizontal(slashDir * 4.5f);
+            MoveHorizontal(slashDir * 7.2f);
             Vector2 hit1Center = (Vector2)transform.position + new Vector2(slashDir * 0.85f, 1.0f);
             Hitbox.SpawnSparkEffect(hit1Center + new Vector2(slashDir * 0.4f, 0f), new Color(1f, 0.4f, 0.2f, 1f), 0.7f, 0.14f);
             CheckAndDamagePlayerInBox(hit1Center, new Vector2(1.5f, 1.5f), slashDir, 1, 5.5f, 0f, false);
 
-            // 0.15초 대기
-            yield return WaitCache.ForSeconds(0.15f);
+            // 0.11초 대기
+            yield return WaitCache.ForSeconds(0.11f);
             MoveHorizontal(0f);
 
-            // 2타: 올려베기 (범위 1.8m)
+            // 2타: 올려베기 (범위 1.8m, 전진 추격)
             FacePlayer();
             slashDir = facingDirection;
             if (batonVisual != null) batonVisual.transform.localRotation = Quaternion.Euler(0f, 0f, slashDir * 85f);
+            MoveHorizontal(slashDir * 6.0f);
             Vector2 hit2Center = (Vector2)transform.position + new Vector2(slashDir * 0.95f, 1.15f);
             Hitbox.SpawnSparkEffect(hit2Center + new Vector2(slashDir * 0.5f, 0.3f), new Color(1f, 0.65f, 0.2f, 1f), 0.85f, 0.16f);
             if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.2f, 0.12f);
             CheckAndDamagePlayerInBox(hit2Center, new Vector2(1.8f, 1.8f), slashDir, 1, 6.5f, 0f, false);
+            yield return WaitCache.ForSeconds(0.12f);
+            MoveHorizontal(0f);
 
-            // 후딜 0.7초
-            yield return WaitCache.ForSeconds(0.7f);
+            // 후딜 0.32초
+            yield return WaitCache.ForSeconds(0.32f);
 
             if (batonVisual != null) batonVisual.transform.localRotation = Quaternion.identity;
-            attackCooldownTimer = 0.45f;
+            attackCooldownTimer = 0.22f;
             isActing = false;
             activeActionRoutine = null;
         }
 
         /// <summary>
-        /// [HP 4~2 근접 패턴 2] 지면 강타 충격파: 제자리 점프 후 바닥 찍기 -> 좌우 바닥을 타고 진행하는 높이 0.8m 충격파 발사
+        /// [HP 4~2 근접 패턴 2] 지면 강타 충격파: 빠른 도약 후 바닥 찍기 -> 좌우 바닥을 타고 진행하는 고속 충격파 발사
         /// </summary>
         private IEnumerator Pattern_GroundSlamShockwaveRoutine()
         {
@@ -1202,35 +1212,35 @@ namespace CROW.Boss
             // 제자리 점프
             if (rb != null)
             {
-                rb.linearVelocity = new Vector2(0f, 9.2f);
+                rb.linearVelocity = new Vector2(0f, 10.5f);
             }
-            yield return WaitCache.ForSeconds(0.28f);
+            yield return WaitCache.ForSeconds(0.22f);
 
             // 바닥 강하게 찍기
             if (rb != null)
             {
-                rb.linearVelocity = new Vector2(0f, -18.0f);
+                rb.linearVelocity = new Vector2(0f, -22.0f);
             }
-            yield return WaitCache.ForSeconds(0.18f);
+            yield return WaitCache.ForSeconds(0.14f);
             MoveHorizontal(0f);
 
             Vector2 slamFloorPos = new Vector2(transform.position.x, transform.position.y);
             Hitbox.SpawnSparkEffect(slamFloorPos + Vector2.up * 0.2f, new Color(0.25f, 0.9f, 1f, 1f), 1.1f, 0.22f);
             if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.32f, 0.18f);
 
-            // 좌/우 양방향 지면 충격파 투사체 생성 (속도 6.0f, 수명 1.0초)
+            // 좌/우 양방향 지면 충격파 투사체 생성 (속도 8.0f, 수명 1.0초)
             SpawnShockwave(slamFloorPos + new Vector2(-0.6f, 0f), -1f);
             SpawnShockwave(slamFloorPos + new Vector2(0.6f, 0f), 1f);
 
-            yield return WaitCache.ForSeconds(0.7f);
-            attackCooldownTimer = 0.55f;
+            yield return WaitCache.ForSeconds(0.42f);
+            attackCooldownTimer = 0.26f;
             isActing = false;
             activeActionRoutine = null;
         }
 
         private void SpawnShockwave(Vector2 pos, float dirX)
         {
-            BossShockwave.Spawn(shockwavePrefab, pos, dirX, 6.0f, 1.0f);
+            BossShockwave.Spawn(shockwavePrefab, pos, dirX, 8.0f, 1.0f);
         }
 
         // =====================================================================
@@ -1274,10 +1284,15 @@ namespace CROW.Boss
             }
 
             // 원거리 사정거리 유지 이동:
-            // 플레이어가 8.5m보다 멀리 있으면 사격을 위해 적절히 다가가고, 3.5m~7.0m 적정 사거리에선 멈춤
-            if (horizontalDist > 8.5f)
+            // 플레이어가 6.8m보다 멀리 있으면 다가가고, 4.0m 미만 근접 시(1페이즈) 거리 조절 보폭으로 움직임
+            float baseSpeed = GetEffectiveMoveSpeed();
+            if (horizontalDist > 6.8f)
             {
-                MoveHorizontal(facingDirection * (moveSpeed * 0.85f));
+                MoveHorizontal(facingDirection * baseSpeed);
+            }
+            else if (!isShieldBroken && horizontalDist < 4.0f && !IsWallAhead(-facingDirection, 1.0f))
+            {
+                MoveHorizontal(-facingDirection * (baseSpeed * 0.48f));
             }
             else
             {
@@ -1298,15 +1313,15 @@ namespace CROW.Boss
             Vector2 boosterPos = GetCenterPosition() + new Vector2(-facingDirection * 0.55f, 0.1f);
             Hitbox.SpawnSparkEffect(boosterPos, new Color(0.2f, 0.85f, 1f, 1f), 0.85f, 0.18f);
 
-            // 4m 백점프 (약 0.35초 체공)
-            float jumpDuration = 0.35f;
+            // 4m 백점프 (약 0.28초 체공)
+            float jumpDuration = 0.28f;
             float backSpeed = 4.0f / jumpDuration;
             if (rb != null)
             {
-                rb.linearVelocity = new Vector2(retreatDir * backSpeed, 7.5f);
+                rb.linearVelocity = new Vector2(retreatDir * backSpeed, 7.2f);
             }
 
-            yield return WaitCache.ForSeconds(0.16f);
+            yield return WaitCache.ForSeconds(0.14f);
 
             // 공중에서 플레이어 방향으로 탄환 3발 부채꼴 살포 (-14도, 0도, +14도)
             FacePlayer();
@@ -1319,20 +1334,20 @@ namespace CROW.Boss
             {
                 float rad = (baseAngle + spreadAngles[i]) * Mathf.Deg2Rad;
                 Vector2 dir = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)).normalized;
-                FireBullet(fireOrigin, dir, 9.5f);
+                FireBullet(fireOrigin, dir, 10.5f);
             }
 
-            yield return WaitCache.ForSeconds(0.24f);
+            yield return WaitCache.ForSeconds(0.18f);
             MoveHorizontal(0f);
 
-            yield return WaitCache.ForSeconds(0.25f);
-            attackCooldownTimer = 0.55f;
+            yield return WaitCache.ForSeconds(0.16f);
+            attackCooldownTimer = 0.32f;
             isActing = false;
             activeActionRoutine = null;
         }
 
         /// <summary>
-        /// [HP 6~5 원거리 패턴 1] 3점사 조준 사격: 붉은색 LineRenderer 조준 레이저 0.35초 표시 후 0.1초 간격 3발 직선 발사
+        /// [HP 6~5 원거리 패턴 1] 3점사 조준 사격: 붉은색 LineRenderer 조준 레이저 0.28초 표시 후 0.08초 간격 3발 직선 발사
         /// </summary>
         private IEnumerator Pattern_ThreeBurstLaserShotRoutine()
         {
@@ -1340,9 +1355,9 @@ namespace CROW.Boss
             MoveHorizontal(0f);
             FacePlayer();
 
-            // 0.35초간 붉은색 조준 레이저 표시
+            // 0.28초간 붉은색 조준 레이저 표시
             SetLaserSightActive(true);
-            float aimTimer = 0.35f;
+            float aimTimer = 0.28f;
             Vector2 lockedAimDir = new Vector2(facingDirection, 0f);
 
             while (aimTimer > 0f)
@@ -1357,22 +1372,22 @@ namespace CROW.Boss
 
             SetLaserSightActive(false);
 
-            // 0.1초 간격으로 탄환 3발 직선 발사 (플레이어 평타로 반사 가능)
+            // 0.08초 간격으로 탄환 3발 직선 발사 (플레이어 평타로 반사 가능)
             for (int i = 0; i < 3; i++)
             {
                 Vector2 origin = GetFireOrigin();
-                FireBullet(origin, lockedAimDir, 9.5f);
-                yield return WaitCache.ForSeconds(0.1f);
+                FireBullet(origin, lockedAimDir, 11.0f);
+                yield return WaitCache.ForSeconds(0.08f);
             }
 
-            yield return WaitCache.ForSeconds(0.45f);
-            attackCooldownTimer = 0.65f;
+            yield return WaitCache.ForSeconds(0.28f);
+            attackCooldownTimer = 0.35f;
             isActing = false;
             activeActionRoutine = null;
         }
 
         /// <summary>
-        /// [HP 4~2 원거리 거리 유지 실패] 2.0m 이내 근접 시 백점프 시도하나 부스터 스파크와 함께 제자리에서 0.6초간 기우뚱 비틀거림
+        /// [HP 4~2 원거리 거리 유지 실패] 2.0m 이내 근접 시 백점프 시도하나 부스터 스파크와 함께 제자리에서 0.5초간 기우뚱 비틀거림
         /// </summary>
         private IEnumerator Pattern_FailedBackjumpStumbleRoutine()
         {
@@ -1384,8 +1399,8 @@ namespace CROW.Boss
             Vector2 boosterPos = GetCenterPosition() + new Vector2(-facingDirection * 0.55f, 0.1f);
             Hitbox.SpawnSparkEffect(boosterPos, new Color(1f, 0.65f, 0.15f, 1f), 0.9f, 0.2f);
 
-            // 제자리에서 0.6초간 기우뚱 비틀거림 (후퇴 불가)
-            float stumbleDuration = 0.6f;
+            // 제자리에서 0.5초간 기우뚱 비틀거림 (후퇴 불가)
+            float stumbleDuration = 0.5f;
             float elapsed = 0f;
             while (elapsed < stumbleDuration)
             {
@@ -1397,13 +1412,13 @@ namespace CROW.Boss
             }
 
             transform.rotation = Quaternion.identity;
-            attackCooldownTimer = 0.35f;
+            attackCooldownTimer = 0.22f;
             isActing = false;
             activeActionRoutine = null;
         }
 
         /// <summary>
-        /// [HP 4~2 원거리 패턴 1] 6연발 과열 난사 & 강제 냉각: 총열 붉은 점멸 후 0.06초 간격 초고속 6발 발사 -> 증기/연기와 함께 1.2초 완전 정지
+        /// [HP 4~2 원거리 패턴 1] 6연발 과열 난사 & 강제 냉각: 총열 붉은 점멸 후 0.05초 간격 초고속 6발 발사 -> 증기/연기와 함께 1.0초 완전 정지
         /// </summary>
         private IEnumerator Pattern_OverheatSixBurstAndCoolRoutine()
         {
@@ -1411,40 +1426,40 @@ namespace CROW.Boss
             MoveHorizontal(0f);
             FacePlayer();
 
-            // 총열 붉은 점멸 (0.3초)
+            // 총열 붉은 점멸 (0.24초)
             SpriteRenderer smgSr = smgVisual != null ? smgVisual.GetComponent<SpriteRenderer>() : null;
             Color origSmgColor = smgSr != null ? smgSr.color : Color.white;
             for (int i = 0; i < 3; i++)
             {
                 if (smgSr != null) smgSr.color = new Color(1f, 0.15f, 0.15f, 1f);
-                yield return WaitCache.ForSeconds(0.05f);
+                yield return WaitCache.ForSeconds(0.04f);
                 if (smgSr != null) smgSr.color = origSmgColor;
-                yield return WaitCache.ForSeconds(0.05f);
+                yield return WaitCache.ForSeconds(0.04f);
             }
 
             FacePlayer();
             Vector2 baseAimDir = GetAimDirectionToPlayer(GetFireOrigin());
 
-            // 0.06초 간격 초고속 6발 연속 발사
+            // 0.05초 간격 초고속 6발 연속 발사
             for (int i = 0; i < 6; i++)
             {
                 Vector2 origin = GetFireOrigin();
                 float jitterDeg = Random.Range(-3.5f, 3.5f);
                 float angleRad = (Mathf.Atan2(baseAimDir.y, baseAimDir.x) * Mathf.Rad2Deg + jitterDeg) * Mathf.Deg2Rad;
                 Vector2 shotDir = new Vector2(Mathf.Cos(angleRad), Mathf.Sin(angleRad)).normalized;
-                FireBullet(origin, shotDir, 10.5f);
-                yield return WaitCache.ForSeconds(0.06f);
+                FireBullet(origin, shotDir, 12.0f);
+                yield return WaitCache.ForSeconds(0.05f);
             }
 
-            // 발사 직후 증기/연기 파티클과 함께 제자리에 1.2초간 완전 정지 (냉각 무방비 딜타임)
+            // 발사 직후 증기/연기 파티클과 함께 제자리에 1.0초간 완전 정지 (냉각 무방비 딜타임)
             MoveHorizontal(0f);
             if (smgSr != null) smgSr.color = new Color(1f, 0.35f, 0.2f, 1f);
 
-            float coolDuration = 1.2f;
+            float coolDuration = 1.0f;
             float coolElapsed = 0f;
             float nextSteamTime = 0f;
 
-            Debug.Log("[BossSecurityRobot] 총열 과열! 1.2초간 강제 냉각 무방비 딜타임 진입.");
+            Debug.Log("[BossSecurityRobot] 총열 과열! 1.0초간 강제 냉각 무방비 딜타임 진입.");
             while (coolElapsed < coolDuration)
             {
                 MoveHorizontal(0f);
@@ -1458,7 +1473,7 @@ namespace CROW.Boss
             }
 
             if (smgSr != null) smgSr.color = origSmgColor;
-            attackCooldownTimer = 0.5f;
+            attackCooldownTimer = 0.25f;
             isActing = false;
             activeActionRoutine = null;
         }
@@ -1666,6 +1681,10 @@ namespace CROW.Boss
         // =====================================================================
         // 최후의 발악 패턴 (HP 1 도달 시 BerserkRoutine) 및 3초 Down / 최종 처형
         // =====================================================================
+        private const float DefaultBossGravityScale = 3.5f;
+        private readonly List<Collider2D> berserkIgnoredPlatforms = new List<Collider2D>();
+        private GameObject activeThrownBaton;
+
         private IEnumerator BerserkRoutine()
         {
             isBerserk = true;
@@ -1674,6 +1693,7 @@ namespace CROW.Boss
             isDown = false;
             isActing = true;
             MoveHorizontal(0f);
+            SetLaserSightActive(false);
 
             // 방패 비활성화 보장
             if (frontShieldCollider != null) frontShieldCollider.enabled = false;
@@ -1694,111 +1714,11 @@ namespace CROW.Boss
 
             if (currentStance == Stance.MeleeBaton)
             {
-                // [진압봉 상태 발악]
-                // 1) 플레이어 위치를 향해 최고 속도 돌진 3회 연속 (벽 충돌 시마다 화면 흔들림)
-                for (int chargeIdx = 0; chargeIdx < 3; chargeIdx++)
-                {
-                    FacePlayer();
-                    float rushDir = facingDirection;
-                    float rushSpeed = 16.5f;
-                    float maxRushTime = 0.65f;
-                    float t = 0f;
-                    bool hitWall = false;
-
-                    while (t < maxRushTime)
-                    {
-                        if (IsWallAhead(rushDir, 0.9f))
-                        {
-                            hitWall = true;
-                            break;
-                        }
-
-                        MoveHorizontal(rushDir * rushSpeed);
-                        CheckAndDamagePlayerInBox(GetCenterPosition() + new Vector2(rushDir * 0.6f, 0f), new Vector2(1.5f, 2.0f), rushDir, 1, 7.5f, 0f, false);
-                        t += Time.deltaTime;
-                        yield return null;
-                    }
-
-                    MoveHorizontal(0f);
-                    Hitbox.SpawnSparkEffect(GetCenterPosition() + new Vector2(rushDir * 0.7f, 0f), new Color(1f, 0.6f, 0.2f, 1f), 1.0f, 0.2f);
-                    if (CameraFollow.Instance != null)
-                    {
-                        CameraFollow.Instance.Shake(hitWall ? 0.38f : 0.28f, 0.2f);
-                    }
-
-                    yield return WaitCache.ForSeconds(0.18f);
-                }
-
-                // 2) 제자리에서 양팔을 허공에 크게 휘적휘적 3회 (접근 금지 판정)
-                for (int swing = 0; swing < 3; swing++)
-                {
-                    float dir = (swing % 2 == 0) ? 1f : -1f;
-                    SetFacing(dir);
-                    if (batonVisual != null)
-                    {
-                        batonVisual.transform.localRotation = Quaternion.Euler(0f, 0f, -dir * 80f);
-                    }
-
-                    Hitbox.SpawnSparkEffect(GetCenterPosition() + new Vector2(dir * 0.9f, 0.2f), new Color(1f, 0.45f, 0.2f, 1f), 0.8f, 0.16f);
-                    CheckAndDamagePlayerInBox(GetCenterPosition(), new Vector2(2.8f, 2.2f), dir, 1, 6.5f, 0f, false);
-                    yield return WaitCache.ForSeconds(0.24f);
-                }
-
-                if (batonVisual != null) batonVisual.transform.localRotation = Quaternion.identity;
-
-                // 3) 바닥에 털썩 쓰러지며 3초간 완전 무방비 다운(Down) 상태 전환
-                transform.rotation = Quaternion.Euler(0f, 0f, 90f * facingDirection);
-                Hitbox.SpawnSparkEffect(transform.position, new Color(0.8f, 0.8f, 0.8f, 1f), 0.9f, 0.2f);
-                if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.26f, 0.16f);
+                yield return StartCoroutine(Berserk_MeleeBatonRoutine());
             }
             else
             {
-                // [기관단총 상태 발악]
-                // 1) 맵 중앙으로 점프 착지
-                float startX = transform.position.x;
-                float targetX = arenaCenterX;
-                float jumpDuration = 0.45f;
-                float elapsedJump = 0f;
-
-                while (elapsedJump < jumpDuration)
-                {
-                    elapsedJump += Time.deltaTime;
-                    float u = Mathf.Clamp01(elapsedJump / jumpDuration);
-                    float curX = Mathf.Lerp(startX, targetX, u);
-                    float arcY = Mathf.Sin(u * Mathf.PI) * 3.2f;
-                    transform.position = new Vector3(curX, spawnPosition.y + arcY, transform.position.z);
-                    if (rb != null) rb.linearVelocity = Vector2.zero;
-                    yield return null;
-                }
-
-                transform.position = new Vector3(targetX, spawnPosition.y, transform.position.z);
-                if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.28f, 0.15f);
-
-                // 2) 3초 동안 전방위 360도로 탄환 25~30발 무작위 난사 (탄막 패턴)
-                int totalBullets = 28;
-                float barrageDuration = 3.0f;
-                float interval = barrageDuration / totalBullets;
-
-                for (int b = 0; b < totalBullets; b++)
-                {
-                    float baseAngle = (b * 37f) + Random.Range(-18f, 18f);
-                    float rad = baseAngle * Mathf.Deg2Rad;
-                    Vector2 dir = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)).normalized;
-                    SetFacing(dir.x >= 0f ? 1f : -1f);
-                    FireBullet(GetCenterPosition() + dir * 0.75f, dir, 8.5f);
-                    yield return WaitCache.ForSeconds(interval);
-                }
-
-                // 3) 양팔 어깨 관절 폭발 스파크 연출과 함께 무기 탈락, 양팔이 바닥으로 축 늘어짐
-                Hitbox.SpawnSparkEffect(GetCenterPosition() + new Vector2(-0.55f, 0.45f), new Color(1f, 0.65f, 0.1f, 1f), 1.0f, 0.24f);
-                Hitbox.SpawnSparkEffect(GetCenterPosition() + new Vector2(0.55f, 0.45f), new Color(1f, 0.65f, 0.1f, 1f), 1.0f, 0.24f);
-                if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.32f, 0.18f);
-
-                if (smgVisual != null)
-                {
-                    smgVisual.transform.localPosition = new Vector3(facingDirection * 0.45f, 0.35f, -0.06f);
-                    smgVisual.transform.localRotation = Quaternion.Euler(0f, 0f, -90f);
-                }
+                yield return StartCoroutine(Berserk_RangedSMGRoutine());
             }
 
             // 공통 4) 3초간 완전 무방비 다운(Down) 상태 전환 (처형 대기)
@@ -1806,8 +1726,11 @@ namespace CROW.Boss
             isDown = true;
             isInvulnerable = false;
             isActing = false;
+            SetLaserSightActive(false);
+            SetBerserkPlatformsIgnored(false);
+            if (rb != null) rb.gravityScale = DefaultBossGravityScale;
             MoveHorizontal(0f);
-            if (batonVisual != null)
+            if (batonVisual != null && batonVisual.activeSelf)
             {
                 batonVisual.transform.localRotation = Quaternion.Euler(0f, 0f, -70f * facingDirection);
             }
@@ -1842,8 +1765,16 @@ namespace CROW.Boss
                 {
                     Debug.Log("[BossSecurityRobot] 다운 시간 3초 경과! 보스가 재기동합니다.");
                     transform.rotation = Quaternion.identity;
-                    if (batonVisual != null) batonVisual.transform.localRotation = Quaternion.identity;
-                    if (smgVisual != null) smgVisual.transform.localRotation = Quaternion.identity;
+                    if (batonVisual != null)
+                    {
+                        batonVisual.SetActive(currentStance == Stance.MeleeBaton);
+                        batonVisual.transform.localRotation = Quaternion.identity;
+                    }
+                    if (smgVisual != null)
+                    {
+                        smgVisual.SetActive(currentStance == Stance.RangedSMG);
+                        smgVisual.transform.localRotation = Quaternion.identity;
+                    }
                     isDown = false;
                     isBerserk = false;
                     currentHP = 1;
@@ -1854,6 +1785,545 @@ namespace CROW.Boss
                 }
 
                 yield return null;
+            }
+        }
+
+        private IEnumerator Berserk_MeleeBatonRoutine()
+        {
+            float floorY = spawnPosition.y;
+            float maxBodyY = spawnPosition.y + 8.4f;
+            float rushSpeed = 20.0f;
+
+            // 1) 플레이어 위치를 향한 3회 돌진 (대각선 상단 돌진 포함, 돌진 간 텀 존재)
+            for (int chargeIdx = 0; chargeIdx < 3; chargeIdx++)
+            {
+                if (rb != null)
+                {
+                    rb.gravityScale = 0f;
+                    rb.linearVelocity = Vector2.zero;
+                }
+
+                // 돌진 간 조준 텀 & 전조 (1타: 0.22초, 2~3타: 0.34초)
+                float pauseDuration = chargeIdx == 0 ? 0.22f : 0.34f;
+                float telegraphHalf = pauseDuration * 0.65f;
+                float pauseElapsed = 0f;
+                bool flashed = false;
+
+                while (pauseElapsed < pauseDuration)
+                {
+                    pauseElapsed += Time.deltaTime;
+                    if (pauseElapsed <= telegraphHalf)
+                    {
+                        FacePlayer();
+                    }
+                    else if (!flashed)
+                    {
+                        flashed = true;
+                        FlashBossColor(new Color(1f, 0.45f, 0.15f, 1f));
+                        Hitbox.SpawnSparkEffect(GetCenterPosition() + new Vector2(facingDirection * 0.45f, 0.2f), new Color(1f, 0.5f, 0.15f, 1f), 0.75f, 0.12f);
+                    }
+
+                    if (batonVisual != null)
+                    {
+                        batonVisual.transform.localRotation = Quaternion.Euler(0f, 0f, facingDirection * 55f);
+                    }
+                    yield return null;
+                }
+
+                RestoreBossColors();
+                FindPlayerIfNeeded();
+
+                Vector2 targetPos = GetPlayerCenterPosition();
+                targetPos.x = Mathf.Clamp(targetPos.x, arenaMinX + 0.4f, arenaMaxX - 0.4f);
+                targetPos.y = Mathf.Clamp(targetPos.y, floorY + 1.1f, maxBodyY + 1.1f);
+
+                Vector2 startCenter = GetCenterPosition();
+                Vector2 toTarget = targetPos - startCenter;
+                float distToTarget = toTarget.magnitude;
+                Vector2 rushDir = distToTarget > 0.05f ? toTarget / distToTarget : new Vector2(facingDirection, 0f);
+                float rushDirSignX = Mathf.Abs(rushDir.x) > 0.05f ? Mathf.Sign(rushDir.x) : facingDirection;
+                SetFacing(rushDirSignX);
+
+                // 하향 대각 돌진 시 공중 1-way 플랫폼에 걸리지 않도록 일시 통과
+                SetBerserkPlatformsIgnored(rushDir.y < -0.08f);
+
+                float rushDistance = Mathf.Clamp(distToTarget + 2.0f, 4.5f, 11.5f);
+                float rushDuration = rushDistance / rushSpeed;
+                float t = 0f;
+                bool hitWall = false;
+                bool hitPlayerThisRush = false;
+
+                Hitbox.SpawnSparkEffect(startCenter - rushDir * 0.45f, new Color(1f, 0.6f, 0.15f, 1f), 0.9f, 0.16f);
+                if (batonVisual != null)
+                {
+                    float localAngle = Mathf.Atan2(rushDir.y, Mathf.Abs(rushDir.x)) * Mathf.Rad2Deg;
+                    batonVisual.transform.localRotation = Quaternion.Euler(0f, 0f, -facingDirection * (80f - localAngle));
+                }
+
+                while (t < rushDuration)
+                {
+                    t += Time.deltaTime;
+                    Vector2 vel = rushDir * rushSpeed;
+
+                    if ((transform.position.x <= arenaMinX + 0.05f && rushDir.x < 0f) ||
+                        (transform.position.x >= arenaMaxX - 0.05f && rushDir.x > 0f) ||
+                        (Mathf.Abs(rushDir.x) > 0.2f && IsWallAhead(rushDirSignX, 0.8f)))
+                    {
+                        hitWall = true;
+                        break;
+                    }
+
+                    if (transform.position.y >= maxBodyY && vel.y > 0f) vel.y = 0f;
+                    if (transform.position.y <= floorY + 0.02f && vel.y < 0f) vel.y = 0f;
+
+                    if (rb != null)
+                    {
+                        rb.linearVelocity = vel;
+                    }
+
+                    Vector3 clampedPos = transform.position;
+                    clampedPos.x = Mathf.Clamp(clampedPos.x, arenaMinX, arenaMaxX);
+                    clampedPos.y = Mathf.Clamp(clampedPos.y, floorY, maxBodyY);
+                    transform.position = clampedPos;
+
+                    if (!hitPlayerThisRush)
+                    {
+                        hitPlayerThisRush = CheckAndDamagePlayerInBox(
+                            GetCenterPosition() + rushDir * 0.55f,
+                            new Vector2(1.55f, 2.05f),
+                            rushDirSignX,
+                            1,
+                            7.5f,
+                            0f,
+                            false);
+                    }
+
+                    yield return null;
+                }
+
+                SetBerserkPlatformsIgnored(false);
+                if (rb != null) rb.linearVelocity = Vector2.zero;
+                if (batonVisual != null) batonVisual.transform.localRotation = Quaternion.identity;
+
+                Hitbox.SpawnSparkEffect(GetCenterPosition() + rushDir * 0.65f, new Color(1f, 0.6f, 0.2f, 1f), 0.95f, 0.18f);
+                if (CameraFollow.Instance != null)
+                {
+                    CameraFollow.Instance.Shake(hitWall ? 0.36f : 0.24f, 0.18f);
+                }
+
+                yield return WaitCache.ForSeconds(0.06f);
+            }
+
+            // 돌진 콤보 종료 후 중력 복원 및 착지 대기
+            if (rb != null) rb.gravityScale = DefaultBossGravityScale;
+            float landTimer = 0f;
+            while (!IsGrounded() && landTimer < 0.65f)
+            {
+                landTimer += Time.deltaTime;
+                yield return null;
+            }
+            MoveHorizontal(0f);
+            yield return WaitCache.ForSeconds(0.18f);
+
+            // 2) 수평으로 약간 전진 돌진하며 진압봉 3회 휘두르기 (위로 피하는 플레이어는 따라가지 않음)
+            float swingLungeSpeed = 10.5f;
+            float swingLungeDuration = 0.16f;
+            for (int swing = 0; swing < 3; swing++)
+            {
+                FacePlayer();
+                float swingDir = facingDirection;
+                MoveHorizontal(0f);
+
+                if (batonVisual != null)
+                {
+                    batonVisual.transform.localRotation = Quaternion.Euler(0f, 0f, swingDir * 60f);
+                }
+                Hitbox.SpawnSparkEffect(GetCenterPosition() + new Vector2(-swingDir * 0.3f, 0.35f), new Color(1f, 0.55f, 0.15f, 1f), 0.55f, 0.1f);
+                yield return WaitCache.ForSeconds(0.14f);
+
+                if (batonVisual != null)
+                {
+                    batonVisual.transform.localRotation = Quaternion.Euler(0f, 0f, -swingDir * 85f);
+                }
+                Hitbox.SpawnSparkEffect(GetCenterPosition() + new Vector2(swingDir * 1.0f, 0.15f), new Color(1f, 0.45f, 0.2f, 1f), 0.85f, 0.16f);
+
+                float swingTimer = 0f;
+                bool swingHit = false;
+                while (swingTimer < swingLungeDuration)
+                {
+                    swingTimer += Time.deltaTime;
+                    float vx = IsWallAhead(swingDir, 0.75f) ? 0f : swingDir * swingLungeSpeed;
+                    MoveHorizontal(vx);
+
+                    if (!swingHit)
+                    {
+                        swingHit = CheckAndDamagePlayerInBox(
+                            GetCenterPosition() + new Vector2(swingDir * 1.1f, 0.05f),
+                            new Vector2(2.35f, 1.95f),
+                            swingDir,
+                            1,
+                            6.8f,
+                            0f,
+                            false);
+                    }
+                    yield return null;
+                }
+
+                MoveHorizontal(0f);
+                yield return WaitCache.ForSeconds(0.1f);
+            }
+
+            if (batonVisual != null) batonVisual.transform.localRotation = Quaternion.identity;
+
+            // 3) 마무리: 위로 움직인 플레이어까지 정확히 조준해 진압봉 투척
+            float aimTrackDuration = 0.3f;
+            float aimLockDuration = 0.07f;
+            float aimElapsed = 0f;
+            Vector2 lockedThrowOrigin = GetCenterPosition() + new Vector2(facingDirection * 0.65f, 0.25f);
+            Vector2 lockedThrowTarget = GetPlayerCenterPosition();
+
+            SetLaserSightActive(true);
+            while (aimElapsed < aimTrackDuration + aimLockDuration)
+            {
+                aimElapsed += Time.deltaTime;
+                MoveHorizontal(0f);
+
+                if (aimElapsed <= aimTrackDuration)
+                {
+                    FacePlayer();
+                    lockedThrowOrigin = GetCenterPosition() + new Vector2(facingDirection * 0.65f, 0.25f);
+                    lockedThrowTarget = GetPlayerCenterPosition();
+                }
+
+                if (batonVisual != null)
+                {
+                    batonVisual.transform.localRotation = Quaternion.Euler(0f, 0f, facingDirection * 115f);
+                }
+                UpdateLaserSightPositions(lockedThrowOrigin, lockedThrowTarget);
+                yield return null;
+            }
+
+            SetLaserSightActive(false);
+            Hitbox.SpawnSparkEffect(lockedThrowOrigin, new Color(1f, 0.35f, 0.1f, 1f), 0.9f, 0.16f);
+
+            Vector2 throwDir = lockedThrowTarget - lockedThrowOrigin;
+            throwDir = throwDir.sqrMagnitude > 0.001f ? throwDir.normalized : new Vector2(facingDirection, 0f);
+            yield return StartCoroutine(SpawnAndFlyThrownBatonRoutine(lockedThrowOrigin, throwDir, 21.0f));
+
+            // 무기를 던진 후 바닥에 털썩 쓰러지며 다운 상태 돌입
+            transform.rotation = Quaternion.Euler(0f, 0f, 90f * facingDirection);
+            Hitbox.SpawnSparkEffect(transform.position, new Color(0.8f, 0.8f, 0.8f, 1f), 0.9f, 0.2f);
+            if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.26f, 0.16f);
+        }
+
+        private IEnumerator Berserk_RangedSMGRoutine()
+        {
+            if (smgVisual != null) smgVisual.SetActive(true);
+
+            float barrageDuration = 3.4f;
+            float fireInterval = 0.14f;
+            float fireCooldown = 0.05f;
+            float bulletSpeed = 12.2f;
+            float elapsed = 0f;
+            float strafeDir = facingDirection >= 0f ? -1f : 1f;
+            float strafeFlipTimer = 0.85f;
+            float blockedTimer = 0f;
+            float verticalActionCooldown = 0f;
+
+            SetLaserSightActive(true);
+
+            while (elapsed < barrageDuration)
+            {
+                float dt = Time.deltaTime;
+                elapsed += dt;
+                fireCooldown -= dt;
+                strafeFlipTimer -= dt;
+                verticalActionCooldown -= dt;
+
+                FindPlayerIfNeeded();
+                FacePlayer();
+
+                Vector2 fireOrigin = GetFireOrigin();
+                Vector2 playerCenter = GetPlayerCenterPosition();
+                bool hasLOS = HasClearShotToPlayer(fireOrigin, playerCenter, out RaycastHit2D blockingHit);
+                UpdateLaserSightPositions(fireOrigin, playerCenter);
+
+                if (strafeFlipTimer <= 0f || IsWallAhead(strafeDir, 1.3f))
+                {
+                    strafeDir = -strafeDir;
+                    strafeFlipTimer = 0.85f;
+                }
+
+                float desiredDirX = ComputeRangedRepositionDirX(hasLOS, blockingHit, playerCenter, strafeDir);
+                float dy = playerCenter.y - GetCenterPosition().y;
+
+                if (!hasLOS)
+                {
+                    blockedTimer += dt;
+                    if (IsGrounded() && verticalActionCooldown <= 0f && (blockedTimer >= 0.22f || Mathf.Abs(dy) > 2.2f))
+                    {
+                        if (dy > 1.4f && playerTransform != null)
+                        {
+                            LaunchQuickBallisticJump(playerCenter.x, playerTransform.position.y + 0.55f);
+                            verticalActionCooldown = 0.85f;
+                            blockedTimer = 0f;
+                        }
+                        else if (dy < -1.4f && transform.position.y > spawnPosition.y + 0.6f)
+                        {
+                            DropThroughCurrentPlatform(0.45f);
+                            verticalActionCooldown = 0.65f;
+                            blockedTimer = 0f;
+                        }
+                    }
+                }
+                else
+                {
+                    blockedTimer = 0f;
+                    if (dy > 2.6f && IsGrounded() && verticalActionCooldown <= 0f && playerTransform != null)
+                    {
+                        LaunchQuickBallisticJump(playerCenter.x, playerTransform.position.y + 0.55f);
+                        verticalActionCooldown = 1.15f;
+                    }
+                }
+
+                float moveSpeed = GetEffectiveMoveSpeed() * 1.18f;
+                if (IsGrounded())
+                {
+                    MoveHorizontal(desiredDirX * moveSpeed);
+                }
+                else if (rb != null)
+                {
+                    float airVx = Mathf.Lerp(rb.linearVelocity.x, desiredDirX * moveSpeed * 0.85f, dt * 5f);
+                    MoveHorizontal(airVx);
+                }
+
+                if (fireCooldown <= 0f)
+                {
+                    if (hasLOS)
+                    {
+                        Vector2 aimDir = GetAimDirectionToPlayer(fireOrigin);
+                        float spreadDeg = Random.Range(-2.5f, 2.5f);
+                        Vector2 firedDir = Quaternion.Euler(0f, 0f, spreadDeg) * aimDir;
+                        FireBullet(fireOrigin, firedDir.normalized, bulletSpeed);
+                        fireCooldown = fireInterval;
+                    }
+                    else
+                    {
+                        fireCooldown = 0.04f;
+                    }
+                }
+
+                yield return null;
+            }
+
+            SetLaserSightActive(false);
+            MoveHorizontal(0f);
+
+            // 양팔 어깨 관절 폭발 스파크 연출과 함께 무기 탈락
+            Hitbox.SpawnSparkEffect(GetCenterPosition() + new Vector2(-0.55f, 0.45f), new Color(1f, 0.65f, 0.1f, 1f), 1.0f, 0.24f);
+            Hitbox.SpawnSparkEffect(GetCenterPosition() + new Vector2(0.55f, 0.45f), new Color(1f, 0.65f, 0.1f, 1f), 1.0f, 0.24f);
+            if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.32f, 0.18f);
+
+            if (smgVisual != null)
+            {
+                smgVisual.transform.localPosition = new Vector3(facingDirection * 0.45f, 0.35f, -0.06f);
+                smgVisual.transform.localRotation = Quaternion.Euler(0f, 0f, -90f);
+            }
+        }
+
+        private Vector2 GetPlayerCenterPosition()
+        {
+            FindPlayerIfNeeded();
+            if (playerTransform != null)
+            {
+                return (Vector2)playerTransform.position + Vector2.up * 0.65f;
+            }
+            return GetCenterPosition() + new Vector2(facingDirection * 4f, 0f);
+        }
+
+        private bool HasClearShotToPlayer(Vector2 origin, Vector2 target, out RaycastHit2D blockingHit)
+        {
+            RaycastHit2D[] hits = Physics2D.LinecastAll(origin, target, groundLayerMask);
+            for (int i = 0; i < hits.Length; i++)
+            {
+                Collider2D col = hits[i].collider;
+                if (col == null || col.isTrigger || col.usedByEffector) continue;
+                if (col == bodyCollider || col == frontShieldCollider) continue;
+
+                blockingHit = hits[i];
+                return false;
+            }
+
+            blockingHit = default;
+            return true;
+        }
+
+        private float ComputeRangedRepositionDirX(bool hasLOS, RaycastHit2D blockingHit, Vector2 playerCenter, float strafeDir)
+        {
+            float dx = playerCenter.x - transform.position.x;
+            float toPlayerSign = Mathf.Abs(dx) > 0.1f ? Mathf.Sign(dx) : facingDirection;
+
+            if (!hasLOS)
+            {
+                return IsWallAhead(toPlayerSign, 1.4f) ? -toPlayerSign : toPlayerSign;
+            }
+
+            float absDx = Mathf.Abs(dx);
+            if (absDx < 3.2f)
+            {
+                return IsWallAhead(-toPlayerSign, 1.4f) ? toPlayerSign : -toPlayerSign;
+            }
+            if (absDx > 8.5f)
+            {
+                return IsWallAhead(toPlayerSign, 1.4f) ? -toPlayerSign : toPlayerSign;
+            }
+            return strafeDir;
+        }
+
+        private void LaunchQuickBallisticJump(float targetX, float targetFootY)
+        {
+            if (rb == null) return;
+            rb.gravityScale = DefaultBossGravityScale;
+            float g = Mathf.Abs(Physics2D.gravity.y * rb.gravityScale);
+            float deltaY = Mathf.Clamp(targetFootY - transform.position.y, 1.2f, 6.2f);
+            float vy = Mathf.Sqrt(2f * g * deltaY);
+            float timeToPeak = Mathf.Max(0.2f, vy / g);
+            float vx = Mathf.Clamp((targetX - transform.position.x) / (timeToPeak * 0.95f), -10.5f, 10.5f);
+            rb.linearVelocity = new Vector2(vx, vy);
+            Hitbox.SpawnSparkEffect((Vector2)transform.position + Vector2.up * 0.15f, new Color(0.25f, 0.85f, 1f, 1f), 0.9f, 0.18f);
+        }
+
+        private void SetBerserkPlatformsIgnored(bool ignore)
+        {
+            if (bodyCollider == null) return;
+
+            if (ignore)
+            {
+                if (groundLayerMask == 0)
+                {
+                    int gLayer = LayerMask.NameToLayer("Ground");
+                    groundLayerMask = gLayer != -1 ? (1 << gLayer) : LayerMask.GetMask("Ground", "Default");
+                }
+
+                Collider2D[] cols = Physics2D.OverlapAreaAll(
+                    new Vector2(arenaMinX - 2f, spawnPosition.y + 0.25f),
+                    new Vector2(arenaMaxX + 2f, spawnPosition.y + 11.5f),
+                    groundLayerMask);
+
+                for (int i = 0; i < cols.Length; i++)
+                {
+                    Collider2D col = cols[i];
+                    if (col == null || !col.usedByEffector) continue;
+                    Physics2D.IgnoreCollision(bodyCollider, col, true);
+                    if (!berserkIgnoredPlatforms.Contains(col))
+                    {
+                        berserkIgnoredPlatforms.Add(col);
+                    }
+                }
+            }
+            else
+            {
+                for (int i = 0; i < berserkIgnoredPlatforms.Count; i++)
+                {
+                    Collider2D col = berserkIgnoredPlatforms[i];
+                    if (col != null)
+                    {
+                        Physics2D.IgnoreCollision(bodyCollider, col, false);
+                    }
+                }
+                berserkIgnoredPlatforms.Clear();
+            }
+        }
+
+        private IEnumerator SpawnAndFlyThrownBatonRoutine(Vector2 origin, Vector2 dir, float speed)
+        {
+            GameObject thrownObj;
+            if (batonVisual != null)
+            {
+                thrownObj = Instantiate(batonVisual, origin, Quaternion.identity);
+                thrownObj.name = "BossThrownBaton";
+                thrownObj.transform.localScale = batonVisual.transform.lossyScale;
+                thrownObj.SetActive(true);
+                batonVisual.SetActive(false);
+            }
+            else
+            {
+                thrownObj = new GameObject("BossThrownBaton");
+                thrownObj.transform.position = origin;
+            }
+
+            activeThrownBaton = thrownObj;
+            spawnedRuntimeEffects.Add(thrownObj);
+
+            float spinSign = Mathf.Abs(dir.x) > 0.05f ? -Mathf.Sign(dir.x) : -facingDirection;
+            float maxFlightTime = 0.9f;
+            float elapsed = 0f;
+            float sparkTimer = 0f;
+            bool collided = false;
+            float arenaCeilingY = spawnPosition.y + 10.8f;
+
+            while (elapsed < maxFlightTime && thrownObj != null)
+            {
+                float dt = Time.deltaTime;
+                elapsed += dt;
+                sparkTimer += dt;
+
+                Vector2 pos = (Vector2)thrownObj.transform.position + dir * (speed * dt);
+                thrownObj.transform.position = new Vector3(pos.x, pos.y, -0.06f);
+                thrownObj.transform.Rotate(0f, 0f, spinSign * 1080f * dt);
+
+                if (sparkTimer >= 0.06f)
+                {
+                    sparkTimer = 0f;
+                    Hitbox.SpawnSparkEffect(pos, new Color(1f, 0.55f, 0.15f, 1f), 0.38f, 0.08f);
+                }
+
+                float attackDirX = Mathf.Abs(dir.x) > 0.05f ? Mathf.Sign(dir.x) : facingDirection;
+                if (CheckAndDamagePlayerInBox(pos, new Vector2(1.05f, 1.05f), attackDirX, 1, 9.0f, 0f, false))
+                {
+                    Hitbox.SpawnSparkEffect(pos, new Color(1f, 0.3f, 0.1f, 1f), 1.0f, 0.2f);
+                    if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.28f, 0.15f);
+                    collided = true;
+                    break;
+                }
+
+                bool outOfBounds = pos.x < arenaMinX - 0.5f || pos.x > arenaMaxX + 0.5f ||
+                                   pos.y < spawnPosition.y - 0.1f || pos.y > arenaCeilingY;
+                if (!outOfBounds)
+                {
+                    Collider2D[] groundHits = Physics2D.OverlapCircleAll(pos, 0.22f, groundLayerMask);
+                    for (int i = 0; i < groundHits.Length; i++)
+                    {
+                        Collider2D col = groundHits[i];
+                        if (col == null || col.isTrigger || col.usedByEffector) continue;
+                        if (col == bodyCollider || col == frontShieldCollider) continue;
+                        outOfBounds = true;
+                        break;
+                    }
+                }
+
+                if (outOfBounds)
+                {
+                    Hitbox.SpawnSparkEffect(pos, new Color(1f, 0.6f, 0.2f, 1f), 0.85f, 0.16f);
+                    if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.2f, 0.12f);
+                    collided = true;
+                    break;
+                }
+
+                yield return null;
+            }
+
+            if (thrownObj != null)
+            {
+                if (!collided)
+                {
+                    Hitbox.SpawnSparkEffect(thrownObj.transform.position, new Color(1f, 0.5f, 0.2f, 1f), 0.6f, 0.12f);
+                }
+                Destroy(thrownObj);
+            }
+            if (activeThrownBaton == thrownObj)
+            {
+                activeThrownBaton = null;
             }
         }
 
@@ -1934,11 +2404,26 @@ namespace CROW.Boss
             isGroggy = false;
             isInvulnerable = false;
             transform.rotation = Quaternion.identity;
+            if (rb != null) rb.gravityScale = DefaultBossGravityScale;
+            SetBerserkPlatformsIgnored(false);
+            if (activeThrownBaton != null)
+            {
+                Destroy(activeThrownBaton);
+                activeThrownBaton = null;
+            }
             MoveHorizontal(0f);
             SetLaserSightActive(false);
             if (meleeHitboxObject != null) meleeHitboxObject.SetActive(false);
-            if (batonVisual != null) batonVisual.transform.localRotation = Quaternion.identity;
-            if (smgVisual != null) smgVisual.transform.localRotation = Quaternion.identity;
+            if (batonVisual != null)
+            {
+                if (!isDead) batonVisual.SetActive(currentStance == Stance.MeleeBaton);
+                batonVisual.transform.localRotation = Quaternion.identity;
+            }
+            if (smgVisual != null)
+            {
+                if (!isDead) smgVisual.SetActive(currentStance == Stance.RangedSMG);
+                smgVisual.transform.localRotation = Quaternion.identity;
+            }
             UpdateChildDirectionalOffsets();
             RestoreBossColors();
         }
@@ -2004,11 +2489,11 @@ namespace CROW.Boss
             return Vector2.Dot(forward, toSource.normalized) >= cosThreshold;
         }
 
-        private void CheckAndDamagePlayerInBox(Vector2 boxCenter, Vector2 boxSize, float attackDirX, int dmg, float knockbackForce, float stunDuration, bool enableWallSplat)
+        private bool CheckAndDamagePlayerInBox(Vector2 boxCenter, Vector2 boxSize, float attackDirX, int dmg, float knockbackForce, float stunDuration, bool enableWallSplat)
         {
             FindPlayerIfNeeded();
-            if (playerTransform == null || playerHealth == null || playerHealth.IsDead) return;
-            if (playerDodge != null && playerDodge.IsDodging) return;
+            if (playerTransform == null || playerHealth == null || playerHealth.IsDead) return false;
+            if (playerDodge != null && playerDodge.IsDodging) return false;
 
             Vector2 playerCenter = (Vector2)playerTransform.position + Vector2.up * 0.65f;
             if (Mathf.Abs(playerCenter.x - boxCenter.x) <= (boxSize.x * 0.5f + 0.35f) &&
@@ -2025,7 +2510,9 @@ namespace CROW.Boss
                 {
                     playerKnockback.ApplyKnockback(new Vector2(attackDirX, 0.25f), knockbackForce, 0.28f);
                 }
+                return true;
             }
+            return false;
         }
 
         private void FireBullet(Vector2 origin, Vector2 dir, float speed)

@@ -890,6 +890,7 @@ MonoBehaviour:
   shieldLocalOffsetY: 0.72
   normalBlockPlayerKnockback: 4.5
   normalBlockRecoilDuration: 0.16
+  dashSlashGuardBreakDuration: 1.5
   bashTriggerRange: 1.6
   bashWindupDuration: 0.22
   bashDashDuration: 0.2

@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using UnityEngine;
 using CROW.Combat;
 
@@ -143,38 +143,24 @@ namespace CROW.Enemy
 
             if (hasTarget || isClimbingStairs)
             {
-                float dist = GetHorizontalDistanceToPlayer();
                 float dirToPlayer = GetDirectionToPlayer();
                 float advanceDir = GetChaseMoveDirectionX(dirToPlayer);
-
-
                 bool differentFloor = IsOnDifferentNavigationZone();
-                bool hasClearShot = HasClearLineOfFire();
+                float horizDist = GetHorizontalDistanceToPlayer();
 
-                float facing = (isClimbingStairs || differentFloor) ? advanceDir : dirToPlayer;
-                SetFacing(facing);
+                Vector2 targetCenter = playerTransform != null
+                    ? (Vector2)playerTransform.position + Vector2.up * 0.7f
+                    : (Vector2)transform.position + new Vector2(dirToPlayer * 5f, 0.7f);
+                Vector2 aimMuzzlePos = GetMuzzlePositionForDirection(dirToPlayer);
+                bool hasClearShot = HasClearLineOfFireTo(aimMuzzlePos, targetCenter, 0.2f);
+                float dist2D = playerTransform != null ? Vector2.Distance(aimMuzzlePos, targetCenter) : horizDist;
+                bool inShootRange = differentFloor ? (dist2D <= attackRange + 1.8f) : (horizDist <= attackRange);
 
-                if (isClimbingStairs || differentFloor)
+                if (IsMidVerticalTraversal || !hasClearShot || !inShootRange)
                 {
+                    SetFacing(advanceDir);
                     SetState(EnemyState.Chase);
-                    targetVelocityX = advanceDir * advanceSpeed;
-                }
-                else if (!hasClearShot)
-                {
-                    SetState(EnemyState.Chase);
-                    if (HasGroundAhead(advanceDir) && !HasWallAhead(advanceDir))
-                    {
-                        targetVelocityX = advanceDir * advanceSpeed;
-                    }
-                    else
-                    {
-                        targetVelocityX = 0f;
-                    }
-                }
-                else if (dist > attackRange)
-                {
-                    SetState(EnemyState.Chase);
-                    if (HasGroundAhead(advanceDir) && !HasWallAhead(advanceDir))
+                    if (IsMidVerticalTraversal || differentFloor || (HasGroundAhead(advanceDir) && !HasWallAhead(advanceDir)))
                     {
                         targetVelocityX = advanceDir * advanceSpeed;
                     }
@@ -185,9 +171,10 @@ namespace CROW.Enemy
                 }
                 else
                 {
-                    // dist <= attackRange && hasClearShot: 플레이어가 시야 내(seesPlayer)에 실제로 존재할 때만 사격 루틴 개시
+                    SetFacing(dirToPlayer);
                     targetVelocityX = 0f;
-                    if (seesPlayer && !isAttacking && !isReloading && reloadTimer <= 0f)
+                    bool canSeeNow = CanSeePlayer(detectionRange, detectRangeBack);
+                    if (canSeeNow && !isAttacking && !isReloading && reloadTimer <= 0f)
                     {
                         activeAttackRoutine = StartCoroutine(FireBurstSequenceRoutine());
                     }
@@ -245,22 +232,7 @@ namespace CROW.Enemy
 
             Vector2 spawnPos = GetMuzzlePosition();
             Vector2 targetPos = (Vector2)playerTransform.position + Vector2.up * 0.7f;
-            Vector2 dir = targetPos - spawnPos;
-            float dist = dir.magnitude;
-            if (dist < 0.2f) return true;
-
-            int hitCount = Physics2D.RaycastNonAlloc(spawnPos, dir.normalized, s_LosHitBuffer, dist, GetGroundLayer());
-            for (int i = 0; i < hitCount; i++)
-            {
-                var hit = s_LosHitBuffer[i];
-                if (hit.collider == null || hit.collider.isTrigger) continue;
-                if (bodyCollider != null && hit.collider == bodyCollider) continue;
-                if (hit.distance < 0.15f) continue;
-
-                return false;
-            }
-
-            return true;
+            return HasClearLineOfFireTo(spawnPos, targetPos, 0.2f);
         }
 
         private IEnumerator FireBurstSequenceRoutine()
@@ -361,7 +333,12 @@ namespace CROW.Enemy
                 muzzleTransform.localPosition = new Vector3(facing * 0.58f, 0.75f, 0f);
                 return muzzleTransform.position;
             }
-            return (Vector2)transform.position + new Vector2(facing * 0.58f, 0.75f);
+            return GetMuzzlePositionForDirection(facing);
+        }
+
+        private Vector2 GetMuzzlePositionForDirection(float dirSign)
+        {
+            return (Vector2)transform.position + new Vector2(dirSign * 0.58f, 0.75f);
         }
 
         private static readonly System.Collections.Generic.List<Projectile> s_ProceduralProjectilePool = new System.Collections.Generic.List<Projectile>(32);
@@ -460,7 +437,20 @@ namespace CROW.Enemy
             float maxDist = attackRange + 4f;
             Vector2 endPoint = spawnPos + aimDir * maxDist;
 
-            RaycastHit2D hit = Physics2D.Raycast(spawnPos, aimDir, maxDist, GetGroundLayer());
+            RaycastHit2D hit = default;
+            int laserHitCount = Physics2D.RaycastNonAlloc(spawnPos, aimDir, s_LosHitBuffer, maxDist, GetGroundLayer());
+            float nearestLaserDist = float.MaxValue;
+            for (int i = 0; i < laserHitCount; i++)
+            {
+                var candidate = s_LosHitBuffer[i];
+                if (candidate.collider == null || candidate.collider.isTrigger || candidate.collider.usedByEffector) continue;
+                if (bodyCollider != null && candidate.collider == bodyCollider) continue;
+                if (candidate.distance < nearestLaserDist)
+                {
+                    nearestLaserDist = candidate.distance;
+                    hit = candidate;
+                }
+            }
             if (hit.collider != null)
             {
                 endPoint = hit.point;

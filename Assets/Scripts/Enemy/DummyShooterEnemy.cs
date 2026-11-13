@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using UnityEngine;
 using CROW.Combat;
 
@@ -13,7 +13,6 @@ namespace CROW.Enemy
         [SerializeField] private float respawnDelay = 2.0f;
         [SerializeField] private Projectile projectilePrefab;
         [SerializeField] private Transform muzzleTransform;
-        private static readonly RaycastHit2D[] s_LosHitBuffer = new RaycastHit2D[16];
 
         [Header("Movement & Sensing Settings")]
         [SerializeField] private float patrolSpeed = 1.6f;
@@ -99,29 +98,25 @@ namespace CROW.Enemy
 
             if (hasTarget || isClimbingStairs)
             {
-                float dist = GetHorizontalDistanceToPlayer();
                 float dirToPlayer = GetDirectionToPlayer();
                 float advanceDir = GetChaseMoveDirectionX(dirToPlayer);
-
-
                 bool differentFloor = IsOnDifferentNavigationZone();
-                bool hasClearShot = HasClearLineOfFire();
+                float horizDist = GetHorizontalDistanceToPlayer();
 
-                // 계단 등판 중이거나 층간 이동 중일 때는 이동 진행 방향 주시 (문워크 방지)
-                float facing = (isClimbingStairs || differentFloor) ? advanceDir : dirToPlayer;
-                SetFacing(facing);
+                Vector2 targetCenter = playerTransform != null
+                    ? (Vector2)playerTransform.position + Vector2.up * 0.7f
+                    : (Vector2)transform.position + new Vector2(dirToPlayer * 5f, 0.7f);
+                Vector2 aimMuzzlePos = GetMuzzlePositionForDirection(dirToPlayer);
+                bool hasClearShot = HasClearLineOfFireTo(aimMuzzlePos, targetCenter, 0.16f);
+                float dist2D = playerTransform != null ? Vector2.Distance(aimMuzzlePos, targetCenter) : horizDist;
+                bool inShootRange = differentFloor ? (dist2D <= preferredRangeMax + 1.8f) : (horizDist <= preferredRangeMax);
 
-                if (isClimbingStairs || differentFloor)
+                if (IsMidVerticalTraversal || !hasClearShot || !inShootRange)
                 {
-                    // 계단 등판 중이거나 플레이어와 층이 다를 때: 사격/카이팅 대신 계단 및 목표 층으로 지속 이동
+                    // 계단/점프/하강 중이거나 고체 바닥·벽에 사선이 막혔거나 사거리 밖이면 경로 이동
+                    SetFacing(advanceDir);
                     SetState(EnemyState.Chase);
-                    targetVelocityX = advanceDir * advanceSpeed;
-                }
-                else if (!hasClearShot)
-                {
-                    // 사선이 계단 경사면이나 장애물로 가로막힌 경우: 헛총을 쏘지 않고 사선 확보 위치로 전진
-                    SetState(EnemyState.Chase);
-                    if (HasGroundAhead(advanceDir) && !HasWallAhead(advanceDir))
+                    if (IsMidVerticalTraversal || differentFloor || (HasGroundAhead(advanceDir) && !HasWallAhead(advanceDir)))
                     {
                         targetVelocityX = advanceDir * advanceSpeed;
                     }
@@ -130,9 +125,10 @@ namespace CROW.Enemy
                         targetVelocityX = 0f;
                     }
                 }
-                else if (dist < preferredRangeMin)
+                else if (!differentFloor && horizDist < preferredRangeMin)
                 {
-                    // 1) 너무 근접: 위험 감지 후 뒤로 후퇴(Kiting)
+                    // 동일 층에서 너무 근접: 위험 감지 후 뒤로 후퇴(Kiting)
+                    SetFacing(dirToPlayer);
                     float retreatDir = -dirToPlayer;
                     if (HasGroundAhead(retreatDir) && !HasWallAhead(retreatDir))
                     {
@@ -141,7 +137,6 @@ namespace CROW.Enemy
                     }
                     else
                     {
-                        // 뒤가 막혔을 때 배수진 사격
                         targetVelocityX = 0f;
                         if (fireTimer <= 0f)
                         {
@@ -154,23 +149,10 @@ namespace CROW.Enemy
                         }
                     }
                 }
-                else if (dist > preferredRangeMax)
-                {
-                    // 2) 너무 멂: 사격 유효 거리 확보를 위해 전진
-                    SetState(EnemyState.Chase);
-                    advanceDir = GetChaseMoveDirectionX(dirToPlayer);
-                    if (HasGroundAhead(advanceDir) && !HasWallAhead(advanceDir))
-                    {
-                        targetVelocityX = advanceDir * advanceSpeed;
-                    }
-                    else
-                    {
-                        targetVelocityX = 0f;
-                    }
-                }
                 else
                 {
-                    // 3) 적정 사격 거리 (3.4m ~ 7.0m): 제자리 정지 후 사격
+                    // 사선 확보 및 사거리 내(다른 층 포함): 제자리 정지 후 사격
+                    SetFacing(dirToPlayer);
                     targetVelocityX = 0f;
                     if (fireTimer <= 0f)
                     {
@@ -224,6 +206,11 @@ namespace CROW.Enemy
             ApplyMovementPhysics(targetVelocityX);
         }
 
+        private Vector2 GetMuzzlePositionForDirection(float dirSign)
+        {
+            return (Vector2)transform.position + new Vector2(dirSign * 0.52f, 0.75f);
+        }
+
         public bool HasClearLineOfFire()
         {
             FindPlayerIfNeeded();
@@ -231,28 +218,9 @@ namespace CROW.Enemy
 
             Vector2 spawnPos = muzzleTransform != null
                 ? (Vector2)muzzleTransform.position
-                : (Vector2)transform.position + new Vector2(FacingDirection * 0.52f, 0.75f);
-
+                : GetMuzzlePositionForDirection(FacingDirection);
             Vector2 targetPos = (Vector2)playerTransform.position + Vector2.up * 0.7f;
-            Vector2 dir = targetPos - spawnPos;
-            float dist = dir.magnitude;
-            if (dist < 0.2f) return true;
-
-            int hitCount = Physics2D.RaycastNonAlloc(spawnPos, dir.normalized, s_LosHitBuffer, dist, GetGroundLayer());
-            for (int i = 0; i < hitCount; i++)
-            {
-                var hit = s_LosHitBuffer[i];
-                if (hit.collider == null || hit.collider.isTrigger) continue;
-                if (bodyCollider != null && hit.collider == bodyCollider) continue;
-
-                // 머즐 바로 앞 미세 경계 오차 무시
-                if (hit.distance < 0.15f) continue;
-
-                // 계단 경사면, 지형 슬래브, 벽 등 장애물에 사선이 가로막힘
-                return false;
-            }
-
-            return true;
+            return HasClearLineOfFireTo(spawnPos, targetPos, 0.16f);
         }
 
         private IEnumerator FireSequenceRoutine()

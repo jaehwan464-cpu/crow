@@ -338,7 +338,7 @@ namespace CROW.Combat
 
         {
 
-            if (other == null || other.isTrigger) return;
+            if (other == null || other.isTrigger || other.usedByEffector) return;
 
 
 

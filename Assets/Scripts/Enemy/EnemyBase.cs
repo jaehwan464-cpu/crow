@@ -2146,6 +2146,40 @@ namespace CROW.Enemy
             return dx >= 0f ? 1f : -1f;
         }
 
+        public bool IsMidVerticalTraversal => isClimbingStairs || isUsingStairDoor || (isJumping && hasJumpTarget) || dropThroughTimer > 0f;
+
+        /// <summary>
+        /// 총구(spawnPos)에서 목표(targetPos)까지 고체 벽/고체 층 바닥에 막히지 않는 사선이 확보되어 있는지 검사합니다.
+        /// 계단 및 1-way 상·하강 발판(usedByEffector)은 탄환이 통과하므로 사선 장애물에서 제외합니다.
+        /// </summary>
+        public bool HasClearLineOfFireTo(Vector2 spawnPos, Vector2 targetPos, float clearanceRadius = 0.16f)
+        {
+            Vector2 dir = targetPos - spawnPos;
+            float dist = dir.magnitude;
+            if (dist < 0.2f) return true;
+
+            Vector2 dirNorm = dir / dist;
+            float startOffset = Mathf.Min(0.16f, dist * 0.25f);
+            Vector2 castOrigin = spawnPos + dirNorm * startOffset;
+            float castDist = Mathf.Max(0.05f, dist - startOffset);
+
+            int hitCount = clearanceRadius > 0.01f
+                ? Physics2D.CircleCastNonAlloc(castOrigin, clearanceRadius, dirNorm, s_WallHitBuffer, castDist, GetGroundLayer())
+                : Physics2D.RaycastNonAlloc(castOrigin, dirNorm, s_WallHitBuffer, castDist, GetGroundLayer());
+
+            for (int i = 0; i < hitCount; i++)
+            {
+                var hit = s_WallHitBuffer[i];
+                if (hit.collider == null || hit.collider.isTrigger || hit.collider.usedByEffector) continue;
+                if (bodyCollider != null && hit.collider == bodyCollider) continue;
+                if (CROW.Environment.StairPlatform.IsStairCollider(hit.collider)) continue;
+
+                return false;
+            }
+
+            return true;
+        }
+
         public bool CanSeePlayer(float frontRange, float backRange, float maxVerticalDelta = 5.5f)
         {
             FindPlayerIfNeeded();

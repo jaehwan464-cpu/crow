@@ -67,6 +67,7 @@ namespace CROW.Enemy
 
         private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
         private static readonly int LegacyColorProp = Shader.PropertyToID("_Color");
+        private static readonly RaycastHit2D[] s_LaserHits = new RaycastHit2D[8];
 
         private static readonly Color WindupYellow = new Color(1f, 0.92f, 0.15f, 1f);
         private static readonly Color GroggyGrayBody = new Color(0.42f, 0.42f, 0.46f, 1f);
@@ -648,7 +649,19 @@ namespace CROW.Enemy
             Vector2 endPoint = origin + aimDir * laserMaxDistance;
             if (groundLayerMask != 0)
             {
-                RaycastHit2D hit = Physics2D.Raycast(origin, aimDir, laserMaxDistance, groundLayerMask);
+                RaycastHit2D hit = default;
+                int laserHitCount = Physics2D.RaycastNonAlloc(origin, aimDir, s_LaserHits, laserMaxDistance, groundLayerMask);
+                float nearestLaserDist = float.MaxValue;
+                for (int i = 0; i < laserHitCount; i++)
+                {
+                    var candidate = s_LaserHits[i];
+                    if (candidate.collider == null || candidate.collider.isTrigger || candidate.collider.usedByEffector) continue;
+                    if (candidate.distance < nearestLaserDist)
+                    {
+                        nearestLaserDist = candidate.distance;
+                        hit = candidate;
+                    }
+                }
                 if (hit.collider != null)
                 {
                     endPoint = hit.point;
