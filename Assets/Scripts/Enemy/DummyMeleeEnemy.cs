@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using UnityEngine;
 using CROW.Combat;
 
@@ -7,8 +7,8 @@ namespace CROW.Enemy
     public class DummyMeleeEnemy : EnemyBase
     {
         [Header("Attack Pattern Settings")]
-        [SerializeField] private float attackInterval = 2.5f;
-        [SerializeField] private float windupDuration = 0.30f;
+        [SerializeField] private float attackInterval = 1.25f;
+        [SerializeField] private float windupDuration = 0.22f;
         [SerializeField] private float slashDuration = 0.15f;
         [SerializeField] private Vector2 slashOffset = new Vector2(0.95f, 0.65f);
 
@@ -57,7 +57,7 @@ namespace CROW.Enemy
                 meleeHitboxObject.SetActive(false);
             }
 
-            attackTimer = attackInterval * 0.6f;
+            attackTimer = 0f;
         }
 
         private void OnEnable()
@@ -102,7 +102,7 @@ namespace CROW.Enemy
                 if (groggyTimer <= 0f)
                 {
                     groggyTimer = 0f;
-                    attackTimer = 1.0f;
+                    attackTimer = 0.25f;
                     FaceTowardsPlayer();
                     SetState(EnemyState.Idle);
                 }
@@ -365,7 +365,7 @@ namespace CROW.Enemy
 
             FaceTowardsPlayer();
             SetState(EnemyState.Idle, true);
-            attackTimer = 1.0f;
+            attackTimer = 0f;
         }
 
         public override void ResetEnemy()
@@ -374,7 +374,7 @@ namespace CROW.Enemy
             activeAttackRoutine = null;
             isAttacking = false;
             groggyTimer = 0f;
-            attackTimer = attackInterval * 0.6f;
+            attackTimer = 0f;
             targetVelocityX = 0f;
             patrolWaitTimer = 0f;
             patrolDir = 1f;

@@ -7,8 +7,8 @@ namespace CROW.Enemy
     public class DummyShooterEnemy : EnemyBase
     {
         [Header("Shooter Settings")]
-        [SerializeField] private float fireInterval = 3.0f;
-        [SerializeField] private float windupDuration = 0.30f;
+        [SerializeField] private float fireInterval = 1.55f;
+        [SerializeField] private float windupDuration = 0.22f;
         [SerializeField] private float projectileSpeed = 14.0f;
         [SerializeField] private float respawnDelay = 2.0f;
         [SerializeField] private Projectile projectilePrefab;
@@ -41,7 +41,7 @@ namespace CROW.Enemy
                 muzzleTransform = transform.Find("Muzzle");
             }
 
-            fireTimer = 1.5f;
+            fireTimer = 0f;
         }
 
         private void OnEnable()
@@ -127,24 +127,25 @@ namespace CROW.Enemy
                 }
                 else if (!differentFloor && horizDist < preferredRangeMin)
                 {
-                    // 동일 층에서 너무 근접: 위험 감지 후 뒤로 후퇴(Kiting)
+                    // 동일 층 근접: 장전 완료 상태면 즉시 사격, 쿨다운 중일 때만 뒤로 후퇴(Kiting)
                     SetFacing(dirToPlayer);
-                    float retreatDir = -dirToPlayer;
-                    if (HasGroundAhead(retreatDir) && !HasWallAhead(retreatDir))
+                    if (fireTimer <= 0f)
                     {
-                        targetVelocityX = retreatDir * retreatSpeed;
-                        SetState(EnemyState.Chase);
+                        targetVelocityX = 0f;
+                        fireTimer = fireInterval;
+                        activeFireRoutine = StartCoroutine(FireSequenceRoutine());
                     }
                     else
                     {
-                        targetVelocityX = 0f;
-                        if (fireTimer <= 0f)
+                        float retreatDir = -dirToPlayer;
+                        if (HasGroundAhead(retreatDir) && !HasWallAhead(retreatDir))
                         {
-                            fireTimer = fireInterval;
-                            activeFireRoutine = StartCoroutine(FireSequenceRoutine());
+                            targetVelocityX = retreatDir * retreatSpeed;
+                            SetState(EnemyState.Chase);
                         }
                         else
                         {
+                            targetVelocityX = 0f;
                             SetState(EnemyState.Idle);
                         }
                     }
@@ -426,7 +427,7 @@ namespace CROW.Enemy
 
             FaceTowardsPlayer();
             SetState(EnemyState.Idle, true);
-            fireTimer = 1.0f;
+            fireTimer = 0f;
         }
 
         public override void ResetEnemy()
@@ -435,7 +436,7 @@ namespace CROW.Enemy
             activeFireRoutine = null;
             isFiringSequence = false;
             stunTimer = 0f;
-            fireTimer = 1.5f;
+            fireTimer = 0f;
             targetVelocityX = 0f;
             patrolWaitTimer = 0f;
             patrolDir = 1f;

@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using UnityEngine;
 using CROW.Combat;
 
@@ -7,8 +7,8 @@ namespace CROW.Enemy
     public class DummyBatonEnemy : EnemyBase
     {
         [Header("Baton Attack Settings")]
-        [SerializeField] private float attackInterval = 2.8f;
-        [SerializeField] private float windupDuration = 0.38f;
+        [SerializeField] private float attackInterval = 1.55f;
+        [SerializeField] private float windupDuration = 0.26f;
         [SerializeField] private float swingDuration = 0.18f;
         [SerializeField] private float batonKnockbackForce = 16f;
         [SerializeField] private Vector2 swingOffset = new Vector2(1.1f, 0.7f);
@@ -64,7 +64,7 @@ namespace CROW.Enemy
                 meleeHitboxObject.SetActive(false);
             }
 
-            attackTimer = attackInterval * 0.7f;
+            attackTimer = 0f;
         }
 
         protected override void Start()
@@ -115,7 +115,7 @@ namespace CROW.Enemy
                 if (groggyTimer <= 0f)
                 {
                     groggyTimer = 0f;
-                    attackTimer = 1.0f;
+                    attackTimer = 0.30f;
                     FaceTowardsPlayer();
                     SetState(EnemyState.Idle);
                 }
@@ -478,7 +478,7 @@ namespace CROW.Enemy
 
             FaceTowardsPlayer();
             SetState(EnemyState.Idle, true);
-            attackTimer = 1.0f;
+            attackTimer = 0f;
         }
 
         public override void ResetEnemy()
@@ -487,7 +487,7 @@ namespace CROW.Enemy
             activeAttackRoutine = null;
             isAttacking = false;
             groggyTimer = 0f;
-            attackTimer = attackInterval * 0.7f;
+            attackTimer = 0f;
             targetVelocityX = 0f;
             patrolWaitTimer = 0f;
             patrolDir = 1f;

@@ -1061,8 +1061,8 @@ MonoBehaviour:
   burstCount: 8
   burstInterval: 0.08
   spreadAngle: 8
-  reloadCooldown: 2.5
-  aimDuration: 0.35
+  reloadCooldown: 1.45
+  aimDuration: 0.24
   projectileSpeed: 13
   respawnDelay: 2
   projectilePrefab: {fileID: 2525852923244993967, guid: dcca760a26f4cff49abfabdfe94b5f6b, type: 3}

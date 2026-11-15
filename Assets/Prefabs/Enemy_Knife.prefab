@@ -400,8 +400,8 @@ MonoBehaviour:
   jumpCooldown: 0.8
   targetMemoryDuration: 3.5
   initialFacingDirection: 1
-  attackInterval: 2.5
-  windupDuration: 0.3
+  attackInterval: 1.25
+  windupDuration: 0.22
   slashDuration: 0.15
   slashOffset: {x: 1, y: 0.7}
   patrolSpeed: 2

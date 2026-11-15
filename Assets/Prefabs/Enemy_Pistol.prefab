@@ -911,8 +911,8 @@ MonoBehaviour:
   jumpCooldown: 0.8
   targetMemoryDuration: 3.5
   initialFacingDirection: -1
-  fireInterval: 3
-  windupDuration: 0.3
+  fireInterval: 1.55
+  windupDuration: 0.22
   projectileSpeed: 14
   respawnDelay: 2
   projectilePrefab: {fileID: 2525852923244993967, guid: dcca760a26f4cff49abfabdfe94b5f6b, type: 3}

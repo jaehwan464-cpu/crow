@@ -12,8 +12,8 @@ namespace CROW.Enemy
         [SerializeField] private int burstCount = 8;
         [SerializeField] private float burstInterval = 0.08f;
         [SerializeField] private float spreadAngle = 8.0f;
-        [SerializeField] private float reloadCooldown = 2.5f;
-        [SerializeField] private float aimDuration = 0.35f;
+        [SerializeField] private float reloadCooldown = 1.45f;
+        [SerializeField] private float aimDuration = 0.24f;
         [SerializeField] private float projectileSpeed = 13.0f;
         [SerializeField] private float respawnDelay = 2.0f;
         [SerializeField] private Projectile projectilePrefab;
@@ -69,7 +69,7 @@ namespace CROW.Enemy
                 aimLaser.enabled = false;
             }
 
-            reloadTimer = 1.0f; // 초기 기습/스폰 즉시 사격 방지 유예 쿨다운
+            reloadTimer = 0f; // 사정거리 진입 시 조준(aimDuration) 후 즉시 사격 개시
         }
 
         private void OnEnable()
@@ -533,7 +533,7 @@ namespace CROW.Enemy
             isAttacking = false;
             isReloading = false;
             stunTimer = 0f;
-            reloadTimer = 1.0f;
+            reloadTimer = 0f;
             targetVelocityX = 0f;
             patrolWaitTimer = 0.25f;
             patrolDir = 1f;
@@ -550,7 +550,7 @@ namespace CROW.Enemy
             isAttacking = false;
             isReloading = false;
             stunTimer = 0f;
-            reloadTimer = 1.0f;
+            reloadTimer = 0f;
             targetVelocityX = 0f;
             patrolWaitTimer = 0f;
             patrolDir = 1f;
