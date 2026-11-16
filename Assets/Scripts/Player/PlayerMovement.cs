@@ -396,11 +396,23 @@ namespace CROW.Player
                 if (!canMove || isStunned) speed = 0f;
                 animator.SetFloat("Speed", speed);
                 animator.SetBool("IsGrounded", isGrounded);
+                animator.SetBool("MoveInput", Mathf.Abs(horizontalInput) > 0.1f);
             }
 
             if (spriteRenderer != null)
             {
-                if (horizontalInput < -0.01f)
+                bool isLockedFacingState = animator != null && (
+                    animator.GetCurrentAnimatorStateInfo(0).IsName("CROW_Death") ||
+                    animator.GetCurrentAnimatorStateInfo(0).IsName("CROW_DashSlash") ||
+                    animator.GetCurrentAnimatorStateInfo(0).IsName("CROW_Slash_1") ||
+                    animator.GetCurrentAnimatorStateInfo(0).IsName("CROW_Slash_Up") ||
+                    animator.GetCurrentAnimatorStateInfo(0).IsName("CROW_Slash_Down"));
+
+                if (isLockedFacingState)
+                {
+                    spriteRenderer.flipX = facingDirection < 0f;
+                }
+                else if (horizontalInput < -0.01f)
                 {
                     spriteRenderer.flipX = true;
                 }
@@ -408,10 +420,67 @@ namespace CROW.Player
                 {
                     spriteRenderer.flipX = false;
                 }
-                else if (rb != null && Mathf.Abs(rb.linearVelocity.x) > 0.1f)
+                else
                 {
-                    spriteRenderer.flipX = rb.linearVelocity.x < 0f;
+                    spriteRenderer.flipX = facingDirection < 0f;
                 }
+            }
+        }
+
+        public void TriggerAttackAnimation(int attackDir = 0)
+        {
+            EnsureComponents();
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.flipX = facingDirection < 0f;
+            }
+            if (animator != null)
+            {
+                animator.SetInteger("AttackDir", attackDir);
+                animator.ResetTrigger("CancelAttack");
+                animator.SetTrigger("Attack");
+            }
+        }
+
+        public void CancelAttackAnimation()
+        {
+            EnsureComponents();
+            if (animator != null)
+            {
+                animator.ResetTrigger("Attack");
+                animator.SetTrigger("CancelAttack");
+            }
+        }
+
+        public void TriggerDeathAnimation(float knockbackDirX = 0f)
+        {
+            EnsureComponents();
+            if (Mathf.Abs(knockbackDirX) > 0.01f)
+            {
+                // CROW_Death falls backward (-X when facing right), so face opposite knockback travel
+                facingDirection = knockbackDirX > 0f ? -1f : 1f;
+            }
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.flipX = facingDirection < 0f;
+            }
+            if (animator != null)
+            {
+                animator.ResetTrigger("Attack");
+                animator.SetTrigger("CancelAttack");
+                animator.SetBool("IsDead", true);
+                animator.ResetTrigger("Die");
+                animator.SetTrigger("Die");
+            }
+        }
+
+        public void ResetDeathAnimation()
+        {
+            EnsureComponents();
+            if (animator != null)
+            {
+                animator.ResetTrigger("Die");
+                animator.SetBool("IsDead", false);
             }
         }
 

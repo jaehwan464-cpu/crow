@@ -51,6 +51,7 @@ namespace CROW.Player
         private PlayerDodge playerDodge;
         private Rigidbody2D rb;
         private MaterialPropertyBlock propBlock;
+        private SpriteRenderer slashVfxSpriteRenderer;
 
         private Vector3 katanaIdlePos = new Vector3(0.06f, -0.08f, -0.08f);
         private Quaternion katanaIdleRot = Quaternion.Euler(0f, 0f, -20f);
@@ -87,6 +88,8 @@ namespace CROW.Player
         private static readonly int FlashColorProp = Shader.PropertyToID("_FlashColor");
 
         public MeshRenderer BodyRenderer => bodyRenderer;
+        public SpriteRenderer PlayerSpriteRenderer => playerSpriteRenderer;
+        public Color ActiveAccentColor => activeVisorColor;
 
         private void Awake()
         {
@@ -115,6 +118,12 @@ namespace CROW.Player
             if (playerSpriteRenderer == null)
             {
                 playerSpriteRenderer = GetComponent<SpriteRenderer>() ?? GetComponentInChildren<SpriteRenderer>();
+            }
+
+            if (slashVfxSpriteRenderer == null)
+            {
+                Transform vfxTr = transform.Find("SlashVfx");
+                if (vfxTr != null) slashVfxSpriteRenderer = vfxTr.GetComponent<SpriteRenderer>();
             }
 
             if (visualRoot == null)
@@ -421,13 +430,27 @@ namespace CROW.Player
             attackComboIndex++;
 
             attackSwingTimer = attackSwingDuration;
-            TriggerColorFlash(new Color(0.70f, 1f, 1f, 1f), 0.10f);
+            // Preserve the active DashSlash charge color on sprite/VFX instead of washing out with cyan flash
+            if (playerSpriteRenderer == null)
+            {
+                TriggerColorFlash(Color.Lerp(activeVisorColor, Color.white, 0.45f), 0.08f);
+            }
+            else
+            {
+                RefreshColors();
+            }
 
             if (bladeTrailRenderer != null)
             {
                 bladeTrailRenderer.Clear();
                 bladeTrailRenderer.emitting = true;
             }
+        }
+
+        public void RegisterSlashVfxRenderer(SpriteRenderer vfxRenderer)
+        {
+            slashVfxSpriteRenderer = vfxRenderer;
+            RefreshColors();
         }
 
         public void TriggerColorFlash(Color flashColor, float duration)
@@ -548,14 +571,7 @@ namespace CROW.Player
 
         private void ApplySpriteAccentColor(Color accentColor, Color flashColor)
         {
-            if (playerSpriteRenderer == null) return;
             if (propBlock == null) propBlock = new MaterialPropertyBlock();
-
-            Color c = playerSpriteRenderer.color;
-            if (!Mathf.Approximately(c.a, currentAlpha))
-            {
-                playerSpriteRenderer.color = new Color(1f, 1f, 1f, currentAlpha);
-            }
 
             // Convert sRGB palette colors to Linear for MaterialPropertyBlock in Linear color space
             Color linearAccent = new Color(accentColor.r, accentColor.g, accentColor.b, 1f).linear;
@@ -566,10 +582,24 @@ namespace CROW.Player
                 linearFlash = new Color(linRgb.r, linRgb.g, linRgb.b, 0.70f);
             }
 
-            playerSpriteRenderer.GetPropertyBlock(propBlock);
+            ApplyAccentToSpriteRenderer(playerSpriteRenderer, linearAccent, linearFlash);
+            ApplyAccentToSpriteRenderer(slashVfxSpriteRenderer, linearAccent, linearFlash);
+        }
+
+        private void ApplyAccentToSpriteRenderer(SpriteRenderer target, Color linearAccent, Color linearFlash)
+        {
+            if (target == null) return;
+
+            Color c = target.color;
+            if (!Mathf.Approximately(c.a, currentAlpha))
+            {
+                target.color = new Color(1f, 1f, 1f, currentAlpha);
+            }
+
+            target.GetPropertyBlock(propBlock);
             propBlock.SetColor(AccentColorProp, linearAccent);
             propBlock.SetColor(FlashColorProp, linearFlash);
-            playerSpriteRenderer.SetPropertyBlock(propBlock);
+            target.SetPropertyBlock(propBlock);
         }
 
         private void ApplyRendererColor(MeshRenderer renderer, Color color)

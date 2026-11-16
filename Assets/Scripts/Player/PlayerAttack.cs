@@ -32,6 +32,11 @@ namespace CROW.Player
         [SerializeField] private Color hurtFlashColor = new Color(1f, 0.25f, 0.25f, 1f);
         [SerializeField] private Color clashFlashColor = new Color(1f, 0.95f, 0.4f, 1f);
 
+        [Header("Slash VFX Settings")]
+        [SerializeField] private Sprite[] slashVfxFrames;
+        [SerializeField] private float slashVfxFps = 28f;
+        [SerializeField] private float slashVfxOffset = -0.15f;
+
         private Rigidbody2D rb;
         private PlayerMovement playerMovement;
         private PlayerDodge playerDodge;
@@ -47,9 +52,12 @@ namespace CROW.Player
         private float lastAttackTime = -999f;
         private bool isAttacking;
         private Coroutine activeAttackRoutine;
+        private Coroutine activeVfxRoutine;
         private Coroutine staggerRoutine;
         private PlayerSkill_DashSlash dashSkill;
         private MeshRenderer slashMeshRenderer;
+        private SpriteRenderer slashVfxRenderer;
+        private bool slashComboFlip;
 
         private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
         private static readonly int LegacyColorProp = Shader.PropertyToID("_Color");
@@ -125,7 +133,9 @@ namespace CROW.Player
                 slashMeshRenderer = mr;
                 if (mr != null)
                 {
-                    mr.enabled = true;
+                    // Use baked CROW_Slash_1 sprite VFX instead of the legacy cyan Quad when a SpriteRenderer is present
+                    bool hasSpriteBody = GetComponent<SpriteRenderer>() != null || GetComponentInChildren<SpriteRenderer>() != null;
+                    mr.enabled = !hasSpriteBody;
                     mr.sortingOrder = 50;
                 }
                 attackSlashEffect.SetActive(false);
@@ -248,15 +258,35 @@ namespace CROW.Player
                 playerMovement.FacingDirection = aimDirection.x;
             }
 
+            // Select directional body clip: 0 = Mid (-35..+35 deg), 1 = Up (> +35 deg), 2 = Down (< -35 deg, airborne)
+            int attackDir = 0;
+            if (aimDirection.y > 0.5736f)
+            {
+                attackDir = 1;
+            }
+            else if (!isGroundedAttack && aimDirection.y < -0.5736f)
+            {
+                attackDir = 2;
+            }
+
+            if (playerMovement != null)
+            {
+                playerMovement.TriggerAttackAnimation(attackDir);
+            }
+
             float angle = Mathf.Atan2(aimDirection.y, aimDirection.x) * Mathf.Rad2Deg;
 
-            // AttackSlashEffect 활성화 및 회전/위치 설정 (공격 범위 박스 전방 표시)
+            // Start 360° rotated Katana ZERO pixel crescent VFX independently of collider scaling
+            StartSlashVfx(aimDirection, angle);
+
+            // AttackSlashEffect 활성화 및 회전/위치 설정 (공격 범위 히트박스 전방 배치)
             if (attackSlashEffect != null)
             {
                 var mr = slashMeshRenderer != null ? slashMeshRenderer : (slashMeshRenderer = attackSlashEffect.GetComponent<MeshRenderer>());
                 if (mr != null)
                 {
-                    mr.enabled = true;
+                    bool hasSpriteBody = GetComponent<SpriteRenderer>() != null || GetComponentInChildren<SpriteRenderer>() != null;
+                    mr.enabled = !hasSpriteBody;
                     mr.sortingOrder = 50;
                 }
 
@@ -541,6 +571,8 @@ namespace CROW.Player
                 activeAttackRoutine = null;
             }
 
+            StopSlashVfx();
+
             isAttacking = false;
             if (attackSlashEffect != null)
             {
@@ -560,6 +592,7 @@ namespace CROW.Player
             if (playerMovement != null)
             {
                 playerMovement.IsDashing = false;
+                playerMovement.CancelAttackAnimation();
             }
         }
 
@@ -599,6 +632,87 @@ namespace CROW.Player
             propBlock.SetColor(BaseColorProp, color);
             propBlock.SetColor(LegacyColorProp, color);
             playerMeshRenderer.SetPropertyBlock(propBlock);
+        }
+
+        private void EnsureSlashVfxRenderer()
+        {
+            if (slashVfxRenderer != null) return;
+
+            Transform existing = transform.Find("SlashVfx");
+            GameObject vfxObj = existing != null ? existing.gameObject : new GameObject("SlashVfx");
+            if (existing == null)
+            {
+                vfxObj.transform.SetParent(transform, false);
+            }
+
+            vfxObj.transform.localScale = Vector3.one;
+            slashVfxRenderer = vfxObj.GetComponent<SpriteRenderer>();
+            if (slashVfxRenderer == null)
+            {
+                slashVfxRenderer = vfxObj.AddComponent<SpriteRenderer>();
+            }
+            // Share player's CrowVisorAccent shader material so DashSlash charge colors also recolor cyan slash VFX
+            SpriteRenderer bodySr = GetComponent<SpriteRenderer>() ?? GetComponentInChildren<SpriteRenderer>();
+            if (bodySr != null && bodySr != slashVfxRenderer && bodySr.sharedMaterial != null)
+            {
+                slashVfxRenderer.sharedMaterial = bodySr.sharedMaterial;
+            }
+            slashVfxRenderer.sortingOrder = 15;
+            visualFeedback?.RegisterSlashVfxRenderer(slashVfxRenderer);
+            vfxObj.SetActive(false);
+        }
+
+        private void StartSlashVfx(Vector2 aimDir, float angleDeg)
+        {
+            if (slashVfxFrames == null || slashVfxFrames.Length == 0) return;
+            EnsureSlashVfxRenderer();
+            if (slashVfxRenderer == null) return;
+
+            visualFeedback?.RegisterSlashVfxRenderer(slashVfxRenderer);
+            if (activeVfxRoutine != null)
+            {
+                StopCoroutine(activeVfxRoutine);
+            }
+            activeVfxRoutine = StartCoroutine(PlaySlashVfxRoutine(aimDir, angleDeg));
+        }
+
+        private void StopSlashVfx()
+        {
+            if (activeVfxRoutine != null)
+            {
+                StopCoroutine(activeVfxRoutine);
+                activeVfxRoutine = null;
+            }
+            if (slashVfxRenderer != null)
+            {
+                slashVfxRenderer.gameObject.SetActive(false);
+            }
+        }
+
+        private IEnumerator PlaySlashVfxRoutine(Vector2 aimDir, float angleDeg)
+        {
+            GameObject vfxObj = slashVfxRenderer.gameObject;
+            vfxObj.SetActive(true);
+            slashComboFlip = !slashComboFlip;
+            slashVfxRenderer.flipY = (aimDir.x < 0f) ^ slashComboFlip;
+            slashVfxRenderer.transform.rotation = Quaternion.Euler(0f, 0f, angleDeg);
+
+            float frameTime = 1f / Mathf.Max(1f, slashVfxFps);
+            float elapsed = 0f;
+            int totalFrames = slashVfxFrames.Length;
+            float totalDuration = totalFrames * frameTime;
+
+            while (elapsed < totalDuration)
+            {
+                int frameIdx = Mathf.Clamp(Mathf.FloorToInt(elapsed / frameTime), 0, totalFrames - 1);
+                slashVfxRenderer.sprite = slashVfxFrames[frameIdx];
+                slashVfxRenderer.transform.position = (Vector2)transform.position + Vector2.up * PlayerChestOffsetY + aimDir * slashVfxOffset;
+                yield return null;
+                elapsed += Time.deltaTime;
+            }
+
+            vfxObj.SetActive(false);
+            activeVfxRoutine = null;
         }
     }
 }

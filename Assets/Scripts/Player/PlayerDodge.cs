@@ -52,6 +52,8 @@ namespace CROW.Player
 
         [SerializeField] private MeshRenderer playerMeshRenderer;
 
+        [SerializeField] private SpriteRenderer playerSpriteRenderer;
+
 
 
         private Rigidbody2D rb;
@@ -140,6 +142,13 @@ namespace CROW.Player
 
                 if (hb != null) hurtboxObject = hb.gameObject;
 
+            }
+
+            if (playerSpriteRenderer == null)
+            {
+                playerSpriteRenderer = (visualFeedback != null && visualFeedback.PlayerSpriteRenderer != null)
+                    ? visualFeedback.PlayerSpriteRenderer
+                    : (GetComponent<SpriteRenderer>() ?? GetComponentInChildren<SpriteRenderer>());
             }
 
 
@@ -962,6 +971,27 @@ namespace CROW.Player
 
         private void SpawnGhostAfterimage()
         {
+            if (playerSpriteRenderer == null)
+            {
+                playerSpriteRenderer = (visualFeedback != null && visualFeedback.PlayerSpriteRenderer != null)
+                    ? visualFeedback.PlayerSpriteRenderer
+                    : (GetComponent<SpriteRenderer>() ?? GetComponentInChildren<SpriteRenderer>());
+            }
+
+            if (playerSpriteRenderer != null && playerSpriteRenderer.sprite != null)
+            {
+                Color accentColor = visualFeedback != null ? visualFeedback.ActiveAccentColor : ghostTintColor;
+                Color silhouetteTint = Color.Lerp(accentColor, Color.white, 0.22f);
+                DodgeGhostFadeVfx.SpawnSprite(
+                    playerSpriteRenderer,
+                    accentColor,
+                    silhouetteTint,
+                    ghostTintColor.a,
+                    ghostLifetime
+                );
+                return;
+            }
+
             if (playerMeshRenderer == null || playerMeshFilter == null) return;
             DodgeGhostFadeVfx.Spawn(playerMeshRenderer.transform, playerMeshFilter, playerMeshRenderer, ghostTintColor, ghostLifetime);
         }
@@ -982,28 +1012,59 @@ namespace CROW.Player
             }
         }
 
-        public static DodgeGhostFadeVfx Spawn(Transform srcTransform, MeshFilter srcMf, MeshRenderer srcMr, Color ghostTintColor, float ghostLifetime)
+        private static DodgeGhostFadeVfx AcquirePooledGhost()
         {
-            DodgeGhostFadeVfx ghost = null;
             for (int i = 0; i < s_GhostPool.Count; i++)
             {
                 if (s_GhostPool[i] != null && !s_GhostPool[i].gameObject.activeSelf)
                 {
-                    ghost = s_GhostPool[i];
-                    break;
+                    return s_GhostPool[i];
                 }
             }
 
-            if (ghost == null)
-            {
-                GameObject go = new GameObject("PlayerDodge_Ghost");
-                MeshFilter mf = go.AddComponent<MeshFilter>();
-                MeshRenderer mr = go.AddComponent<MeshRenderer>();
-                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                mr.receiveShadows = false;
-                ghost = go.AddComponent<DodgeGhostFadeVfx>();
-                s_GhostPool.Add(ghost);
-            }
+            GameObject go = new GameObject("PlayerDodge_Ghost");
+            DodgeGhostFadeVfx ghost = go.AddComponent<DodgeGhostFadeVfx>();
+            s_GhostPool.Add(ghost);
+            return ghost;
+        }
+
+        public static DodgeGhostFadeVfx SpawnSprite(
+            SpriteRenderer srcSr,
+            Color accentColor,
+            Color silhouetteTint,
+            float startAlpha,
+            float ghostLifetime)
+        {
+            DodgeGhostFadeVfx ghost = AcquirePooledGhost();
+
+            Transform srcTr = srcSr.transform;
+            ghost.transform.SetPositionAndRotation(
+                new Vector3(srcTr.position.x, srcTr.position.y, srcTr.position.z + 0.04f),
+                srcTr.rotation
+            );
+            ghost.transform.localScale = srcTr.lossyScale;
+
+            MeshRenderer legacyMr = ghost.GetComponent<MeshRenderer>();
+            if (legacyMr != null) legacyMr.enabled = false;
+
+            SpriteRenderer gSr = ghost.GetComponent<SpriteRenderer>();
+            if (gSr == null) gSr = ghost.gameObject.AddComponent<SpriteRenderer>();
+            gSr.enabled = true;
+            gSr.sprite = srcSr.sprite;
+            gSr.flipX = srcSr.flipX;
+            gSr.flipY = srcSr.flipY;
+            gSr.sharedMaterial = srcSr.sharedMaterial;
+            gSr.sortingLayerID = srcSr.sortingLayerID;
+            gSr.sortingOrder = srcSr.sortingOrder - 1;
+
+            ghost.gameObject.SetActive(true);
+            ghost.InitializeSprite(gSr, accentColor, silhouetteTint, startAlpha, ghostLifetime);
+            return ghost;
+        }
+
+        public static DodgeGhostFadeVfx Spawn(Transform srcTransform, MeshFilter srcMf, MeshRenderer srcMr, Color ghostTintColor, float ghostLifetime)
+        {
+            DodgeGhostFadeVfx ghost = AcquirePooledGhost();
 
             ghost.transform.SetPositionAndRotation(
                 new Vector3(srcTransform.position.x, srcTransform.position.y, srcTransform.position.z + 0.05f),
@@ -1011,30 +1072,64 @@ namespace CROW.Player
             );
             ghost.transform.localScale = srcTransform.lossyScale;
 
+            SpriteRenderer gSr = ghost.GetComponent<SpriteRenderer>();
+            if (gSr != null) gSr.enabled = false;
+
             MeshFilter gMf = ghost.GetComponent<MeshFilter>();
-            if (gMf != null && srcMf != null) gMf.sharedMesh = srcMf.sharedMesh;
+            if (gMf == null) gMf = ghost.gameObject.AddComponent<MeshFilter>();
+            if (srcMf != null) gMf.sharedMesh = srcMf.sharedMesh;
 
             MeshRenderer gMr = ghost.GetComponent<MeshRenderer>();
-            if (gMr != null && srcMr != null) gMr.sharedMaterial = srcMr.sharedMaterial;
+            if (gMr == null) gMr = ghost.gameObject.AddComponent<MeshRenderer>();
+            gMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            gMr.receiveShadows = false;
+            gMr.enabled = true;
+            if (srcMr != null) gMr.sharedMaterial = srcMr.sharedMaterial;
 
             ghost.gameObject.SetActive(true);
             ghost.Initialize(gMr, ghostTintColor, ghostLifetime);
             return ghost;
         }
 
+        private SpriteRenderer targetSpriteRenderer;
         private MeshRenderer targetRenderer;
         private MaterialPropertyBlock propBlock;
         private Color baseColor;
+        private float startAlpha = 0.45f;
         private float duration = 0.2f;
         private float elapsed;
 
         private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
         private static readonly int LegacyColorProp = Shader.PropertyToID("_Color");
+        private static readonly int AccentColorProp = Shader.PropertyToID("_AccentColor");
+        private static readonly int FlashColorProp = Shader.PropertyToID("_FlashColor");
+
+        public void InitializeSprite(SpriteRenderer sr, Color accentColor, Color silhouetteTint, float initialAlpha, float lifeTime)
+        {
+            targetSpriteRenderer = sr;
+            targetRenderer = null;
+            startAlpha = Mathf.Clamp01(initialAlpha);
+            duration = Mathf.Max(0.05f, lifeTime);
+            elapsed = 0f;
+
+            if (propBlock == null) propBlock = new MaterialPropertyBlock();
+            Color linAccent = accentColor.linear;
+            Color linFlash = silhouetteTint.linear;
+
+            sr.GetPropertyBlock(propBlock);
+            propBlock.SetColor(AccentColorProp, new Color(linAccent.r, linAccent.g, linAccent.b, 1f));
+            propBlock.SetColor(FlashColorProp, new Color(linFlash.r, linFlash.g, linFlash.b, 0.72f));
+            sr.SetPropertyBlock(propBlock);
+
+            ApplyAlpha(startAlpha);
+        }
 
         public void Initialize(MeshRenderer renderer, Color startColor, float lifeTime)
         {
             targetRenderer = renderer;
+            targetSpriteRenderer = null;
             baseColor = startColor;
+            startAlpha = startColor.a;
             duration = Mathf.Max(0.05f, lifeTime);
             elapsed = 0f;
             if (propBlock == null) propBlock = new MaterialPropertyBlock();
@@ -1045,7 +1140,7 @@ namespace CROW.Player
         {
             elapsed += Time.deltaTime;
             float t = Mathf.Clamp01(elapsed / duration);
-            ApplyAlpha(Mathf.Lerp(baseColor.a, 0f, t));
+            ApplyAlpha(Mathf.Lerp(startAlpha, 0f, t));
 
             if (elapsed >= duration)
             {
@@ -1055,6 +1150,12 @@ namespace CROW.Player
 
         private void ApplyAlpha(float alpha)
         {
+            if (targetSpriteRenderer != null)
+            {
+                targetSpriteRenderer.color = new Color(1f, 1f, 1f, alpha);
+                return;
+            }
+
             if (targetRenderer == null) return;
             if (propBlock == null) propBlock = new MaterialPropertyBlock();
             targetRenderer.GetPropertyBlock(propBlock);

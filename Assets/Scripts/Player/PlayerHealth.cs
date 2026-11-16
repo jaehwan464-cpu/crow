@@ -55,6 +55,7 @@ namespace CROW.Player
 
         private float timeSinceLastDamage;
         private float recoveryIntervalTimer;
+        private float lastLethalKnockbackDirX;
         private CROW.UI.PlayerHealthUI healthUI;
 
         private void Awake()
@@ -163,14 +164,14 @@ namespace CROW.Player
             }
 
             // 넉백 적용: hitDirection 반대 방향으로 짧게 넉백
+            float knockDirX = -Mathf.Sign(hitDirection.x);
+            if (Mathf.Abs(hitDirection.x) < 0.01f)
+            {
+                knockDirX = playerMovement != null ? -playerMovement.FacingDirection : -1f;
+            }
             if (knockbackReceiver != null)
             {
-                float dirX = -Mathf.Sign(hitDirection.x);
-                if (Mathf.Abs(hitDirection.x) < 0.01f)
-                {
-                    dirX = playerMovement != null ? -playerMovement.FacingDirection : -1f;
-                }
-                Vector2 knockDir = new Vector2(dirX, 0.25f).normalized;
+                Vector2 knockDir = new Vector2(knockDirX, 0.25f).normalized;
                 knockbackReceiver.ApplyKnockback(knockDir, knockbackForce, knockbackDuration);
             }
 
@@ -185,6 +186,7 @@ namespace CROW.Player
                 SetRenderersVisible(true);
 
                 isDead = true;
+                lastLethalKnockbackDirX = knockDirX;
                 SetInputBlocked(true);
                 if (rb != null) rb.linearVelocity = Vector2.zero;
                 if (deathRoutine != null) StopCoroutine(deathRoutine);
@@ -227,6 +229,10 @@ namespace CROW.Player
             recoveryIntervalTimer = 0f;
 
             SetRenderersVisible(true);
+            if (playerMovement != null)
+            {
+                playerMovement.ResetDeathAnimation();
+            }
             if (visualFeedback != null)
             {
                 visualFeedback.ResetVisualState();
@@ -256,6 +262,10 @@ namespace CROW.Player
             }
 
             SetRenderersVisible(true);
+            if (playerMovement != null)
+            {
+                playerMovement.ResetDeathAnimation();
+            }
             if (visualFeedback != null)
             {
                 visualFeedback.ResetVisualState();
@@ -279,10 +289,15 @@ namespace CROW.Player
                 rb.linearVelocity = Vector2.zero;
             }
 
-            // 3. 사망 연출
+            // 3. 사망 애니메이션 및 짧은 타격 플래시 연출 (죽음 스프라이트/소등 바이저 시인성 보존)
+            if (playerMovement != null)
+            {
+                playerMovement.TriggerDeathAnimation(lastLethalKnockbackDirX);
+            }
             if (visualFeedback != null)
             {
-                visualFeedback.TriggerColorFlash(Color.red, deathRespawnDelay);
+                visualFeedback.SetAlpha(1f);
+                visualFeedback.TriggerColorFlash(hurtFlashColor, 0.09f);
             }
             if (CameraFollow.Instance != null)
             {
@@ -291,8 +306,9 @@ namespace CROW.Player
 
             OnPlayerDied?.Invoke();
 
-            // 4. 0.5초 대기
-            yield return CROW.Combat.WaitCache.ForSeconds(deathRespawnDelay);
+            // 4. 사망 모션(0.36s @ 14 FPS) + 정지 포즈 여유 대기 후 리셋
+            float waitDuration = Mathf.Max(deathRespawnDelay, 0.55f);
+            yield return CROW.Combat.WaitCache.ForSeconds(waitDuration);
 
             // 5. 스폰 지점으로 위치 리셋 및 체력 3 완전 복구
             ResetHealth();
