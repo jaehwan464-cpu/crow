@@ -307,6 +307,8 @@ namespace CROW.Player
         {
             CacheSceneStairs();
             UpdateStairsAndPlatforms();
+            CheckGrounded();
+            UpdateAnimationSync();
         }
 
         private void OnValidate()
@@ -393,6 +395,7 @@ namespace CROW.Player
                 float speed = rb != null ? Mathf.Abs(rb.linearVelocity.x) : Mathf.Abs(horizontalInput * moveSpeed);
                 if (!canMove || isStunned) speed = 0f;
                 animator.SetFloat("Speed", speed);
+                animator.SetBool("IsGrounded", isGrounded);
             }
 
             if (spriteRenderer != null)

@@ -174,10 +174,10 @@ def draw_slacks_segment(buf, x0, y0, x1, y1, r0, r1, is_front_leg, pal, is_calf=
                     buf[py, px] = base_col
 
 
-def draw_leg_3joint(layer, hip_x, hip_y, thigh_deg, knee_bend_deg, foot_deg, is_front_leg, pal=None):
+def draw_leg_3joint(layer, hip_x, hip_y, thigh_deg, knee_bend_deg, foot_deg, is_front_leg, pal=None, thigh_len=11.0, calf_len=11.0):
     """
     Draw a 3-joint running leg (Hip -> Knee -> Ankle -> Dress Shoe) matching crow_clean_64.png's
-    tailored obsidian suit slacks & dress shoe aesthetic while keeping v5's exact angles & 0px ground contact:
+    tailored obsidian suit slacks & dress shoe aesthetic while keeping v6's slacks texture & 0px ground contact:
     - Obsidian black slacks base matching torso jacket + dark rear shadow
     - Crisp 1px vertical slate-navy tailored crease from thigh continuously through knee to ankle
     - Left leg highlights stepped 1 brightness level darker than Right leg for silhouette separation
@@ -195,9 +195,6 @@ def draw_leg_3joint(layer, hip_x, hip_y, thigh_deg, knee_bend_deg, foot_deg, is_
             "shoe_shine_mid": SHOE_SHINE_RIGHT_MID,
             "shoe_shine_bright": SHOE_SHINE_RIGHT_BRIGHT,
         }
-
-    thigh_len = 11.0
-    calf_len = 11.0
 
     calf_world_deg = thigh_deg + knee_bend_deg
     t_rad = math.radians(thigh_deg)
@@ -433,40 +430,57 @@ def extract_and_reinforce_shoulder_elbow(crow_dir):
 
 def stamp_sheared_torso_and_head(layer, torso_img, head_img, dx_pelvis, dy_pelvis, torso_deg, head_deg):
     """
-    Stamp CROW's authentic Torso_Katana.png / Torso_EmptyScabbard.png with rhythmic forward lean (16°, 19°, 13°)
-    and align Head.png (-12°, -14°, -10°) so the collar, neck, and spine stay locked.
-    Returns the exact welded Shoulder_XY in the sheared torso's coordinate space.
+    Stamp CROW's authentic Torso_Katana.png with Sprint forward lean (26°~30°)
+    using gap-free inverse (backward) nearest-neighbor sampling so shirt & scabbard never break into scanlines,
+    and align Head.png with counter-rotation (-20°~-24°) so collar, neck, and spine stay locked.
+    Returns exact welded Shoulder_XY in the sheared torso's coordinate space.
     """
     h, w, _ = layer.shape
     pelvis_y_orig = 37.0
-    shear_k = math.sin(math.radians(torso_deg)) * 0.65
+    rad = math.radians(torso_deg)
+    shear_k = math.sin(rad) * 0.65
+    drop_k = (1.0 - math.cos(rad)) * 0.35
 
-    for y in range(h):
-        eff_y = min(y, 35)
-        lean_shift = int(round(max(0.0, (pelvis_y_orig - eff_y) * shear_k)))
-        for x in range(w):
-            if torso_img[y, x, 3] > 0:
-                nx = int(round(x + dx_pelvis + lean_shift))
-                ny = int(round(y + dy_pelvis))
-                if 0 <= nx < w and 0 <= ny < h:
-                    layer[ny, nx] = torso_img[y, x]
+    # Inverse-sampled forward shear + subtle vertical compression (zero scanline holes)
+    scale_y = max(0.75, 1.0 - drop_k)
+    for ny in range(h):
+        sy_float = pelvis_y_orig + (ny - dy_pelvis - pelvis_y_orig) / (scale_y if (ny - dy_pelvis) < pelvis_y_orig else 1.0)
+        sy = int(round(sy_float))
+        if sy < 0 or sy >= h:
+            continue
+        eff_y = min(sy, 35)
+        span = max(0.0, pelvis_y_orig - eff_y)
+        lean_shift = span * shear_k
+        for nx in range(w):
+            sx = int(round(nx - dx_pelvis - lean_shift))
+            if 0 <= sx < w and torso_img[sy, sx, 3] > 0:
+                layer[ny, nx] = torso_img[sy, sx]
 
-    # Lock Head neck base to the shifted collar top (y=15) + counter-rotation alignment
-    collar_shift = (pelvis_y_orig - 15.0) * shear_k
+    # Lock Head neck base to the shifted collar top (y=15) + net sprint gaze tilt (torso + head counter-rotation)
+    collar_span = pelvis_y_orig - 15.0
+    collar_shift = collar_span * shear_k
+    collar_drop = collar_span * (1.0 - scale_y)
+    head_net_deg = torso_deg + head_deg  # e.g. 27 + (-21) = +6 deg forward gaze
+    head_rot = np.array(
+        Image.fromarray(head_img, "RGBA").rotate(-head_net_deg, resample=Image.NEAREST, center=(29.0, 15.0))
+    )
+
     head_dx = int(round(dx_pelvis + collar_shift - 1.0))
-    head_dy = int(round(dy_pelvis + 1.0))
+    head_dy = int(round(dy_pelvis + collar_drop + 1.0))
     for y in range(h):
         for x in range(w):
-            if head_img[y, x, 3] > 0:
+            if head_rot[y, x, 3] > 0:
                 nx = x + head_dx
                 ny = y + head_dy
                 if 0 <= nx < w and 0 <= ny < h:
-                    layer[ny, nx] = head_img[y, x]
+                    layer[ny, nx] = head_rot[y, x]
 
-    # Exact welded Shoulder_XY on the sheared Torso_Katana at y_orig = 16.5
-    sh_lean = (pelvis_y_orig - 16.5) * shear_k
+    # Exact welded Shoulder_XY on sheared Torso_Katana at y_orig = 16.5
+    sh_span = pelvis_y_orig - 16.5
+    sh_lean = sh_span * shear_k
+    sh_drop = sh_span * (1.0 - scale_y)
     welded_sh_x = 24.5 + dx_pelvis + sh_lean
-    welded_sh_y = 16.5 + dy_pelvis
+    welded_sh_y = 16.5 + dy_pelvis + sh_drop
     return welded_sh_x, welded_sh_y
 
 
@@ -477,8 +491,8 @@ def draw_arm_2stage_welded(layer, sh_x, sh_y, upper_deg, elbow_bend_deg):
     """
     # Slightly longer anatomical reach when pumping forward so the elbow clears the bottom of the white shirt
     # and the fist projects cleanly past the front edge of the black suit jacket in F3/F4.
-    forward_factor = max(0.0, (upper_deg + 10.0) / 14.0)
-    upper_len = 9.2 + 1.0 * forward_factor
+    forward_factor = min(1.35, max(0.0, (upper_deg + 10.0) / 14.0))
+    upper_len = 9.0 + 0.9 * forward_factor
     fore_len = 8.4 + 1.4 * forward_factor
 
     u_rad = math.radians(upper_deg)
@@ -554,21 +568,27 @@ def build_natural_run_frames(crow_dir):
     base_hip_x = 29.5
     base_hip_y = 36.0
 
-    # Exact preview_run_v6 specifications (T16/T19/T13 torso pumping, Sh-48/El+32 ~ Sh+4/El+72, 0px/+3px clearances)
+    # Smooth 8-frame Sprint cycle (4 frames per stride, 512x64, 16 FPS):
+    # - Torso & Head smooth wave: Contact 17°/-13°, Down 20°/-16°, Pass 18°/-14°, Push 15°/-11°
+    # - Pelvis wave: 0 (Contact) -> +1 (Down, -1px lower in Unity Y) -> 0 (Pass) -> -1 (Push, +2px AIR)
     specs = [
         # (pelvis_dy, r_thigh, r_knee, r_foot_deg, l_thigh, l_knee, l_foot_deg, torso_deg, head_deg, r_sh_deg, r_el_deg)
-        # F1 (R-Strike)
-        ( 0.0,  +35.0, -12.0, -18.0,   -28.0, -65.0, +65.0,   16.0, -12.0,  -48.0, +32.0),
-        # F2 (R-Pass)
-        (+1.0,   +6.0, -22.0,   0.0,   +42.0, -85.0, +45.0,   19.0, -14.0,  -26.0, +52.0),
-        # F3 (R-Push)
-        (-1.0,  -40.0, -12.0, +42.0,   +50.0, -58.0, +20.0,   13.0, -10.0,   +4.0, +72.0),
-        # F4 (L-Strike)
-        ( 0.0,  -28.0, -65.0, +65.0,   +35.0, -12.0, -18.0,   16.0, -12.0,   -2.0, +68.0),
-        # F5 (L-Pass)
-        (+1.0,  +42.0, -85.0, +45.0,    +6.0, -22.0,   0.0,   19.0, -14.0,  -28.0, +48.0),
-        # F6 (L-Push)
-        (-1.0,  +50.0, -58.0, +20.0,   -40.0, -12.0, +42.0,   13.0, -10.0,  -44.0, +35.0),
+        # F1 (R-Contact - 0px CONTACT)
+        ( 0.0,  +38.0, -12.0, -16.0,   -36.0, -45.0, +62.0,   17.0, -13.0,  -46.0, +32.0),
+        # F2 (R-Down - 0px CONTACT, pelvis -1px lower, left leg folded through mid-stance)
+        (+1.0,  +12.0, -28.0,   0.0,    +5.0, -85.0, +50.0,   20.0, -16.0,  -30.0, +46.0),
+        # F3 (R-Pass - 0px CONTACT, push-off start & left knee drive)
+        ( 0.0,  -18.0, -18.0, +20.0,   +48.0, -80.0, +35.0,   18.0, -14.0,  -12.0, +60.0),
+        # F4 (R-Push - +2px AIR, rear kick & front extension)
+        (-1.0,  -42.0, -32.0, +48.0,   +42.0, -38.0, +20.0,   15.0, -11.0,   +4.0, +70.0),
+        # F5 (L-Contact - 0px CONTACT)
+        ( 0.0,  -36.0, -45.0, +62.0,   +38.0, -12.0, -16.0,   17.0, -13.0,   -8.0, +62.0),
+        # F6 (L-Down - 0px CONTACT, pelvis -1px lower, right leg folded through mid-stance)
+        (+1.0,   +5.0, -85.0, +50.0,   +12.0, -28.0,   0.0,   20.0, -16.0,  -24.0, +48.0),
+        # F7 (L-Pass - 0px CONTACT, push-off start & right knee drive)
+        ( 0.0,  +48.0, -80.0, +35.0,   -18.0, -18.0, +20.0,   18.0, -14.0,  -38.0, +38.0),
+        # F8 (L-Push - +2px AIR, rear kick & front extension)
+        (-1.0,  +42.0, -38.0, +20.0,   -42.0, -32.0, +48.0,   15.0, -11.0,  -48.0, +30.0),
     ]
 
     frames = []
@@ -578,31 +598,44 @@ def build_natural_run_frames(crow_dir):
         hip_x = base_hip_x
         hip_y = base_hip_y + p_dy
 
-        # 1. Far-side Left Leg (always behind, highlighted 1 step darker for clear separation)
         r_hx = hip_x - 0.5 + (1.5 if rt > 25 else (-1.0 if rt < -15 else 0.0))
         l_hx = hip_x + 0.5 + (1.5 if lt > 25 else (-1.0 if lt < -15 else 0.0))
 
-        r_hy = hip_y + (2.0 if abs(rf_deg) > 10 and rt > 20 else 0.0)
-        l_hy = hip_y + (2.0 if abs(lf_deg) > 10 and lt > 20 else 0.0)
+        # Calibrated per-phase hip height & reach so Contact/Down/Pass touch y=62 while Push lifts +2px AIR
+        if idx in (0, 4):  # Contact (F1, F5): landing heel flush at y=62 (0px CONTACT)
+            r_hy = hip_y + (2.8 if rt > 20 else 0.0)
+            l_hy = hip_y + (2.8 if lt > 20 else 0.0)
+            r_tlen, r_clen = (11.5, 11.5) if rt > 20 else (11.0, 11.0)
+            l_tlen, l_clen = (11.5, 11.5) if lt > 20 else (11.0, 11.0)
+        elif idx in (2, 6):  # Pass / Push-off start (F3, F7): rear toe pushing ground at y=62
+            r_hy = hip_y + (2.2 if rt < 0 else 0.0)
+            l_hy = hip_y + (2.2 if lt < 0 else 0.0)
+            r_tlen, r_clen = 11.0, 11.0
+            l_tlen, l_clen = 11.0, 11.0
+        elif idx in (3, 7):  # Push / Flight (F4, F8)
+            r_hy = hip_y + (1.0 if rt > 20 else 0.0)
+            l_hy = hip_y + (1.0 if lt > 20 else 0.0)
+            r_tlen, r_clen = 11.0, 11.0
+            l_tlen, l_clen = 11.0, 11.0
+        else:  # Down (F2, F6)
+            r_hy = hip_y
+            l_hy = hip_y
+            r_tlen, r_clen = 11.0, 11.0
+            l_tlen, l_clen = 11.0, 11.0
 
-        draw_leg_3joint(canvas, l_hx, l_hy, lt, lk, lf_deg, is_front_leg=False, pal=pal)
+        # 1. Far-side Left Leg (always behind, highlighted 1 step darker for clear separation)
+        draw_leg_3joint(canvas, l_hx, l_hy, lt, lk, lf_deg, is_front_leg=False, pal=pal, thigh_len=l_tlen, calf_len=l_clen)
 
-        # 2. Rhythmic-Pumping Torso_Katana + Spine-Aligned Head (returns exact welded Shoulder_XY)
+        # 2. Rhythmic-Pumping Torso_Katana + Counter-Rotated Head (returns exact welded Shoulder_XY)
         welded_sh_x, welded_sh_y = stamp_sheared_torso_and_head(
             canvas, torso_img, head_img, dx_pelvis=0.0, dy_pelvis=p_dy, torso_deg=torso_deg, head_deg=head_deg
         )
 
         # 3. Camera-side Right Leg (always in front, crisp tailored crease + toe-cap leather shine)
-        draw_leg_3joint(canvas, r_hx, r_hy, rt, rk, rf_deg, is_front_leg=True, pal=pal)
+        draw_leg_3joint(canvas, r_hx, r_hy, rt, rk, rf_deg, is_front_leg=True, pal=pal, thigh_len=r_tlen, calf_len=r_clen)
 
         # 4. Camera-side Right Arm welded directly to Shoulder_XY with 3px Deltoid Cap & Elbow_XY continuity
         draw_arm_2stage_welded(canvas, welded_sh_x, welded_sh_y, r_sh, r_el)
-
-        # 5. Keep F1 (idx==0) and F4 (idx==3) +1px downward ground contact
-        if idx in (0, 3):
-            shifted = np.zeros_like(canvas)
-            shifted[1:, :, :] = canvas[:-1, :, :]
-            canvas = shifted
 
         frames.append(canvas)
 
@@ -636,17 +669,18 @@ def main():
     crow_clean_path = os.path.join(crow_dir, "crow_clean_64.png")
 
     frames = build_natural_run_frames(crow_dir)
-    run_sheet = np.zeros((64, 384, 4), dtype=np.uint8)
+    frame_count = len(frames)
+    run_sheet = np.zeros((64, frame_count * 64, 4), dtype=np.uint8)
     for i, f in enumerate(frames):
         run_sheet[:, i * 64:(i + 1) * 64, :] = f
 
     run_sheet = quantize_to_exact_crow_palette(run_sheet, crow_clean_path)
     out_sheet_path = os.path.join(sheets_dir, "CROW_Run.png")
     Image.fromarray(run_sheet, "RGBA").save(out_sheet_path)
-    print(f"Saved final CROW_Run.png: {out_sheet_path}")
+    print(f"Saved final {frame_count}-frame CROW_Run.png ({frame_count * 64}x64): {out_sheet_path}")
 
     from refine_run_legs_and_preview import generate_preview_run_detail
-    generate_preview_run_detail(crow_dir)
+    generate_preview_run_detail(crow_dir, out_name="preview_run_8f_v1.png")
 
 
 if __name__ == "__main__":

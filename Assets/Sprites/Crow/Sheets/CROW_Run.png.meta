@@ -208,7 +208,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: 0
       bones: []
-      spriteID: acea6d28c27fcd54b99addd952eed8d3
+      spriteID: b66eafbe1662e274b870c490fe4ce051
       internalID: 1349489316717804477
       vertices: []
       indices: 
@@ -230,7 +230,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: 0
       bones: []
-      spriteID: 4cdb07fb6ee3ea34f84a1338e5b5e6f8
+      spriteID: ffcc3770da9a1954d808651b32ea37cb
       internalID: -8764009730513511818
       vertices: []
       indices: 
@@ -252,7 +252,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: 0
       bones: []
-      spriteID: 321d5dc05815c9b4ba9cfb5c7740f21c
+      spriteID: 51591df47cb6fc24daefb184b6d028b2
       internalID: -5186414045712629852
       vertices: []
       indices: 
@@ -274,7 +274,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: 0
       bones: []
-      spriteID: c0172eebfd61ce641ad9d79a159c82a6
+      spriteID: 520c01c25a337d143b4473d5a0fc44bc
       internalID: -1519729354551659707
       vertices: []
       indices: 
@@ -296,7 +296,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: 0
       bones: []
-      spriteID: 0a7a5281fd34b52409be4f2b8b79aff1
+      spriteID: 9341513952274d14f9cf8416c7a61bb2
       internalID: -1282534628779122406
       vertices: []
       indices: 
@@ -318,8 +318,52 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: 0
       bones: []
-      spriteID: a92d3666f9a1cdf46a92b50ce7394190
+      spriteID: 3df71afd907ae1c4898c85cb790bbefb
       internalID: -251022620689344861
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CROW_Run_6
+      rect:
+        serializedVersion: 2
+        x: 384
+        y: 0
+        width: 64
+        height: 64
+      alignment: 9
+      pivot: {x: 0.5, y: 0.03125}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: d2b9c03350baff0429beb2c3cea77648
+      internalID: 2056663453
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: CROW_Run_7
+      rect:
+        serializedVersion: 2
+        x: 448
+        y: 0
+        width: 64
+        height: 64
+      alignment: 9
+      pivot: {x: 0.5, y: 0.03125}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: c89609ce57c34cc44bda39c535bdc3e1
+      internalID: -1468677232
       vertices: []
       indices: 
       edges: []
@@ -344,6 +388,8 @@ TextureImporter:
       CROW_Run_3: -1519729354551659707
       CROW_Run_4: -1282534628779122406
       CROW_Run_5: -251022620689344861
+      CROW_Run_6: 2056663453
+      CROW_Run_7: -1468677232
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

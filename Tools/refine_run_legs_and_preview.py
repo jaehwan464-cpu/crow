@@ -54,12 +54,12 @@ def harmonize_calf_boots(crow_dir):
     print("Harmonized RightCalf.png and LeftCalf.png boot soles at pil_y=60.")
 
 
-def generate_preview_run_detail(crow_dir):
+def generate_preview_run_detail(crow_dir, out_name="preview_run_8f_v1.png"):
     """
-    Generate Assets/Sprites/CROW/preview_run_detail.png:
-    - 6 frames of CROW_Run.png upscaled 4x with Nearest-Neighbor (256x256 per frame, 1536x256 total)
-    - Frame numbers (F1~F6) and biomechanical phase labels
-    - Ground reference line (바닥 기준선) clearly marked across all 6 frames
+    Generate Assets/Sprites/CROW/<out_name>:
+    - All frames of CROW_Run.png upscaled 4x with Nearest-Neighbor (256x256 per frame, 2048x256 for 8 frames)
+    - Frame numbers (F1~F8), joint angles, and ground clearance (px)
+    - Ground reference line clearly marked across all frames
     """
     run_sheet_path = os.path.join(crow_dir, "Sheets", "CROW_Run.png")
     if not os.path.exists(run_sheet_path):
@@ -67,10 +67,11 @@ def generate_preview_run_detail(crow_dir):
 
     im = Image.open(run_sheet_path).convert("RGBA")
     w, h = im.size
-    assert w == 384 and h == 64, f"Expected 384x64, got {w}x{h}"
+    assert h == 64 and w % 64 == 0, f"Expected N*64x64, got {w}x{h}"
+    frame_count = w // 64
 
     scale = 4
-    out_w, out_h = w * scale, h * scale  # 1536 x 256
+    out_w, out_h = w * scale, h * scale
 
     # Checkerboard background (16x16 tiles in 4x space = 4x4 original pixels)
     bg = np.zeros((out_h, out_w, 4), dtype=np.uint8)
@@ -85,17 +86,18 @@ def generate_preview_run_detail(crow_dir):
 
     canvas = Image.fromarray(bg, "RGBA")
 
-    # Find lowest opaque pixel in contact/support frames (F1, F2, F4, F5) to place exact ground line
+    # Find lowest opaque pixel in contact/support frames to place exact ground line
     arr = np.array(im)
     frame_bounds = []
     max_ground_y = 0
-    for f in range(6):
+    support_indices = (0, 1, 2, 4, 5, 6) if frame_count == 8 else (1, 4)
+    for f in range(frame_count):
         sub = arr[:, f * 64:(f + 1) * 64, 3]
         ys, xs = np.where(sub > 0)
         y_min, y_max = int(ys.min()), int(ys.max())
         x_min, x_max = int(xs.min()), int(xs.max())
         frame_bounds.append((x_min, x_max, y_min, y_max))
-        if f in (1, 4):  # F2 and F5 lowest support frames
+        if f in support_indices:
             max_ground_y = max(max_ground_y, y_max)
 
     ground_line_y = min(out_h - 2, (max_ground_y + 1) * scale - 1)
@@ -111,38 +113,50 @@ def generate_preview_run_detail(crow_dir):
     canvas.alpha_composite(upscaled, (0, 0))
 
     draw = ImageDraw.Draw(canvas)
-    labels = [
-        ("F1 (R-Strike)", "Sh-48 El+32 | T16"),
-        ("F2 (R-Pass)",   "Sh-26 El+52 | T19"),
-        ("F3 (R-Push)",   "Sh+4  El+72 | T13"),
-        ("F4 (L-Strike)", "Sh-2  El+68 | T16"),
-        ("F5 (L-Pass)",   "Sh-28 El+48 | T19"),
-        ("F6 (L-Push)",   "Sh-44 El+35 | T13"),
-    ]
+    if frame_count == 8:
+        labels = [
+            ("F1 R-Contact", "T17|Sh-46 E+32"),
+            ("F2 R-Down",    "T20|Sh-30 E+46"),
+            ("F3 R-Pass",    "T18|Sh-12 E+60"),
+            ("F4 R-Push",    "T15|Sh+4  E+70"),
+            ("F5 L-Contact", "T17|Sh-8  E+62"),
+            ("F6 L-Down",    "T20|Sh-24 E+48"),
+            ("F7 L-Pass",    "T18|Sh-38 E+38"),
+            ("F8 L-Push",    "T15|Sh-48 E+30"),
+        ]
+    else:
+        labels = [
+            ("F1 (R-Strike)", "Sh-48 El+32 | T16"),
+            ("F2 (R-Pass)",   "Sh-26 El+52 | T19"),
+            ("F3 (R-Push)",   "Sh+4  El+72 | T13"),
+            ("F4 (L-Strike)", "Sh-2  El+68 | T16"),
+            ("F5 (L-Pass)",   "Sh-28 El+48 | T19"),
+            ("F6 (L-Push)",   "Sh-44 El+35 | T13"),
+        ]
 
-    for f in range(6):
+    for f in range(frame_count):
         fx = f * 256
         if f > 0:
             draw.line([(fx, 0), (fx, out_h - 1)], fill=(110, 125, 150, 255), width=2)
 
-        # Compact top-left header badge (x=fx+3..fx+104) so character head/visor is never occluded
-        draw.rectangle([(fx + 3, 4), (fx + 104, 36)], fill=(16, 20, 28, 215), outline=(70, 90, 120, 255))
+        # Compact top-left header badge so character head/visor is never occluded
+        draw.rectangle([(fx + 2, 4), (fx + 100, 34)], fill=(16, 20, 28, 215), outline=(70, 90, 120, 255))
         title, spec = labels[f]
-        draw.text((fx + 6, 6), title, fill=(80, 245, 255, 255))
-        draw.text((fx + 6, 20), spec, fill=(210, 225, 245, 255))
+        draw.text((fx + 5, 6), title, fill=(80, 245, 255, 255))
+        draw.text((fx + 5, 19), spec, fill=(210, 225, 245, 255))
 
         # Foot clearance indicator relative to ground line (placed on left side above ground line)
         x_min, x_max, y_min, y_max = frame_bounds[f]
         clearance_px = max_ground_y - y_max
         foot_status = "CONTACT (0px)" if clearance_px == 0 else f"+{clearance_px}px AIR"
-        badge_col = (0, 230, 180, 255) if clearance_px <= 1 else (255, 205, 95, 255)
+        badge_col = (0, 230, 180, 255) if clearance_px == 0 else (255, 205, 95, 255)
         draw.rectangle([(fx + 4, ground_line_y - 18), (fx + 96, ground_line_y - 3)], fill=(16, 20, 28, 200))
         draw.text((fx + 8, ground_line_y - 16), foot_status, fill=badge_col)
         print(f"F{f+1}: x[{x_min}..{x_max}] y[{y_min}..{y_max}] (clearance from ground y={max_ground_y}: {clearance_px}px)")
 
-    out_path_v6 = os.path.join(crow_dir, "preview_run_v6.png")
-    canvas.save(out_path_v6)
-    print(f"Saved 4x v6 inspection sheet: {out_path_v6} ({out_w}x{out_h})")
+    out_path = os.path.join(crow_dir, out_name)
+    canvas.save(out_path)
+    print(f"Saved 4x inspection sheet: {out_path} ({out_w}x{out_h})")
 
 
 if __name__ == "__main__":

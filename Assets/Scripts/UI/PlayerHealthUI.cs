@@ -10,7 +10,7 @@ namespace CROW.UI
     {
         [Header("Target & Offset")]
         [SerializeField] private PlayerHealth playerHealth;
-        [SerializeField] private float offsetY = 1.65f;
+        [SerializeField] private float offsetY = 2.28f;
         [SerializeField] private bool followPlayer = true;
 
         [Header("Feather Blade Palette")]

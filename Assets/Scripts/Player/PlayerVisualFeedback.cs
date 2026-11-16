@@ -6,6 +6,7 @@ namespace CROW.Player
     public class PlayerVisualFeedback : MonoBehaviour
     {
         [Header("Part References")]
+        [SerializeField] private SpriteRenderer playerSpriteRenderer;
         [SerializeField] private Transform visualRoot;
         [SerializeField] private MeshRenderer bodyRenderer;
         [SerializeField] private MeshRenderer visorRenderer;
@@ -82,6 +83,8 @@ namespace CROW.Player
 
         private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
         private static readonly int LegacyColorProp = Shader.PropertyToID("_Color");
+        private static readonly int AccentColorProp = Shader.PropertyToID("_AccentColor");
+        private static readonly int FlashColorProp = Shader.PropertyToID("_FlashColor");
 
         public MeshRenderer BodyRenderer => bodyRenderer;
 
@@ -109,6 +112,11 @@ namespace CROW.Player
 
         private void AutoBindReferences()
         {
+            if (playerSpriteRenderer == null)
+            {
+                playerSpriteRenderer = GetComponent<SpriteRenderer>() ?? GetComponentInChildren<SpriteRenderer>();
+            }
+
             if (visualRoot == null)
             {
                 visualRoot = transform.Find("VisualRoot");
@@ -534,6 +542,34 @@ namespace CROW.Player
             ApplyRendererColor(visorRenderer, vCol);
             ApplyRendererColor(scarfRenderer, sCol);
             ApplyRendererColor(katanaRenderer, kCol);
+
+            ApplySpriteAccentColor(vCol, flashing ? overrideFlashColor : Color.clear);
+        }
+
+        private void ApplySpriteAccentColor(Color accentColor, Color flashColor)
+        {
+            if (playerSpriteRenderer == null) return;
+            if (propBlock == null) propBlock = new MaterialPropertyBlock();
+
+            Color c = playerSpriteRenderer.color;
+            if (!Mathf.Approximately(c.a, currentAlpha))
+            {
+                playerSpriteRenderer.color = new Color(1f, 1f, 1f, currentAlpha);
+            }
+
+            // Convert sRGB palette colors to Linear for MaterialPropertyBlock in Linear color space
+            Color linearAccent = new Color(accentColor.r, accentColor.g, accentColor.b, 1f).linear;
+            Color linearFlash = Color.clear;
+            if (flashColor.a > 0.01f)
+            {
+                Color linRgb = flashColor.linear;
+                linearFlash = new Color(linRgb.r, linRgb.g, linRgb.b, 0.70f);
+            }
+
+            playerSpriteRenderer.GetPropertyBlock(propBlock);
+            propBlock.SetColor(AccentColorProp, linearAccent);
+            propBlock.SetColor(FlashColorProp, linearFlash);
+            playerSpriteRenderer.SetPropertyBlock(propBlock);
         }
 
         private void ApplyRendererColor(MeshRenderer renderer, Color color)

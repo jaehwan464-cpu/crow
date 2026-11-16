@@ -50,6 +50,10 @@ namespace Crow.Editor
 
             // Katana world angle (0 = horizontal forward +X, +45 = upward diagonal, +180 = horizontal back -X)
             public float katanaWorldAngle;
+
+            // Optional exact bottom-up ground clearance override relative to ground row y_top=62 (y_unity=1)
+            public bool overrideGroundClearance;
+            public int groundClearancePx;
         }
 
         private struct MotionSpec
@@ -128,7 +132,80 @@ namespace Crow.Editor
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
 
-            string summary = "[CrowRigAndMotionBaker] Baked CROW_Run.png (384x64, 6 frames), sliced sprites, and updated CROW_Run.anim only.";
+            string summary = "[CrowRigAndMotionBaker] Baked CROW_Run.png (512x64, 8 frames), sliced sprites, and updated CROW_Run.anim (16 FPS) only.";
+            Debug.Log(summary);
+            return summary;
+        }
+
+        [MenuItem("Tools/CROW/Bake CROW_Air Only")]
+        public static void BakeCrowAirOnlyMenu()
+        {
+            BakeCrowAirOnly();
+        }
+
+        public static string BakeCrowAirOnly()
+        {
+            EnsureFolder(SheetsFolder);
+            EnsureFolder(AnimationsFolder);
+            AssetDatabase.Refresh();
+
+            PartPivots pivots = ComputeAndApplyPartPivots();
+            AssetDatabase.Refresh();
+
+            MotionSpec[] airSpecs = BuildMotionSpecs()
+                .Where(m => m.name == "CROW_Air")
+                .ToArray();
+
+            BakeAllSheets(airSpecs, pivots);
+            AssetDatabase.Refresh();
+
+            ConfigureAndSliceSheetFile(Path.GetFullPath($"{SheetsFolder}/CROW_Air.png"), 64f);
+            AssetDatabase.Refresh();
+
+            UpdateSingleAnimationClip(airSpecs[0]);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+
+            string summary = "[CrowRigAndMotionBaker] Baked CROW_Air.png (64x64, 1 frame, Air_2 pose) at PPU=32 without modifying scene or scripts.";
+            Debug.Log(summary);
+            return summary;
+        }
+
+        [MenuItem("Tools/CROW/Bake CROW_Jump & CROW_Fall Only")]
+        public static void BakeAirMotionsOnlyMenu()
+        {
+            BakeAirMotionsOnly();
+        }
+
+        public static string BakeAirMotionsOnly()
+        {
+            EnsureFolder(SheetsFolder);
+            EnsureFolder(AnimationsFolder);
+            AssetDatabase.Refresh();
+
+            // Apply pivots cleanly without modifying any source PNG pixels
+            PartPivots pivots = ComputeAndApplyPartPivots();
+            AssetDatabase.Refresh();
+
+            MotionSpec[] airSpecs = BuildMotionSpecs()
+                .Where(m => m.name == "CROW_Jump" || m.name == "CROW_Fall")
+                .ToArray();
+
+            BakeAllSheets(airSpecs, pivots);
+            AssetDatabase.Refresh();
+
+            ConfigureAndSliceSheetFile(Path.GetFullPath($"{SheetsFolder}/CROW_Jump.png"), 64f);
+            ConfigureAndSliceSheetFile(Path.GetFullPath($"{SheetsFolder}/CROW_Fall.png"), 64f);
+            AssetDatabase.Refresh();
+
+            foreach (MotionSpec spec in airSpecs)
+            {
+                UpdateSingleAnimationClip(spec);
+            }
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+
+            string summary = "[CrowRigAndMotionBaker] Baked CROW_Jump.png (192x64, 14 FPS) & CROW_Fall.png (192x64, 12 FPS, Loop) at PPU=64 without modifying scene or scripts.";
             Debug.Log(summary);
             return summary;
         }
@@ -151,16 +228,19 @@ namespace Crow.Editor
 
             ConfigureAndSliceSheetFile(Path.GetFullPath($"{SheetsFolder}/CROW_Idle.png"));
             ConfigureAndSliceSheetFile(Path.GetFullPath($"{SheetsFolder}/CROW_Run.png"));
+            ConfigureAndSliceSheetFile(Path.GetFullPath($"{SheetsFolder}/CROW_Air.png"));
             AssetDatabase.Refresh();
 
             MotionSpec[] motions = BuildMotionSpecs();
             MotionSpec idleSpec = motions.First(m => m.name == "CROW_Idle");
             MotionSpec runSpec = motions.First(m => m.name == "CROW_Run");
+            MotionSpec airSpec = motions.First(m => m.name == "CROW_Air");
 
             var clips = new Dictionary<string, AnimationClip>
             {
                 ["CROW_Idle"] = UpdateSingleAnimationClip(idleSpec),
-                ["CROW_Run"] = UpdateSingleAnimationClip(runSpec)
+                ["CROW_Run"] = UpdateSingleAnimationClip(runSpec),
+                ["CROW_Air"] = UpdateSingleAnimationClip(airSpec)
             };
 
             BuildOrUpdateAnimatorController(clips);
@@ -171,7 +251,7 @@ namespace Crow.Editor
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
 
-            string summary = $"[CrowRigAndMotionBaker] Configured CROW_Idle ({idleSpec.fps} FPS) & CROW_Run ({runSpec.fps} FPS, Loop), rebuilt CROW_Animator.controller (Speed float only), {sceneResult}";
+            string summary = $"[CrowRigAndMotionBaker] Configured CROW_Idle ({idleSpec.fps} FPS), CROW_Run ({runSpec.fps} FPS, Loop) & CROW_Air ({airSpec.fps} FPS, Loop) at PPU={SheetPixelsPerUnit}, rebuilt CROW_Animator.controller (Speed + IsGrounded), {sceneResult}";
             Debug.Log(summary);
             return summary;
         }
@@ -208,6 +288,8 @@ namespace Crow.Editor
             var sr = player.GetComponent<SpriteRenderer>();
             if (sr == null) sr = player.AddComponent<SpriteRenderer>();
             sr.sprite = idleFrame0;
+            var accentMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Player/M_PlayerCrow_SpriteVisor.mat");
+            if (accentMat != null) sr.sharedMaterial = accentMat;
             sr.sortingLayerName = "Default";
             sr.sortingOrder = 10;
             sr.flipX = false;
@@ -231,7 +313,7 @@ namespace Crow.Editor
             Transform healthUi = player.transform.Find("PlayerHealth_FeatherUI");
             if (healthUi != null)
             {
-                healthUi.localPosition = new Vector3(0f, 2.08f, 0f);
+                healthUi.localPosition = new Vector3(0f, 2.28f, 0f);
             }
 
             EditorUtility.SetDirty(player);
@@ -605,58 +687,72 @@ namespace Crow.Editor
                     }
                 },
 
-                // ② CROW_Run (6 frames, 384x64):
-                // 14 FPS crisp Katana ZERO sprint tempo (Loop Time = true)
+                // ② CROW_Run (8 frames, 512x64):
+                // 16 FPS smooth 8-frame Sprint cycle (4 frames/stride, Loop Time = true)
                 new MotionSpec
                 {
                     name = "CROW_Run",
                     isCombat = false,
                     isLoop = true,
                     bakeFromRig = false,
-                    fps = 14f,
+                    fps = 16f,
                     frames = new[]
                     {
                         new PartPose
                         {
-                            torsoAngle = -16f, torsoOffsetX = 0f, torsoOffsetY = -1f * px, headAngle = 12f,
-                            rightThighAngle = 35f, rightKneeBend = -15f,
-                            leftThighAngle = -30f, leftKneeBend = -20f,
-                            rightUpperArmAngle = -48f, rightElbowBend = 32f
+                            torsoAngle = -17f, torsoOffsetX = 0f, torsoOffsetY = 0f, headAngle = 13f,
+                            rightThighAngle = 38f, rightKneeBend = -12f,
+                            leftThighAngle = -36f, leftKneeBend = -45f,
+                            rightUpperArmAngle = -46f, rightElbowBend = 32f
                         },
                         new PartPose
                         {
-                            torsoAngle = -19f, torsoOffsetX = 0f, torsoOffsetY = -2f * px, headAngle = 14f,
-                            rightThighAngle = -5f, rightKneeBend = -10f,
-                            leftThighAngle = 45f, leftKneeBend = -75f,
-                            rightUpperArmAngle = -26f, rightElbowBend = 52f
+                            torsoAngle = -20f, torsoOffsetX = 0f, torsoOffsetY = -1f * px, headAngle = 16f,
+                            rightThighAngle = 12f, rightKneeBend = -28f,
+                            leftThighAngle = 5f, leftKneeBend = -85f,
+                            rightUpperArmAngle = -30f, rightElbowBend = 46f
                         },
                         new PartPose
                         {
-                            torsoAngle = -13f, torsoOffsetX = 0f, torsoOffsetY = 2f * px, headAngle = 10f,
-                            rightThighAngle = -40f, rightKneeBend = -15f,
-                            leftThighAngle = 40f, leftKneeBend = -35f,
-                            rightUpperArmAngle = 4f, rightElbowBend = 72f
+                            torsoAngle = -18f, torsoOffsetX = 0f, torsoOffsetY = 0f, headAngle = 14f,
+                            rightThighAngle = -18f, rightKneeBend = -18f,
+                            leftThighAngle = 48f, leftKneeBend = -80f,
+                            rightUpperArmAngle = -12f, rightElbowBend = 60f
                         },
                         new PartPose
                         {
-                            torsoAngle = -16f, torsoOffsetX = 0f, torsoOffsetY = -1f * px, headAngle = 12f,
-                            rightThighAngle = -30f, rightKneeBend = -20f,
-                            leftThighAngle = 35f, leftKneeBend = -15f,
-                            rightUpperArmAngle = -2f, rightElbowBend = 68f
+                            torsoAngle = -15f, torsoOffsetX = 0f, torsoOffsetY = 1f * px, headAngle = 11f,
+                            rightThighAngle = -42f, rightKneeBend = -32f,
+                            leftThighAngle = 42f, leftKneeBend = -38f,
+                            rightUpperArmAngle = 4f, rightElbowBend = 70f
                         },
                         new PartPose
                         {
-                            torsoAngle = -19f, torsoOffsetX = 0f, torsoOffsetY = -2f * px, headAngle = 14f,
-                            rightThighAngle = 45f, rightKneeBend = -75f,
-                            leftThighAngle = -5f, leftKneeBend = -10f,
-                            rightUpperArmAngle = -28f, rightElbowBend = 48f
+                            torsoAngle = -17f, torsoOffsetX = 0f, torsoOffsetY = 0f, headAngle = 13f,
+                            rightThighAngle = -36f, rightKneeBend = -45f,
+                            leftThighAngle = 38f, leftKneeBend = -12f,
+                            rightUpperArmAngle = -8f, rightElbowBend = 62f
                         },
                         new PartPose
                         {
-                            torsoAngle = -13f, torsoOffsetX = 0f, torsoOffsetY = 2f * px, headAngle = 10f,
-                            rightThighAngle = 40f, rightKneeBend = -35f,
-                            leftThighAngle = -40f, leftKneeBend = -15f,
-                            rightUpperArmAngle = -44f, rightElbowBend = 35f
+                            torsoAngle = -20f, torsoOffsetX = 0f, torsoOffsetY = -1f * px, headAngle = 16f,
+                            rightThighAngle = 5f, rightKneeBend = -85f,
+                            leftThighAngle = 12f, leftKneeBend = -28f,
+                            rightUpperArmAngle = -24f, rightElbowBend = 48f
+                        },
+                        new PartPose
+                        {
+                            torsoAngle = -18f, torsoOffsetX = 0f, torsoOffsetY = 0f, headAngle = 14f,
+                            rightThighAngle = 48f, rightKneeBend = -80f,
+                            leftThighAngle = -18f, leftKneeBend = -18f,
+                            rightUpperArmAngle = -38f, rightElbowBend = 38f
+                        },
+                        new PartPose
+                        {
+                            torsoAngle = -15f, torsoOffsetX = 0f, torsoOffsetY = 1f * px, headAngle = 11f,
+                            rightThighAngle = 42f, rightKneeBend = -38f,
+                            leftThighAngle = -42f, leftKneeBend = -32f,
+                            rightUpperArmAngle = -48f, rightElbowBend = 30f
                         }
                     }
                 },
@@ -730,58 +826,102 @@ namespace Crow.Editor
                     }
                 },
 
-                // ③ CROW_Jump (2 frames, 128x64): F0 vertical stretched launch push-off, F1 compact mid-air both knees tucked tightly to chest
+                // ③ CROW_Jump (3 frames, 192x64 - 14 FPS, Loop = false): J1 Launch (+2px), J2 Ascent (+5px), J3 Apex (+6px)
                 new MotionSpec
                 {
                     name = "CROW_Jump",
                     isCombat = false,
                     isLoop = false,
                     bakeFromRig = true,
-                    fps = 8f,
+                    fps = 14f,
                     frames = new[]
                     {
-                        // F0: Pushing off ground and stretching vertically upward
+                        // J1 (Launch, +2px): Torso +14°, Head -10°, Arm -38°/+28°, R-Leg +34°/-60°, L-Leg -26°/-14°
+                        new PartPose
+                        {
+                            torsoAngle = -14f, torsoOffsetX = 0f, torsoOffsetY = 0f, headAngle = 10f,
+                            rightThighAngle = 34f, rightKneeBend = -60f,
+                            leftThighAngle = -26f, leftKneeBend = -14f,
+                            rightUpperArmAngle = -38f, rightElbowBend = 28f,
+                            overrideGroundClearance = true, groundClearancePx = 2
+                        },
+                        // J2 (Ascent, +5px): Torso +10°, Head -8°, Arm -24°/+45°, R-Leg +54°/-90°, L-Leg -18°/-52°
+                        new PartPose
+                        {
+                            torsoAngle = -10f, torsoOffsetX = 0f, torsoOffsetY = 0f, headAngle = 8f,
+                            rightThighAngle = 54f, rightKneeBend = -90f,
+                            leftThighAngle = -18f, leftKneeBend = -52f,
+                            rightUpperArmAngle = -24f, rightElbowBend = 45f,
+                            overrideGroundClearance = true, groundClearancePx = 5
+                        },
+                        // J3 (Apex, +6px): Torso +6°, Head -4°, Arm -14°/+38°, R-Leg +38°/-68°, L-Leg -22°/-58°
                         new PartPose
                         {
                             torsoAngle = -6f, torsoOffsetX = 0f, torsoOffsetY = 0f, headAngle = 4f,
-                            rightThighAngle = 10f, rightKneeBend = -8f,
-                            leftThighAngle = -14f, leftKneeBend = -6f,
-                            rightUpperArmAngle = 62f, rightElbowBend = 42f
-                        },
-                        // F1: Compact mid-air tuck with both knees pulled tightly to chest
-                        new PartPose
-                        {
-                            torsoAngle = -16f, torsoOffsetX = 0f, torsoOffsetY = 1f * px, headAngle = 12f,
-                            rightThighAngle = 86f, rightKneeBend = -116f,
-                            leftThighAngle = 72f, leftKneeBend = -110f,
-                            rightUpperArmAngle = 36f, rightElbowBend = 78f
+                            rightThighAngle = 38f, rightKneeBend = -68f,
+                            leftThighAngle = -22f, leftKneeBend = -58f,
+                            rightUpperArmAngle = -14f, rightElbowBend = 38f,
+                            overrideGroundClearance = true, groundClearancePx = 6
                         }
                     }
                 },
 
-                // ④ CROW_Fall (2 frames, 128x64): Front knee slightly bent, back leg extended downward in descending balance pose + F1 subtle shift
+                // ④ CROW_Fall (3 frames, 192x64 - 12 FPS, Loop = true): F1 Drop Start (+4px), F2 Descending (+3px), F3 Descent Loop (+4px)
                 new MotionSpec
                 {
                     name = "CROW_Fall",
                     isCombat = false,
-                    isLoop = false,
+                    isLoop = true,
                     bakeFromRig = true,
-                    fps = 8f,
+                    fps = 12f,
+                    frames = new[]
+                    {
+                        // F1 (Drop Start, +4px): Torso +5°, Head -3°, Arm -16°/+32°, R-Leg +24°/-34°, L-Leg -20°/-54°
+                        new PartPose
+                        {
+                            torsoAngle = -5f, torsoOffsetX = 0f, torsoOffsetY = 0f, headAngle = 3f,
+                            rightThighAngle = 24f, rightKneeBend = -34f,
+                            leftThighAngle = -20f, leftKneeBend = -54f,
+                            rightUpperArmAngle = -16f, rightElbowBend = 32f,
+                            overrideGroundClearance = true, groundClearancePx = 4
+                        },
+                        // F2 (Descending, +3px): Torso +7°, Head -5°, Arm -22°/+26°, R-Leg +20°/-28°, L-Leg -24°/-60°
+                        new PartPose
+                        {
+                            torsoAngle = -7f, torsoOffsetX = 0f, torsoOffsetY = 0f, headAngle = 5f,
+                            rightThighAngle = 20f, rightKneeBend = -28f,
+                            leftThighAngle = -24f, leftKneeBend = -60f,
+                            rightUpperArmAngle = -22f, rightElbowBend = 26f,
+                            overrideGroundClearance = true, groundClearancePx = 3
+                        },
+                        // F3 (Descent Loop, +4px): Torso +6°, Head -4°, Arm -18°/+30°, R-Leg +22°/-32°, L-Leg -22°/-56°
+                        new PartPose
+                        {
+                            torsoAngle = -6f, torsoOffsetX = 0f, torsoOffsetY = 0f, headAngle = 4f,
+                            rightThighAngle = 22f, rightKneeBend = -32f,
+                            leftThighAngle = -22f, leftKneeBend = -56f,
+                            rightUpperArmAngle = -18f, rightElbowBend = 30f,
+                            overrideGroundClearance = true, groundClearancePx = 4
+                        }
+                    }
+                },
+
+                // ④-B CROW_Air (1 frame, 64x64 - Generated via Tools/generate_crow_air.py, long straight leg + pointed toe):
+                new MotionSpec
+                {
+                    name = "CROW_Air",
+                    isCombat = false,
+                    isLoop = false,
+                    bakeFromRig = false,
+                    fps = 12f,
                     frames = new[]
                     {
                         new PartPose
                         {
-                            torsoAngle = 6f, torsoOffsetX = 0f, torsoOffsetY = 0f, headAngle = -10f,
-                            rightThighAngle = 52f, rightKneeBend = -74f,
-                            leftThighAngle = -12f, leftKneeBend = -10f,
-                            rightUpperArmAngle = -36f, rightElbowBend = 32f
-                        },
-                        new PartPose
-                        {
-                            torsoAngle = 9f, torsoOffsetX = 0f, torsoOffsetY = 1f * px, headAngle = -12f,
+                            torsoAngle = -3f, torsoOffsetX = 0f, torsoOffsetY = -1f * px, headAngle = 2f,
                             rightThighAngle = 58f, rightKneeBend = -82f,
-                            leftThighAngle = -16f, leftKneeBend = -16f,
-                            rightUpperArmAngle = -44f, rightElbowBend = 40f
+                            leftThighAngle = -4f, leftKneeBend = 2f,
+                            rightUpperArmAngle = -38f, rightElbowBend = 12f
                         }
                     }
                 },
@@ -1335,6 +1475,16 @@ namespace Crow.Editor
                                 rightThighSR.transform.localPosition = new Vector3(rHipDx, baseHipY + rHipDy, 0f);
                                 leftThighSR.transform.localPosition = new Vector3(lHipDx, baseHipY + lHipDy, 0f);
                             }
+                            else if (motion.name == "CROW_Air")
+                            {
+                                // Keep natural hip socket height (+0.5px) so thigh length stays full-proportioned under the suit jacket,
+                                // with clean horizontal separation between tucked front leg (+1.5px) and vertical back leg (-1.5px).
+                                float baseHipY = (pivots.rightThigh.y + pivots.leftThigh.y) * 0.5f - pivots.torso.y + (0.5f / PixelsPerUnit);
+                                float rHipDx = 1.5f / PixelsPerUnit;
+                                float lHipDx = -1.5f / PixelsPerUnit;
+                                rightThighSR.transform.localPosition = new Vector3(rHipDx, baseHipY, 0f);
+                                leftThighSR.transform.localPosition = new Vector3(lHipDx, baseHipY, 0f);
+                            }
 
                             headSR.transform.localRotation = Quaternion.Euler(0f, 0f, p.headAngle);
 
@@ -1364,6 +1514,49 @@ namespace Crow.Editor
                             RenderTexture.active = prev;
 
                             Color32[] framePixels = frameTex.GetPixels32();
+
+                            // Enforce exact bottom-up clearance relative to ground row y_top=62 (y_unity=1) if requested
+                            if (p.overrideGroundClearance)
+                            {
+                                int curMinY = FrameSize;
+                                for (int y = 0; y < FrameSize; y++)
+                                {
+                                    bool anyOpaque = false;
+                                    int rowStart = y * FrameSize;
+                                    for (int x = 0; x < FrameSize; x++)
+                                    {
+                                        if (framePixels[rowStart + x].a > 0)
+                                        {
+                                            anyOpaque = true;
+                                            break;
+                                        }
+                                    }
+                                    if (anyOpaque)
+                                    {
+                                        curMinY = y;
+                                        break;
+                                    }
+                                }
+
+                                if (curMinY < FrameSize)
+                                {
+                                    int desiredMinY = 1 + p.groundClearancePx; // ground y_top=62 -> y_unity=1
+                                    int deltaY = desiredMinY - curMinY;
+                                    if (deltaY != 0)
+                                    {
+                                        var shifted = new Color32[FrameSize * FrameSize];
+                                        for (int y = 0; y < FrameSize; y++)
+                                        {
+                                            int ny = y + deltaY;
+                                            if (ny >= 0 && ny < FrameSize)
+                                            {
+                                                Array.Copy(framePixels, y * FrameSize, shifted, ny * FrameSize, FrameSize);
+                                            }
+                                        }
+                                        framePixels = shifted;
+                                    }
+                                }
+                            }
 
                             // Overlay Katana ZERO pixel-art smears and sparks for combat sheets
                             if (motion.isCombat)
@@ -1418,7 +1611,7 @@ namespace Crow.Editor
             }
         }
 
-        private static void ConfigureAndSliceSheetFile(string fullFile)
+        private static void ConfigureAndSliceSheetFile(string fullFile, float pixelsPerUnit = SheetPixelsPerUnit)
         {
             string fileName = Path.GetFileName(fullFile);
             if (fileName.StartsWith("preview_", StringComparison.OrdinalIgnoreCase))
@@ -1437,7 +1630,7 @@ namespace Crow.Editor
 
             importer.textureType = TextureImporterType.Sprite;
             importer.spriteImportMode = SpriteImportMode.Multiple;
-            importer.spritePixelsPerUnit = SheetPixelsPerUnit;
+            importer.spritePixelsPerUnit = pixelsPerUnit;
             importer.filterMode = FilterMode.Point;
             importer.textureCompression = TextureImporterCompression.Uncompressed;
             importer.mipmapEnabled = false;
@@ -1543,8 +1736,14 @@ namespace Crow.Editor
 
             var controller = AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
 
-            // Clean sheathed locomotion state machine: float Speed driving CROW_Idle <-> CROW_Run
+            // Clean sheathed locomotion state machine: float Speed + bool IsGrounded driving CROW_Idle <-> CROW_Run <-> CROW_Air
             controller.AddParameter("Speed", AnimatorControllerParameterType.Float);
+            controller.AddParameter(new AnimatorControllerParameter
+            {
+                name = "IsGrounded",
+                type = AnimatorControllerParameterType.Bool,
+                defaultBool = true
+            });
 
             AnimatorStateMachine sm = controller.layers[0].stateMachine;
 
@@ -1557,6 +1756,7 @@ namespace Crow.Editor
 
             var stIdle = AddState("CROW_Idle", "CROW_Idle", new Vector3(260, 0, 0));
             var stRun = AddState("CROW_Run", "CROW_Run", new Vector3(520, 0, 0));
+            var stAir = AddState("CROW_Air", "CROW_Air", new Vector3(390, -140, 0));
 
             sm.defaultState = stIdle;
 
@@ -1570,10 +1770,26 @@ namespace Crow.Editor
             }
 
             var tIdleToRun = AddImmediateTransition(stIdle, stRun);
+            tIdleToRun.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
             tIdleToRun.AddCondition(AnimatorConditionMode.Greater, 0.1f, "Speed");
 
             var tRunToIdle = AddImmediateTransition(stRun, stIdle);
+            tRunToIdle.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
             tRunToIdle.AddCondition(AnimatorConditionMode.Less, 0.1f, "Speed");
+
+            var tIdleToAir = AddImmediateTransition(stIdle, stAir);
+            tIdleToAir.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsGrounded");
+
+            var tRunToAir = AddImmediateTransition(stRun, stAir);
+            tRunToAir.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsGrounded");
+
+            var tAirToRun = AddImmediateTransition(stAir, stRun);
+            tAirToRun.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
+            tAirToRun.AddCondition(AnimatorConditionMode.Greater, 0.1f, "Speed");
+
+            var tAirToIdle = AddImmediateTransition(stAir, stIdle);
+            tAirToIdle.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
+            tAirToIdle.AddCondition(AnimatorConditionMode.Less, 0.1f, "Speed");
 
             EditorUtility.SetDirty(controller);
         }

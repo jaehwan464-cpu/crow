@@ -34,35 +34,38 @@ namespace CROW.Player
                 lineMaterial = new Material(shader != null ? shader : Shader.Find("Hidden/Internal-Colored"));
             }
 
-            if (rangeCircleObj == null)
+            EnsureIndicatorChild("DashSlash_RangeCircle", circleSegments, 0.035f, circleColor, true, ref rangeCircleObj, ref rangeCircleRenderer);
+            EnsureIndicatorChild("DashSlash_AimLine", 2, 0.05f, normalLineColor, false, ref aimLineObj, ref aimLineRenderer);
+            EnsureIndicatorChild("DashSlash_TargetReticle", 4, 0.045f, reticleColor, true, ref targetReticleObj, ref targetReticleRenderer);
+        }
+
+        private void EnsureIndicatorChild(string childName, int positionCount, float width, Color color, bool loop, ref GameObject obj, ref LineRenderer lr)
+        {
+            if (obj == null)
             {
-                rangeCircleObj = new GameObject("DashSlash_RangeCircle");
-                rangeCircleObj.transform.SetParent(transform, false);
-                rangeCircleRenderer = rangeCircleObj.AddComponent<LineRenderer>();
-                ConfigureLineRenderer(rangeCircleRenderer, 0.035f, circleColor, true);
-                rangeCircleRenderer.positionCount = circleSegments;
-                rangeCircleObj.SetActive(false);
+                GameObject existing = null;
+                for (int i = transform.childCount - 1; i >= 0; i--)
+                {
+                    Transform child = transform.GetChild(i);
+                    if (child.name == childName)
+                    {
+                        if (existing == null) existing = child.gameObject;
+                        else Destroy(child.gameObject);
+                    }
+                }
+
+                obj = existing != null ? existing : new GameObject(childName);
+                obj.transform.SetParent(transform, false);
             }
 
-            if (aimLineObj == null)
+            if (lr == null)
             {
-                aimLineObj = new GameObject("DashSlash_AimLine");
-                aimLineObj.transform.SetParent(transform, false);
-                aimLineRenderer = aimLineObj.AddComponent<LineRenderer>();
-                ConfigureLineRenderer(aimLineRenderer, 0.05f, normalLineColor, false);
-                aimLineRenderer.positionCount = 2;
-                aimLineObj.SetActive(false);
+                lr = obj.GetComponent<LineRenderer>() ?? obj.AddComponent<LineRenderer>();
             }
 
-            if (targetReticleObj == null)
-            {
-                targetReticleObj = new GameObject("DashSlash_TargetReticle");
-                targetReticleObj.transform.SetParent(transform, false);
-                targetReticleRenderer = targetReticleObj.AddComponent<LineRenderer>();
-                ConfigureLineRenderer(targetReticleRenderer, 0.045f, reticleColor, true);
-                targetReticleRenderer.positionCount = 4;
-                targetReticleObj.SetActive(false);
-            }
+            ConfigureLineRenderer(lr, width, color, loop);
+            lr.positionCount = positionCount;
+            obj.SetActive(false);
         }
 
         private void ConfigureLineRenderer(LineRenderer lr, float width, Color color, bool loop)
