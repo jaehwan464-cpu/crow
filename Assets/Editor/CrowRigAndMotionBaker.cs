@@ -18,6 +18,7 @@ namespace Crow.Editor
         private const string SheetsFolder = "Assets/Sprites/CROW/Sheets";
         private const string AnimationsFolder = "Assets/Animations/CROW";
         private const float PixelsPerUnit = 64f;
+        private const float SheetPixelsPerUnit = 32f;
         private const int FrameSize = 64;
 
         private struct PartPose
@@ -132,13 +133,13 @@ namespace Crow.Editor
             return summary;
         }
 
-        [MenuItem("Tools/CROW/Bake CROW_Run_Combat & Animator")]
-        public static void BakeRunCombatOnlyMenu()
+        [MenuItem("Tools/CROW/Setup Playable Sheathed Player (Idle & Run)")]
+        public static void SetupPlayableSheathedPlayerMenu()
         {
-            BakeRunCombatOnly();
+            SetupPlayableSheathedPlayer();
         }
 
-        public static string BakeRunCombatOnly()
+        public static string SetupPlayableSheathedPlayer()
         {
             EnsureFolder(SheetsFolder);
             EnsureFolder(AnimationsFolder);
@@ -148,34 +149,111 @@ namespace Crow.Editor
             ComputeAndApplyPartPivots();
             AssetDatabase.Refresh();
 
-            ConfigureAndSliceSheetFile(Path.GetFullPath($"{SheetsFolder}/CROW_Run_Combat.png"));
+            ConfigureAndSliceSheetFile(Path.GetFullPath($"{SheetsFolder}/CROW_Idle.png"));
+            ConfigureAndSliceSheetFile(Path.GetFullPath($"{SheetsFolder}/CROW_Run.png"));
             AssetDatabase.Refresh();
 
             MotionSpec[] motions = BuildMotionSpecs();
-            MotionSpec combatRun = motions.First(m => m.name == "CROW_Run_Combat");
+            MotionSpec idleSpec = motions.First(m => m.name == "CROW_Idle");
+            MotionSpec runSpec = motions.First(m => m.name == "CROW_Run");
 
-            var clips = new Dictionary<string, AnimationClip>();
-            foreach (MotionSpec m in motions)
+            var clips = new Dictionary<string, AnimationClip>
             {
-                if (m.name == "CROW_Run_Combat")
-                {
-                    clips[m.name] = UpdateSingleAnimationClip(combatRun);
-                }
-                else
-                {
-                    string animPath = $"{AnimationsFolder}/{m.name}.anim";
-                    AnimationClip existing = AssetDatabase.LoadAssetAtPath<AnimationClip>(animPath);
-                    clips[m.name] = existing != null ? existing : UpdateSingleAnimationClip(m);
-                }
-            }
+                ["CROW_Idle"] = UpdateSingleAnimationClip(idleSpec),
+                ["CROW_Run"] = UpdateSingleAnimationClip(runSpec)
+            };
 
             BuildOrUpdateAnimatorController(clips);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
 
-            string summary = "[CrowRigAndMotionBaker] Sliced CROW_Run_Combat.png (384x64, 6 frames), updated CROW_Run_Combat.anim (Loop), and wired IsCombat in CROW_Animator.controller.";
+            string sceneResult = ConnectScenePlayerToSheathedAnimator();
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+
+            string summary = $"[CrowRigAndMotionBaker] Configured CROW_Idle ({idleSpec.fps} FPS) & CROW_Run ({runSpec.fps} FPS, Loop), rebuilt CROW_Animator.controller (Speed float only), {sceneResult}";
             Debug.Log(summary);
             return summary;
+        }
+
+        private static string ConnectScenePlayerToSheathedAnimator()
+        {
+            GameObject player = GameObject.FindGameObjectWithTag("Player") ?? GameObject.Find("Player_CROW");
+            if (player == null)
+                throw new InvalidOperationException("Player GameObject not found in active scene.");
+
+            // Disable placeholder primitive quad visuals under VisualRoot while keeping VisualRoot Transform intact
+            Transform visualRoot = player.transform.Find("VisualRoot");
+            if (visualRoot != null)
+            {
+                foreach (string placeholderName in new[] { "Body", "CrowScarf", "EyeVisor", "Weapon_Katana" })
+                {
+                    Transform child = visualRoot.Find(placeholderName);
+                    if (child != null && child.gameObject.activeSelf)
+                    {
+                        child.gameObject.SetActive(false);
+                    }
+                }
+            }
+
+            // Load default CROW_Idle_0 sprite and CROW_Animator controller
+            string idleSheetPath = ResolveAssetPathCaseInsensitive($"{SheetsFolder}/CROW_Idle.png");
+            Sprite idleFrame0 = AssetDatabase.LoadAllAssetsAtPath(idleSheetPath)
+                .OfType<Sprite>()
+                .FirstOrDefault(s => s.name == "CROW_Idle_0")
+                ?? AssetDatabase.LoadAllAssetsAtPath(idleSheetPath).OfType<Sprite>().FirstOrDefault();
+
+            var controller = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>($"{AnimationsFolder}/CROW_Animator.controller");
+
+            var sr = player.GetComponent<SpriteRenderer>();
+            if (sr == null) sr = player.AddComponent<SpriteRenderer>();
+            sr.sprite = idleFrame0;
+            sr.sortingLayerName = "Default";
+            sr.sortingOrder = 10;
+            sr.flipX = false;
+            sr.enabled = true;
+
+            var anim = player.GetComponent<Animator>();
+            if (anim == null) anim = player.AddComponent<Animator>();
+            anim.runtimeAnimatorController = controller;
+            anim.updateMode = AnimatorUpdateMode.Normal;
+            anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            anim.enabled = true;
+
+            // Align Player_CROW on Floor_02 at the Physics2D resting contact height (0.02m) so Edit & Play match flush
+            Vector3 pPos = player.transform.position;
+            if (Mathf.Abs(pPos.y) < 0.1f)
+            {
+                player.transform.position = new Vector3(pPos.x, 0.02f, pPos.z);
+            }
+
+            // Keep overhead Feather UI above the enlarged character helmet (1.84m tall at PPU=32)
+            Transform healthUi = player.transform.Find("PlayerHealth_FeatherUI");
+            if (healthUi != null)
+            {
+                healthUi.localPosition = new Vector3(0f, 2.08f, 0f);
+            }
+
+            EditorUtility.SetDirty(player);
+            Scene activeScene = SceneManager.GetActiveScene();
+            if (activeScene.IsValid())
+            {
+                EditorSceneManager.MarkSceneDirty(activeScene);
+                EditorSceneManager.SaveOpenScenes();
+            }
+
+            return $"wired Player '{player.name}' (Sprite={(idleFrame0 != null ? idleFrame0.name : "null")}, Controller={(controller != null ? controller.name : "null")}) and saved scene.";
+        }
+
+        [MenuItem("Tools/CROW/Bake CROW_Run_Combat & Animator")]
+        public static void BakeRunCombatOnlyMenu()
+        {
+            BakeRunCombatOnly();
+        }
+
+        public static string BakeRunCombatOnly()
+        {
+            return SetupPlayableSheathedPlayer();
         }
 
         public static string RunAll()
@@ -512,60 +590,32 @@ namespace Crow.Editor
 
             return new[]
             {
-                // ① CROW_Idle (4 frames, 256x64): Low bent-knee combat ready stance + 1px breath bounce & subtle arm swing loop
+                // ① CROW_Idle (2 frames, 128x64): Steady crow_clean_64.png pose (0px body bob, subtle visor pulse at 2 FPS)
                 new MotionSpec
                 {
                     name = "CROW_Idle",
                     isCombat = false,
                     isLoop = true,
-                    bakeFromRig = true,
-                    fps = 6f,
+                    bakeFromRig = false,
+                    fps = 2f,
                     frames = new[]
                     {
-                        new PartPose
-                        {
-                            torsoAngle = -8f, torsoOffsetX = 0f, torsoOffsetY = -1f * px, headAngle = 8f,
-                            rightThighAngle = 26f, rightKneeBend = -42f,
-                            leftThighAngle = -18f, leftKneeBend = -22f,
-                            rightUpperArmAngle = 4f, rightElbowBend = 34f
-                        },
-                        new PartPose
-                        {
-                            torsoAngle = -9f, torsoOffsetX = 0f, torsoOffsetY = -2f * px, headAngle = 9f,
-                            rightThighAngle = 30f, rightKneeBend = -48f,
-                            leftThighAngle = -20f, leftKneeBend = -26f,
-                            rightUpperArmAngle = 10f, rightElbowBend = 40f
-                        },
-                        new PartPose
-                        {
-                            torsoAngle = -10f, torsoOffsetX = 0f, torsoOffsetY = -2f * px, headAngle = 10f,
-                            rightThighAngle = 32f, rightKneeBend = -52f,
-                            leftThighAngle = -22f, leftKneeBend = -30f,
-                            rightUpperArmAngle = 16f, rightElbowBend = 44f
-                        },
-                        new PartPose
-                        {
-                            torsoAngle = -9f, torsoOffsetX = 0f, torsoOffsetY = -1f * px, headAngle = 9f,
-                            rightThighAngle = 28f, rightKneeBend = -46f,
-                            leftThighAngle = -19f, leftKneeBend = -24f,
-                            rightUpperArmAngle = 10f, rightElbowBend = 38f
-                        }
+                        new PartPose { torsoAngle = 0f, torsoOffsetX = 0f, torsoOffsetY = 0f, headAngle = 0f },
+                        new PartPose { torsoAngle = 0f, torsoOffsetX = 0f, torsoOffsetY = 0f, headAngle = 0f }
                     }
                 },
 
                 // ② CROW_Run (6 frames, 384x64):
-                // Welded Shoulder_XY & Elbow_XY with rhythmic torso pumping (16° -> 19° -> 13°)
-                // and 6-frame opposite-phase sprint arm swing (-48/+32, -26/+52, +4/+72, -2/+68, -28/+48, -44/+35)
+                // 14 FPS crisp Katana ZERO sprint tempo (Loop Time = true)
                 new MotionSpec
                 {
                     name = "CROW_Run",
                     isCombat = false,
                     isLoop = true,
                     bakeFromRig = false,
-                    fps = 12f,
+                    fps = 14f,
                     frames = new[]
                     {
-                        // F1 (R-Strike, 착지): Torso 16°, Head -12°, 어깨 -48°, 팔꿈치 +32°
                         new PartPose
                         {
                             torsoAngle = -16f, torsoOffsetX = 0f, torsoOffsetY = -1f * px, headAngle = 12f,
@@ -573,7 +623,6 @@ namespace Crow.Editor
                             leftThighAngle = -30f, leftKneeBend = -20f,
                             rightUpperArmAngle = -48f, rightElbowBend = 32f
                         },
-                        // F2 (R-Pass, 침강): Torso 19°, Head -14°, 어깨 -26°, 팔꿈치 +52°
                         new PartPose
                         {
                             torsoAngle = -19f, torsoOffsetX = 0f, torsoOffsetY = -2f * px, headAngle = 14f,
@@ -581,7 +630,6 @@ namespace Crow.Editor
                             leftThighAngle = 45f, leftKneeBend = -75f,
                             rightUpperArmAngle = -26f, rightElbowBend = 52f
                         },
-                        // F3 (R-Push, 도약): Torso 13°, Head -10°, 어깨 +4°, 팔꿈치 +72°
                         new PartPose
                         {
                             torsoAngle = -13f, torsoOffsetX = 0f, torsoOffsetY = 2f * px, headAngle = 10f,
@@ -589,7 +637,6 @@ namespace Crow.Editor
                             leftThighAngle = 40f, leftKneeBend = -35f,
                             rightUpperArmAngle = 4f, rightElbowBend = 72f
                         },
-                        // F4 (L-Strike, 착지): Torso 16°, Head -12°, 어깨 -2°, 팔꿈치 +68°
                         new PartPose
                         {
                             torsoAngle = -16f, torsoOffsetX = 0f, torsoOffsetY = -1f * px, headAngle = 12f,
@@ -597,7 +644,6 @@ namespace Crow.Editor
                             leftThighAngle = 35f, leftKneeBend = -15f,
                             rightUpperArmAngle = -2f, rightElbowBend = 68f
                         },
-                        // F5 (L-Pass, 침강): Torso 19°, Head -14°, 어깨 -28°, 팔꿈치 +48°
                         new PartPose
                         {
                             torsoAngle = -19f, torsoOffsetX = 0f, torsoOffsetY = -2f * px, headAngle = 14f,
@@ -605,7 +651,6 @@ namespace Crow.Editor
                             leftThighAngle = -5f, leftKneeBend = -10f,
                             rightUpperArmAngle = -28f, rightElbowBend = 48f
                         },
-                        // F6 (L-Push, 도약): Torso 13°, Head -10°, 어깨 -44°, 팔꿈치 +35°
                         new PartPose
                         {
                             torsoAngle = -13f, torsoOffsetX = 0f, torsoOffsetY = 2f * px, headAngle = 10f,
@@ -617,8 +662,8 @@ namespace Crow.Editor
                 },
 
                 // ②-B CROW_Run_Combat (6 frames, 384x64):
-                // Identical lower body & torso/head pumping rhythm to CROW_Run v6,
-                // switched to Torso_EmptyScabbard + welded LeftArm balance swing + trailing Katana_Drawn
+                // Katana ZERO STANDARD GRIP sprint pose: RightUpperArm -16°~-22°, RightForearm +62°~+68° at waist/abdomen,
+                // protruding 5px Tsuka + cyan Kashira pommel, blade LOCKED to +20° (160f) across all 6 frames
                 new MotionSpec
                 {
                     name = "CROW_Run_Combat",
@@ -633,54 +678,54 @@ namespace Crow.Editor
                             torsoAngle = -16f, torsoOffsetX = 0f, torsoOffsetY = -1f * px, headAngle = 12f,
                             rightThighAngle = 35f, rightKneeBend = -15f,
                             leftThighAngle = -30f, leftKneeBend = -20f,
-                            rightUpperArmAngle = -42f, rightElbowBend = 24f,
-                            leftUpperArmAngle = 12f, leftElbowBend = 58f,
-                            katanaWorldAngle = -140f
+                            rightUpperArmAngle = -19f, rightElbowBend = 65f,
+                            leftUpperArmAngle = 2f, leftElbowBend = 48f,
+                            katanaWorldAngle = 160f
                         },
                         new PartPose
                         {
                             torsoAngle = -19f, torsoOffsetX = 0f, torsoOffsetY = -2f * px, headAngle = 14f,
                             rightThighAngle = -5f, rightKneeBend = -10f,
                             leftThighAngle = 45f, leftKneeBend = -75f,
-                            rightUpperArmAngle = -36f, rightElbowBend = 30f,
-                            leftUpperArmAngle = -10f, leftElbowBend = 42f,
-                            katanaWorldAngle = -145f
+                            rightUpperArmAngle = -16f, rightElbowBend = 68f,
+                            leftUpperArmAngle = -14f, leftElbowBend = 40f,
+                            katanaWorldAngle = 160f
                         },
                         new PartPose
                         {
                             torsoAngle = -13f, torsoOffsetX = 0f, torsoOffsetY = 2f * px, headAngle = 10f,
                             rightThighAngle = -40f, rightKneeBend = -15f,
                             leftThighAngle = 40f, leftKneeBend = -35f,
-                            rightUpperArmAngle = -48f, rightElbowBend = 18f,
-                            leftUpperArmAngle = -28f, leftElbowBend = 28f,
-                            katanaWorldAngle = -136f
+                            rightUpperArmAngle = -22f, rightElbowBend = 62f,
+                            leftUpperArmAngle = -64f, leftElbowBend = 14f,
+                            katanaWorldAngle = 160f
                         },
                         new PartPose
                         {
                             torsoAngle = -16f, torsoOffsetX = 0f, torsoOffsetY = -1f * px, headAngle = 12f,
                             rightThighAngle = -30f, rightKneeBend = -20f,
                             leftThighAngle = 35f, leftKneeBend = -15f,
-                            rightUpperArmAngle = -42f, rightElbowBend = 24f,
-                            leftUpperArmAngle = -24f, leftElbowBend = 32f,
-                            katanaWorldAngle = -140f
+                            rightUpperArmAngle = -19f, rightElbowBend = 65f,
+                            leftUpperArmAngle = -60f, leftElbowBend = 18f,
+                            katanaWorldAngle = 160f
                         },
                         new PartPose
                         {
                             torsoAngle = -19f, torsoOffsetX = 0f, torsoOffsetY = -2f * px, headAngle = 14f,
                             rightThighAngle = 45f, rightKneeBend = -75f,
                             leftThighAngle = -5f, leftKneeBend = -10f,
-                            rightUpperArmAngle = -36f, rightElbowBend = 30f,
-                            leftUpperArmAngle = -6f, leftElbowBend = 48f,
-                            katanaWorldAngle = -145f
+                            rightUpperArmAngle = -16f, rightElbowBend = 68f,
+                            leftUpperArmAngle = -10f, leftElbowBend = 44f,
+                            katanaWorldAngle = 160f
                         },
                         new PartPose
                         {
                             torsoAngle = -13f, torsoOffsetX = 0f, torsoOffsetY = 2f * px, headAngle = 10f,
                             rightThighAngle = 40f, rightKneeBend = -35f,
                             leftThighAngle = -40f, leftKneeBend = -15f,
-                            rightUpperArmAngle = -48f, rightElbowBend = 18f,
-                            leftUpperArmAngle = 15f, leftElbowBend = 62f,
-                            katanaWorldAngle = -136f
+                            rightUpperArmAngle = -22f, rightElbowBend = 62f,
+                            leftUpperArmAngle = 4f, leftElbowBend = 50f,
+                            katanaWorldAngle = 160f
                         }
                     }
                 },
@@ -1392,7 +1437,7 @@ namespace Crow.Editor
 
             importer.textureType = TextureImporterType.Sprite;
             importer.spriteImportMode = SpriteImportMode.Multiple;
-            importer.spritePixelsPerUnit = PixelsPerUnit;
+            importer.spritePixelsPerUnit = SheetPixelsPerUnit;
             importer.filterMode = FilterMode.Point;
             importer.textureCompression = TextureImporterCompression.Uncompressed;
             importer.mipmapEnabled = false;
@@ -1415,8 +1460,9 @@ namespace Crow.Editor
                         name = $"{baseName}_{i}",
                         spriteID = GUID.Generate(),
                         rect = new Rect(i * FrameSize, 0, FrameSize, Mathf.Min(FrameSize, texH)),
-                        alignment = SpriteAlignment.Center,
-                        pivot = new Vector2(0.5f, 0.5f)
+                        alignment = SpriteAlignment.Custom,
+                        // Align top edge of outsole row y_img=62 (y_unity=2.0) to pivot so soles sit flush on floor even with 0.02m Physics2D contact offset
+                        pivot = new Vector2(0.5f, 2.0f / FrameSize)
                     };
                 }
                 dataProvider.SetSpriteRects(rects);
@@ -1497,15 +1543,8 @@ namespace Crow.Editor
 
             var controller = AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
 
+            // Clean sheathed locomotion state machine: float Speed driving CROW_Idle <-> CROW_Run
             controller.AddParameter("Speed", AnimatorControllerParameterType.Float);
-            controller.AddParameter("IsGrounded", AnimatorControllerParameterType.Bool);
-            controller.AddParameter("VelocityY", AnimatorControllerParameterType.Float);
-            controller.AddParameter("IsCombat", AnimatorControllerParameterType.Bool);
-            controller.AddParameter("TriggerRoll", AnimatorControllerParameterType.Trigger);
-            controller.AddParameter("SlashIndex", AnimatorControllerParameterType.Int);
-            controller.AddParameter("TriggerSlash", AnimatorControllerParameterType.Trigger);
-            controller.AddParameter("TriggerDashSlash", AnimatorControllerParameterType.Trigger);
-            controller.AddParameter("TriggerParry", AnimatorControllerParameterType.Trigger);
 
             AnimatorStateMachine sm = controller.layers[0].stateMachine;
 
@@ -1516,16 +1555,8 @@ namespace Crow.Editor
                 return st;
             }
 
-            var stIdle = AddState("Idle", "CROW_Idle", new Vector3(260, 0, 0));
-            var stRun = AddState("Run", "CROW_Run", new Vector3(520, -40, 0));
-            var stRunCombat = AddState("Run_Combat", "CROW_Run_Combat", new Vector3(520, 60, 0));
-            var stJump = AddState("Jump", "CROW_Jump", new Vector3(260, -140, 0));
-            var stFall = AddState("Fall", "CROW_Fall", new Vector3(520, -140, 0));
-            var stRoll = AddState("Roll", "CROW_Roll", new Vector3(260, 140, 0));
-            var stSlash1 = AddState("Slash_1", "CROW_Slash_1", new Vector3(-40, 120, 0));
-            var stSlash2 = AddState("Slash_2", "CROW_Slash_2", new Vector3(-40, 200, 0));
-            var stDashSlash = AddState("Dash_Slash", "CROW_Dash_Slash", new Vector3(-40, 280, 0));
-            var stParry = AddState("Parry", "CROW_Parry", new Vector3(-40, 360, 0));
+            var stIdle = AddState("CROW_Idle", "CROW_Idle", new Vector3(260, 0, 0));
+            var stRun = AddState("CROW_Run", "CROW_Run", new Vector3(520, 0, 0));
 
             sm.defaultState = stIdle;
 
@@ -1538,123 +1569,11 @@ namespace Crow.Editor
                 return t;
             }
 
-            AnimatorStateTransition AddAnyImmediateTransition(AnimatorState to)
-            {
-                var t = sm.AddAnyStateTransition(to);
-                t.hasExitTime = false;
-                t.duration = 0f;
-                t.exitTime = 0f;
-                t.canTransitionToSelf = false;
-                return t;
-            }
-
             var tIdleToRun = AddImmediateTransition(stIdle, stRun);
-            tIdleToRun.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
             tIdleToRun.AddCondition(AnimatorConditionMode.Greater, 0.1f, "Speed");
-            tIdleToRun.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsCombat");
-
-            var tIdleToRunCombat = AddImmediateTransition(stIdle, stRunCombat);
-            tIdleToRunCombat.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
-            tIdleToRunCombat.AddCondition(AnimatorConditionMode.Greater, 0.1f, "Speed");
-            tIdleToRunCombat.AddCondition(AnimatorConditionMode.If, 0f, "IsCombat");
 
             var tRunToIdle = AddImmediateTransition(stRun, stIdle);
-            tRunToIdle.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
             tRunToIdle.AddCondition(AnimatorConditionMode.Less, 0.1f, "Speed");
-
-            var tRunCombatToIdle = AddImmediateTransition(stRunCombat, stIdle);
-            tRunCombatToIdle.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
-            tRunCombatToIdle.AddCondition(AnimatorConditionMode.Less, 0.1f, "Speed");
-
-            var tRunToRunCombat = AddImmediateTransition(stRun, stRunCombat);
-            tRunToRunCombat.AddCondition(AnimatorConditionMode.If, 0f, "IsCombat");
-
-            var tRunCombatToRun = AddImmediateTransition(stRunCombat, stRun);
-            tRunCombatToRun.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsCombat");
-
-            foreach (var src in new[] { stIdle, stRun, stRunCombat })
-            {
-                var tToJump = AddImmediateTransition(src, stJump);
-                tToJump.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsGrounded");
-                tToJump.AddCondition(AnimatorConditionMode.Greater, 0.1f, "VelocityY");
-
-                var tToFall = AddImmediateTransition(src, stFall);
-                tToFall.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsGrounded");
-                tToFall.AddCondition(AnimatorConditionMode.Less, -0.1f, "VelocityY");
-            }
-
-            var tJumpToFall = AddImmediateTransition(stJump, stFall);
-            tJumpToFall.AddCondition(AnimatorConditionMode.Less, 0f, "VelocityY");
-
-            var tFallToJump = AddImmediateTransition(stFall, stJump);
-            tFallToJump.AddCondition(AnimatorConditionMode.Greater, 0.1f, "VelocityY");
-
-            foreach (var air in new[] { stJump, stFall })
-            {
-                var tToIdle = AddImmediateTransition(air, stIdle);
-                tToIdle.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
-                tToIdle.AddCondition(AnimatorConditionMode.Less, 0.1f, "Speed");
-
-                var tToRun = AddImmediateTransition(air, stRun);
-                tToRun.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
-                tToRun.AddCondition(AnimatorConditionMode.Greater, 0.1f, "Speed");
-                tToRun.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsCombat");
-
-                var tToRunCombat = AddImmediateTransition(air, stRunCombat);
-                tToRunCombat.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
-                tToRunCombat.AddCondition(AnimatorConditionMode.Greater, 0.1f, "Speed");
-                tToRunCombat.AddCondition(AnimatorConditionMode.If, 0f, "IsCombat");
-            }
-
-            // TriggerRoll AnyState transition -> Roll
-            var tAnyRoll = AddAnyImmediateTransition(stRoll);
-            tAnyRoll.AddCondition(AnimatorConditionMode.If, 0f, "TriggerRoll");
-
-            var tSlash1 = AddAnyImmediateTransition(stSlash1);
-            tSlash1.AddCondition(AnimatorConditionMode.If, 0f, "TriggerSlash");
-            tSlash1.AddCondition(AnimatorConditionMode.Equals, 0f, "SlashIndex");
-
-            var tSlash2 = AddAnyImmediateTransition(stSlash2);
-            tSlash2.AddCondition(AnimatorConditionMode.If, 0f, "TriggerSlash");
-            tSlash2.AddCondition(AnimatorConditionMode.Equals, 1f, "SlashIndex");
-
-            var tDashSlash = AddAnyImmediateTransition(stDashSlash);
-            tDashSlash.AddCondition(AnimatorConditionMode.If, 0f, "TriggerDashSlash");
-
-            var tParry = AddAnyImmediateTransition(stParry);
-            tParry.AddCondition(AnimatorConditionMode.If, 0f, "TriggerParry");
-
-            foreach (var act in new[] { stRoll, stSlash1, stSlash2, stDashSlash, stParry })
-            {
-                var retIdle = act.AddTransition(stIdle);
-                retIdle.hasExitTime = true;
-                retIdle.exitTime = 1f;
-                retIdle.duration = 0f;
-                retIdle.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
-                retIdle.AddCondition(AnimatorConditionMode.Less, 0.1f, "Speed");
-
-                var retRun = act.AddTransition(stRun);
-                retRun.hasExitTime = true;
-                retRun.exitTime = 1f;
-                retRun.duration = 0f;
-                retRun.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
-                retRun.AddCondition(AnimatorConditionMode.Greater, 0.1f, "Speed");
-                retRun.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsCombat");
-
-                var retRunCombat = act.AddTransition(stRunCombat);
-                retRunCombat.hasExitTime = true;
-                retRunCombat.exitTime = 1f;
-                retRunCombat.duration = 0f;
-                retRunCombat.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
-                retRunCombat.AddCondition(AnimatorConditionMode.Greater, 0.1f, "Speed");
-                retRunCombat.AddCondition(AnimatorConditionMode.If, 0f, "IsCombat");
-
-                var retFall = act.AddTransition(stFall);
-                retFall.hasExitTime = true;
-                retFall.exitTime = 1f;
-                retFall.duration = 0f;
-                retFall.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsGrounded");
-            }
 
             EditorUtility.SetDirty(controller);
         }

@@ -99,7 +99,6 @@ namespace CROW.Enemy
             if (hasTarget || isClimbingStairs)
             {
                 float dirToPlayer = GetDirectionToPlayer();
-                float advanceDir = GetChaseMoveDirectionX(dirToPlayer);
                 bool differentFloor = IsOnDifferentNavigationZone();
                 float horizDist = GetHorizontalDistanceToPlayer();
 
@@ -114,6 +113,7 @@ namespace CROW.Enemy
                 if (IsMidVerticalTraversal || !hasClearShot || !inShootRange)
                 {
                     // 계단/점프/하강 중이거나 고체 바닥·벽에 사선이 막혔거나 사거리 밖이면 경로 이동
+                    float advanceDir = GetChaseMoveDirectionX(dirToPlayer);
                     SetFacing(advanceDir);
                     SetState(EnemyState.Chase);
                     if (IsMidVerticalTraversal || differentFloor || (HasGroundAhead(advanceDir) && !HasWallAhead(advanceDir)))
@@ -127,6 +127,7 @@ namespace CROW.Enemy
                 }
                 else if (!differentFloor && horizDist < preferredRangeMin)
                 {
+                    ClearNavigationIntent();
                     // 동일 층 근접: 장전 완료 상태면 즉시 사격, 쿨다운 중일 때만 뒤로 후퇴(Kiting)
                     SetFacing(dirToPlayer);
                     if (fireTimer <= 0f)
@@ -152,6 +153,7 @@ namespace CROW.Enemy
                 }
                 else
                 {
+                    ClearNavigationIntent();
                     // 사선 확보 및 사거리 내(다른 층 포함): 제자리 정지 후 사격
                     SetFacing(dirToPlayer);
                     targetVelocityX = 0f;
@@ -428,6 +430,16 @@ namespace CROW.Enemy
             FaceTowardsPlayer();
             SetState(EnemyState.Idle, true);
             fireTimer = 0f;
+        }
+
+        protected override void OnStairDoorTransitStarted()
+        {
+            if (activeFireRoutine != null)
+            {
+                StopCoroutine(activeFireRoutine);
+                activeFireRoutine = null;
+            }
+            isFiringSequence = false;
         }
 
         public override void ResetEnemy()

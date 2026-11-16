@@ -142,6 +142,7 @@ namespace CROW.Enemy
 
                 if (dist <= attackRange && !isClimbingStairs && !differentFloor)
                 {
+                    ClearNavigationIntent();
                     targetVelocityX = 0f;
                     if (attackTimer <= 0f)
                     {
@@ -366,6 +367,17 @@ namespace CROW.Enemy
             FaceTowardsPlayer();
             SetState(EnemyState.Idle, true);
             attackTimer = 0f;
+        }
+
+        protected override void OnStairDoorTransitStarted()
+        {
+            if (activeAttackRoutine != null)
+            {
+                StopCoroutine(activeAttackRoutine);
+                activeAttackRoutine = null;
+            }
+            isAttacking = false;
+            if (meleeHitboxObject != null) meleeHitboxObject.SetActive(false);
         }
 
         public override void ResetEnemy()

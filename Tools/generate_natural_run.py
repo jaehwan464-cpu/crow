@@ -433,13 +433,12 @@ def extract_and_reinforce_shoulder_elbow(crow_dir):
 
 def stamp_sheared_torso_and_head(layer, torso_img, head_img, dx_pelvis, dy_pelvis, torso_deg, head_deg):
     """
-    Stamp CROW's authentic Torso_Katana.png with dynamic rhythmic forward lean (16°, 19°, 13°)
+    Stamp CROW's authentic Torso_Katana.png / Torso_EmptyScabbard.png with rhythmic forward lean (16°, 19°, 13°)
     and align Head.png (-12°, -14°, -10°) so the collar, neck, and spine stay locked.
     Returns the exact welded Shoulder_XY in the sheared torso's coordinate space.
     """
     h, w, _ = layer.shape
     pelvis_y_orig = 37.0
-    # Convert torso forward tilt angle (13°, 16°, 19°) to scanline shear factor
     shear_k = math.sin(math.radians(torso_deg)) * 0.65
 
     for y in range(h):
@@ -464,8 +463,7 @@ def stamp_sheared_torso_and_head(layer, torso_img, head_img, dx_pelvis, dy_pelvi
                 if 0 <= nx < w and 0 <= ny < h:
                     layer[ny, nx] = head_img[y, x]
 
-    # Exact welded Shoulder_XY on the sheared Torso_Katana at y_orig = 16.5:
-    # In crow_clean_64.png, Shoulder_XY is at (22.5, 16.5) on the seam and (24.5, 16.5) inside the deltoid socket.
+    # Exact welded Shoulder_XY on the sheared Torso_Katana at y_orig = 16.5
     sh_lean = (pelvis_y_orig - 16.5) * shear_k
     welded_sh_x = 24.5 + dx_pelvis + sh_lean
     welded_sh_y = 16.5 + dy_pelvis
@@ -556,9 +554,7 @@ def build_natural_run_frames(crow_dir):
     base_hip_x = 29.5
     base_hip_y = 36.0
 
-    # Lower-body angles, ground contact (0px on F1/F2/F4/F5, +3px on F3/F6), welded Shoulder_XY & Elbow_XY,
-    # and Torso/Head/Arm angles kept 100% identical to v5;
-    # Legs & dress shoes re-textured to crow_clean_64.png obsidian slacks + slate tailored crease + shoe shine.
+    # Exact preview_run_v6 specifications (T16/T19/T13 torso pumping, Sh-48/El+32 ~ Sh+4/El+72, 0px/+3px clearances)
     specs = [
         # (pelvis_dy, r_thigh, r_knee, r_foot_deg, l_thigh, l_knee, l_foot_deg, torso_deg, head_deg, r_sh_deg, r_el_deg)
         # F1 (R-Strike)

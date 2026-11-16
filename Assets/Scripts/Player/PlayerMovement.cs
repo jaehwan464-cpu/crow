@@ -35,6 +35,8 @@ namespace CROW.Player
         private BoxCollider2D bodyCollider;
         private KnockbackReceiver knockbackReceiver;
         private PlayerSkill_DashSlash dashSkill;
+        private Animator animator;
+        private SpriteRenderer spriteRenderer;
         private CROW_Controls controls;
         private StairPlatform[] sceneStairs;
 
@@ -369,16 +371,44 @@ namespace CROW.Player
                 verticalInput = 0f;
                 coyoteTimeCounter = 0f;
                 jumpBufferCounter = 0f;
+                UpdateAnimationSync();
                 return;
             }
 
             ReadInput();
             UpdateTimers();
+            UpdateAnimationSync();
 
             // S키 입력 시 하향 관통 (계단/발판 낙하)
             if (!IsDashing && !IsStaggered && verticalInput < -0.5f && dropThroughTimer <= 0f)
             {
                 TryTriggerDropThrough();
+            }
+        }
+
+        private void UpdateAnimationSync()
+        {
+            if (animator != null)
+            {
+                float speed = rb != null ? Mathf.Abs(rb.linearVelocity.x) : Mathf.Abs(horizontalInput * moveSpeed);
+                if (!canMove || isStunned) speed = 0f;
+                animator.SetFloat("Speed", speed);
+            }
+
+            if (spriteRenderer != null)
+            {
+                if (horizontalInput < -0.01f)
+                {
+                    spriteRenderer.flipX = true;
+                }
+                else if (horizontalInput > 0.01f)
+                {
+                    spriteRenderer.flipX = false;
+                }
+                else if (rb != null && Mathf.Abs(rb.linearVelocity.x) > 0.1f)
+                {
+                    spriteRenderer.flipX = rb.linearVelocity.x < 0f;
+                }
             }
         }
 
@@ -973,6 +1003,8 @@ namespace CROW.Player
             if (bodyCollider == null) bodyCollider = GetComponent<BoxCollider2D>();
             if (knockbackReceiver == null) knockbackReceiver = GetComponent<KnockbackReceiver>();
             if (dashSkill == null) dashSkill = GetComponent<PlayerSkill_DashSlash>();
+            if (animator == null) animator = GetComponent<Animator>() ?? GetComponentInChildren<Animator>();
+            if (spriteRenderer == null) spriteRenderer = GetComponent<SpriteRenderer>() ?? GetComponentInChildren<SpriteRenderer>();
             if (groundCheckPoint == null)
             {
                 Transform gc = transform.Find("GroundCheck");

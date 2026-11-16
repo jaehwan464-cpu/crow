@@ -144,7 +144,6 @@ namespace CROW.Enemy
             if (hasTarget || isClimbingStairs)
             {
                 float dirToPlayer = GetDirectionToPlayer();
-                float advanceDir = GetChaseMoveDirectionX(dirToPlayer);
                 bool differentFloor = IsOnDifferentNavigationZone();
                 float horizDist = GetHorizontalDistanceToPlayer();
 
@@ -158,6 +157,7 @@ namespace CROW.Enemy
 
                 if (IsMidVerticalTraversal || !hasClearShot || !inShootRange)
                 {
+                    float advanceDir = GetChaseMoveDirectionX(dirToPlayer);
                     SetFacing(advanceDir);
                     SetState(EnemyState.Chase);
                     if (IsMidVerticalTraversal || differentFloor || (HasGroundAhead(advanceDir) && !HasWallAhead(advanceDir)))
@@ -171,6 +171,7 @@ namespace CROW.Enemy
                 }
                 else
                 {
+                    ClearNavigationIntent();
                     SetFacing(dirToPlayer);
                     targetVelocityX = 0f;
                     bool canSeeNow = CanSeePlayer(detectionRange, detectRangeBack);
@@ -541,6 +542,17 @@ namespace CROW.Enemy
             SetLaserSight(false);
             FaceTowardsPlayer();
             SetState(EnemyState.Idle, true);
+        }
+
+        protected override void OnStairDoorTransitStarted()
+        {
+            if (activeAttackRoutine != null)
+            {
+                StopCoroutine(activeAttackRoutine);
+                activeAttackRoutine = null;
+            }
+            isAttacking = false;
+            SetLaserSight(false);
         }
 
         public override void ResetEnemy()

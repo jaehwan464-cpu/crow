@@ -161,6 +161,7 @@ namespace CROW.Enemy
                     // 1) 가드 보유 시: 적극적 전진 압박
                     if (canReachToAttack)
                     {
+                        ClearNavigationIntent();
                         targetVelocityX = 0f;
                         if (attackTimer <= 0f)
                         {
@@ -197,6 +198,7 @@ namespace CROW.Enemy
                     {
                         if (canReachToAttack)
                         {
+                            ClearNavigationIntent();
                             targetVelocityX = 0f;
                             attackTimer = attackInterval;
                             activeAttackRoutine = StartCoroutine(AttackPatternRoutine());
@@ -479,6 +481,17 @@ namespace CROW.Enemy
             FaceTowardsPlayer();
             SetState(EnemyState.Idle, true);
             attackTimer = 0f;
+        }
+
+        protected override void OnStairDoorTransitStarted()
+        {
+            if (activeAttackRoutine != null)
+            {
+                StopCoroutine(activeAttackRoutine);
+                activeAttackRoutine = null;
+            }
+            isAttacking = false;
+            if (meleeHitboxObject != null) meleeHitboxObject.SetActive(false);
         }
 
         public override void ResetEnemy()

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 using CROW.Combat;
@@ -400,12 +400,12 @@ namespace CROW.Enemy
                 if (b.max.y >= 70.0f || c.gameObject.name.Contains("Ceiling") || c.gameObject.name.StartsWith("Lockdown_")) continue;
                 if (b.size.y > 2.0f && b.size.x < 1.8f) continue;
 
-                // 타워 구역(X < 101.5m)에서는 좌/우측 방폭문(X=13.0, X=86.0) 뒤쪽 계단실 영역으로 적이 진입하지 않도록 보행 노드 X범위를 전투 구역 내부로 제한
+                // 타워 구역(X < 101.5m)에서는 방폭문/계단실 영역 진입을 막되, 1층(Y < 4.0m)은 시작 지점(Wall_Left)까지 추격 허용
                 float nodeMinX = b.min.x;
                 float nodeMaxX = b.max.x;
                 if (nodeMaxX <= 101.6f)
                 {
-                    nodeMinX = Mathf.Max(nodeMinX, 14.2f);
+                    nodeMinX = Mathf.Max(nodeMinX, GetTowerWestMinX(b.max.y));
                     nodeMaxX = Mathf.Min(nodeMaxX, 84.8f);
                     if (nodeMaxX <= nodeMinX + 0.4f) continue;
                 }
@@ -1018,7 +1018,8 @@ namespace CROW.Enemy
                     float exitX = (link.entryMinX < link.entryMaxX) ? entryX : link.exitX;
 
                     float walkCost = Mathf.Abs(curX - entryX);
-                    float newDist = s_DijkstraDist[u] + walkCost + link.cost;
+                    float doorCooldownPenalty = (u == startNode && link.type == NavLinkType.UseStairDoor && stairDoorCooldownTimer > 0f) ? 15.0f : 0f;
+                    float newDist = s_DijkstraDist[u] + walkCost + link.cost + doorCooldownPenalty;
                     if (v == targetNode)
                     {
                         newDist += Mathf.Abs(targetX - exitX);
@@ -1324,7 +1325,19 @@ namespace CROW.Enemy
             }
             Physics2D.SyncTransforms();
 
+            OnStairDoorTransitStarted();
             entryDoor.NotifyEnemyTransit();
+        }
+
+        protected virtual void OnStairDoorTransitStarted() { }
+
+        protected void ClearNavigationIntent()
+        {
+            desiredStair = null;
+            desiredStairDoor = null;
+            desiredStairDoorStaleTicks = 0;
+            hasJumpTarget = false;
+            currentTargetJumpPlatform = null;
         }
 
         private void CompleteStairDoorTransit()
@@ -1344,7 +1357,8 @@ namespace CROW.Enemy
                 else if (exit.EntryX < 30.0f) exitOffsetDir = 1f; // 서측 문: 우측(복도 안쪽)으로 출현
                 else exitOffsetDir = (FacingDirection != 0f) ? FacingDirection : 1f; // 중앙 문: 현재 진행방향으로 출현
 
-                float exitX = exit.EntryX + (exitOffsetDir * 0.40f);
+                float exitX = exit.EntryX + (exitOffsetDir * 0.85f);
+                if (exitX < 101.0f) exitX = Mathf.Clamp(exitX, GetTowerWestMinX(exit.FloorY) + 0.3f, 84.5f);
                 transform.position = new Vector3(exitX, exit.FloorY, transform.position.z);
                 if (rb != null)
                 {
@@ -1355,7 +1369,7 @@ namespace CROW.Enemy
 
             RestoreStairDoorTransitState(forceEnable: false);
             lastEnemyNodeId = -1;
-            stairDoorCooldownTimer = 1.0f;
+            stairDoorCooldownTimer = 0.65f;
             Physics2D.SyncTransforms();
         }
 
@@ -1486,12 +1500,13 @@ namespace CROW.Enemy
             EnsureComponents();
 
             // 전투 구역 경계 클램핑:
-            // - 일반 층(1F~11F): X=[14.2, 84.8] (방폭문 X=13.0, X=86.0 안쪽)
+            // - 1층(Y < 4.0m): X=[-1.2, 84.8] (서쪽 시작 지점 Wall_Left 앞까지 추격 허용)
+            // - 일반 윗층(2F~11F): X=[14.2, 84.8] (서쪽 계단실/방폭문 X=13.0, 동쪽 X=86.0 안쪽)
             // - 최상층(12F, Y > 50.0m): X=[14.2, 100.8] (보스룸 방폭문 X=101.5 앞까지 접근 허용하되 문 관통 방지)
             if (!IsDead && transform.position.x < 101.2f)
             {
                 float curX = transform.position.x;
-                float minX = 14.2f;
+                float minX = GetTowerWestMinX(transform.position.y);
                 float maxX = (transform.position.y > 50.0f) ? 100.8f : 84.8f;
                 if (curX < minX || curX > maxX)
                 {
@@ -1717,6 +1732,8 @@ namespace CROW.Enemy
         private float ComputeEnemySeparationVelocityX(float baseTargetVx)
         {
             if (IsDead || isUsingStairDoor || isClimbingStairs || isJumping || dropThroughTimer > 0f) return 0f;
+            if (stairDoorCooldownTimer > 0f) return 0f;
+            if (desiredStairDoor != null && Mathf.Abs(transform.position.x - desiredStairDoor.EntryX) <= 1.15f) return 0f;
             if (currentState == EnemyState.Windup || currentState == EnemyState.Attack || currentState == EnemyState.Groggy) return 0f;
 
             const float minSpacing = 1.05f;
@@ -1744,7 +1761,7 @@ namespace CROW.Enemy
 
             float pushDir = Mathf.Sign(pushSum);
             float projectedX = myX + pushDir * 0.45f;
-            if (myX < 101.0f && (projectedX < 14.5f || projectedX > 84.5f)) return 0f;
+            if (myX < 101.0f && (projectedX < GetTowerWestMinX(myY) + 0.3f || projectedX > 84.5f)) return 0f;
             if (!HasGroundAhead(pushDir, 0.35f) || HasWallAhead(pushDir, 0.35f)) return 0f;
 
             return Mathf.Clamp(pushSum, -1.8f, 1.8f);
@@ -1997,11 +2014,11 @@ namespace CROW.Enemy
                     if (link.stairDoor != null)
                     {
                         float doorDx = link.entryMinX - enemyPos.x;
-                        if (Mathf.Abs(doorDx) > 0.15f)
+                        if (Mathf.Abs(doorDx) > 0.22f)
                         {
                             return Mathf.Sign(doorDx);
                         }
-                        return doorDx != 0f ? Mathf.Sign(doorDx) : FacingDirection;
+                        return 0f;
                     }
                     desiredStairDoor = null;
                     desiredStairDoorStaleTicks = 0;
@@ -2027,6 +2044,7 @@ namespace CROW.Enemy
 
         protected void SetFacing(float dirX)
         {
+            if (Mathf.Approximately(dirX, 0f)) return;
             float normalized = dirX >= 0f ? 1f : -1f;
             if (Mathf.Approximately(facingDirection, normalized)) return;
             facingDirection = normalized;
@@ -2043,6 +2061,11 @@ namespace CROW.Enemy
             {
                 SetFacing(dx);
             }
+        }
+
+        private static float GetTowerWestMinX(float surfaceY)
+        {
+            return surfaceY < 4.0f ? -1.2f : 14.2f;
         }
 
         protected LayerMask GetGroundLayer()

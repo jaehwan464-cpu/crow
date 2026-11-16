@@ -205,6 +205,7 @@ namespace CROW.Enemy
                 // 플레이어와의 거리가 1.6f 이하로 좁혀지면 방패 밀치기(Shield Bash) 즉시 발동
                 if (dist <= bashTriggerRange && verticalDelta <= 1.0f)
                 {
+                    ClearNavigationIntent();
                     targetVelocityX = 0f;
                     activeBashRoutine = StartCoroutine(ShieldBashRoutine());
                 }
