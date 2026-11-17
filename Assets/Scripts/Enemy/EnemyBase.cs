@@ -159,6 +159,12 @@ namespace CROW.Enemy
 
         private EnemyState currentState = EnemyState.Idle;
         private float facingDirection = -1f;
+        private int cachedUnlockVersion = -1;
+        private bool cachedFloorUnlocked = true;
+        private float spawnSettleTimer = 0.6f;
+        private CROW.Environment.StairPlatform lastAppliedActiveStair;
+        private bool stairsCollisionInitialized;
+        private readonly List<Collider2D> stairOrJumpIgnoredPlatforms = new List<Collider2D>(8);
 
         public OwnerType Owner => OwnerType.Enemy;
         public EnemyState CurrentState => currentState;
@@ -172,9 +178,40 @@ namespace CROW.Enemy
         public float LinearVelocityX => rb != null ? rb.linearVelocity.x : 0f;
         public bool HasActiveTarget => targetMemoryTimer > 0f;
 
+        public bool IsFloorUnlockedCached()
+        {
+            int ver = CROW.Environment.LockdownDoor.FloorUnlockVersion;
+            if (cachedUnlockVersion != ver)
+            {
+                cachedUnlockVersion = ver;
+                cachedFloorUnlocked = CROW.Environment.LockdownDoor.IsFloorUnlocked(transform.position.y);
+            }
+            return cachedFloorUnlocked;
+        }
+
+        public bool IsFloorSleeping
+        {
+            get
+            {
+                if (IsDead || isClimbingStairs || isUsingStairDoor || targetMemoryTimer > 0f) return false;
+                if (spawnSettleTimer > 0f) return false;
+                if (rb != null && rb.linearVelocity.sqrMagnitude > 0.04f) return false;
+                return !IsFloorUnlockedCached();
+            }
+        }
+
+        protected bool TickSleepOnLockedFloor()
+        {
+            if (spawnSettleTimer > 0f)
+            {
+                spawnSettleTimer -= Time.deltaTime;
+            }
+            return IsFloorSleeping;
+        }
+
         public bool UpdateTargetMemory(bool seesPlayer)
         {
-            if (!CROW.Environment.LockdownDoor.IsFloorUnlocked(transform.position.y))
+            if (!IsFloorUnlockedCached())
             {
                 targetMemoryTimer = 0f;
                 return false;
@@ -342,13 +379,21 @@ namespace CROW.Enemy
 
         protected void CacheStairs()
         {
+            var cached = CROW.Environment.StairPlatform.GetCachedStairs();
+            if (cached != null && cached.Length > 0)
+            {
+                if (sceneStairs != cached)
+                {
+                    sceneStairs = cached;
+                    stairsCollisionInitialized = false;
+                }
+                return;
+            }
+
             if (sceneStairs == null || sceneStairs.Length == 0)
             {
-                sceneStairs = CROW.Environment.StairPlatform.GetCachedStairs();
-                if (sceneStairs == null || sceneStairs.Length == 0)
-                {
-                    sceneStairs = UnityEngine.Object.FindObjectsByType<CROW.Environment.StairPlatform>(FindObjectsSortMode.None);
-                }
+                sceneStairs = UnityEngine.Object.FindObjectsByType<CROW.Environment.StairPlatform>(FindObjectsSortMode.None);
+                stairsCollisionInitialized = false;
             }
         }
 
@@ -1168,6 +1213,22 @@ namespace CROW.Enemy
             dropThroughTimer = 0f;
         }
 
+        private void RestoreStairOrJumpIgnoredPlatforms()
+        {
+            if (bodyCollider != null && stairOrJumpIgnoredPlatforms.Count > 0)
+            {
+                for (int i = 0; i < stairOrJumpIgnoredPlatforms.Count; i++)
+                {
+                    Collider2D plat = stairOrJumpIgnoredPlatforms[i];
+                    if (plat != null && !droppedPlatforms.Contains(plat))
+                    {
+                        Physics2D.IgnoreCollision(bodyCollider, plat, false);
+                    }
+                }
+            }
+            stairOrJumpIgnoredPlatforms.Clear();
+        }
+
         public bool CheckIsGrounded()
         {
             if (isClimbingStairs) return true;
@@ -1658,29 +1719,62 @@ namespace CROW.Enemy
                 }
             }
 
-            // 활성 계단만 충돌 켜고 나머지 계단은 모두 통과
-            for (int i = 0; i < sceneStairs.Length; i++)
+            // 활성 계단 충돌 상태가 바뀔 때만 IgnoreCollision 갱신
+            if (!stairsCollisionInitialized)
             {
-                var stair = sceneStairs[i];
-                if (stair == null || stair.StairCollider == null) continue;
-                bool shouldCollide = (activeStair != null && stair == activeStair);
-                Physics2D.IgnoreCollision(col, stair.StairCollider, !shouldCollide);
+                for (int i = 0; i < sceneStairs.Length; i++)
+                {
+                    var stair = sceneStairs[i];
+                    if (stair == null || stair.StairCollider == null) continue;
+                    Physics2D.IgnoreCollision(col, stair.StairCollider, stair != activeStair);
+                }
+                lastAppliedActiveStair = activeStair;
+                stairsCollisionInitialized = true;
+            }
+            else if (activeStair != lastAppliedActiveStair)
+            {
+                if (lastAppliedActiveStair != null && lastAppliedActiveStair.StairCollider != null)
+                {
+                    Physics2D.IgnoreCollision(col, lastAppliedActiveStair.StairCollider, true);
+                }
+                if (activeStair != null && activeStair.StairCollider != null)
+                {
+                    Physics2D.IgnoreCollision(col, activeStair.StairCollider, false);
+                }
+                lastAppliedActiveStair = activeStair;
             }
 
-            // 상단 착지 바닥 모서리 및 원웨이 점프 상승 중 관통 보장
-            Vector2 scanSize = new Vector2(col.size.x + 3.0f, col.size.y + 4.5f);
-            int platCount = Physics2D.OverlapBoxNonAlloc(transform.position, scanSize, 0f, s_PlatformBuffer, GetGroundLayer());
-            for (int p = 0; p < platCount; p++)
+            // 상단 착지 바닥 모서리 및 원웨이 점프 상승 중 관통 보장 (목록 추적으로 이탈 시 누락 없이 복원)
+            bool needsPlatformOverride = isClimbingStairs || (isJumping && hasJumpTarget);
+            if (needsPlatformOverride)
             {
-                var plat = s_PlatformBuffer[p];
-                if (plat == null || plat == col || plat.isTrigger) continue;
-                if (droppedPlatforms.Contains(plat)) continue;
-                if (!CROW.Environment.StairPlatform.IsStairCollider(plat) && plat.GetComponent<CROW.Environment.StairPlatform>() == null)
+                Vector2 scanSize = new Vector2(col.size.x + 3.0f, col.size.y + 4.5f);
+                int platCount = Physics2D.OverlapBoxNonAlloc(transform.position, scanSize, 0f, s_PlatformBuffer, GetGroundLayer());
+                for (int p = 0; p < platCount; p++)
                 {
-                    bool ignoreForStair = isClimbingStairs && (feetPos.y < plat.bounds.max.y - 0.05f);
-                    bool ignoreForOneWayJump = isJumping && hasJumpTarget && plat.usedByEffector && (feetPos.y < plat.bounds.max.y - 0.02f);
-                    Physics2D.IgnoreCollision(col, plat, ignoreForStair || ignoreForOneWayJump);
+                    var plat = s_PlatformBuffer[p];
+                    if (plat == null || plat == col || plat.isTrigger) continue;
+                    if (droppedPlatforms.Contains(plat)) continue;
+                    if (!CROW.Environment.StairPlatform.IsStairCollider(plat))
+                    {
+                        bool ignoreForStair = isClimbingStairs && (feetPos.y < plat.bounds.max.y - 0.05f);
+                        bool ignoreForOneWayJump = isJumping && hasJumpTarget && plat.usedByEffector && (feetPos.y < plat.bounds.max.y - 0.02f);
+                        bool shouldIgnore = ignoreForStair || ignoreForOneWayJump;
+                        Physics2D.IgnoreCollision(col, plat, shouldIgnore);
+                        if (shouldIgnore)
+                        {
+                            if (!stairOrJumpIgnoredPlatforms.Contains(plat)) stairOrJumpIgnoredPlatforms.Add(plat);
+                        }
+                        else
+                        {
+                            stairOrJumpIgnoredPlatforms.Remove(plat);
+                        }
+                    }
                 }
+            }
+            else if (stairOrJumpIgnoredPlatforms.Count > 0)
+            {
+                RestoreStairOrJumpIgnoredPlatforms();
             }
         }
 
@@ -2207,7 +2301,7 @@ namespace CROW.Enemy
         {
             FindPlayerIfNeeded();
             if (playerTransform == null) return false;
-            if (!CROW.Environment.LockdownDoor.IsFloorUnlocked(transform.position.y)) return false;
+            if (!IsFloorUnlockedCached()) return false;
 
             if ((transform.position.x < 101.5f) != (playerTransform.position.x < 101.5f)) return false;
 
@@ -2329,10 +2423,15 @@ namespace CROW.Enemy
             hasJumpTarget = false;
             currentTargetJumpPlatform = null;
             RestoreDroppedPlatforms();
+            RestoreStairOrJumpIgnoredPlatforms();
             dropThroughTimer = 0f;
             dropThroughCooldownTimer = 0f;
             RestoreStairDoorTransitState(forceEnable: true);
             stairDoorCooldownTimer = 0f;
+            cachedUnlockVersion = -1;
+            spawnSettleTimer = 0.6f;
+            lastAppliedActiveStair = null;
+            stairsCollisionInitialized = false;
             UpdateStairCollisions();
 
             var vf = GetComponent<EnemyVisualFeedback>();

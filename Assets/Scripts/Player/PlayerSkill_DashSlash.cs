@@ -54,7 +54,7 @@ namespace CROW.Player
         private static Material sharedTrailMaterial;
         private Animator animator;
         private SpriteRenderer playerSpriteRenderer;
-        private readonly List<GameObject> activeDashEffects = new List<GameObject>(8);
+        private readonly List<DashPathFxBundle> fxPool = new List<DashPathFxBundle>(4);
         private static readonly int AccentColorProp = Shader.PropertyToID("_AccentColor");
         private static readonly int FlashColorProp = Shader.PropertyToID("_FlashColor");
         private static readonly RaycastHit2D[] ShieldHitBuffer = new RaycastHit2D[16];
@@ -815,153 +815,212 @@ namespace CROW.Player
                 if (sh != null) sharedTrailMaterial = new Material(sh);
             }
 
-            GameObject fxRoot = new GameObject("DashSlash_PathAfterimageFX");
-            activeDashEffects.Add(fxRoot);
+            DashPathFxBundle bundle = AcquireFxBundle();
+            if (bundle.routine != null)
+            {
+                StopCoroutine(bundle.routine);
+                bundle.routine = null;
+            }
+            bundle.isInUse = true;
+            bundle.root.SetActive(true);
 
             int baseSort = playerSpriteRenderer != null ? playerSpriteRenderer.sortingOrder : 10;
+            int sortLayerId = playerSpriteRenderer != null ? playerSpriteRenderer.sortingLayerID : 0;
             bool flipX = Mathf.Abs(aimDir.x) > 0.05f ? aimDir.x < 0f : (playerSpriteRenderer != null && playerSpriteRenderer.flipX);
 
             // 1. Spaced Silhouette Afterimages (distinct readable phantoms: faint at start -> vivid near arrival)
-            var ghostEntries = new List<GhostVisual>(6);
+            int activeGhostCount = 0;
             if (playerSpriteRenderer != null && playerSpriteRenderer.sprite != null)
             {
-                int ghostCount = Mathf.Clamp(Mathf.RoundToInt(pathLength / 1.05f), 3, 6);
+                activeGhostCount = Mathf.Clamp(Mathf.RoundToInt(pathLength / 1.05f), 3, MaxPathGhosts);
                 Sprite ghostSprite = playerSpriteRenderer.sprite;
                 Material ghostMat = playerSpriteRenderer.sharedMaterial;
                 Color linAccent = accent.linear;
 
-                for (int i = 0; i < ghostCount; i++)
+                for (int i = 0; i < activeGhostCount; i++)
                 {
-                    float t = ghostCount > 1 ? (float)i / (ghostCount - 1) : 1f;
+                    float t = activeGhostCount > 1 ? (float)i / (activeGhostCount - 1) : 1f;
                     float pathU = Mathf.Lerp(0.02f, 0.84f, t);
 
-                    GameObject gObj = new GameObject($"Ghost_{i}");
-                    gObj.transform.SetParent(fxRoot.transform, false);
-                    gObj.transform.position = new Vector3(
+                    GhostSlot ghost = bundle.ghosts[i];
+                    ghost.obj.SetActive(true);
+                    ghost.obj.transform.position = new Vector3(
                         Mathf.Lerp(startFeet.x, endFeet.x, pathU),
                         Mathf.Lerp(startFeet.y, endFeet.y, pathU),
-                        transform.position.z + 0.01f * (ghostCount - i)
+                        transform.position.z + 0.01f * (activeGhostCount - i)
                     );
 
-                    var sr = gObj.AddComponent<SpriteRenderer>();
+                    SpriteRenderer sr = ghost.sr;
+                    sr.enabled = true;
                     sr.sprite = ghostSprite;
                     sr.flipX = flipX;
                     sr.sharedMaterial = ghostMat;
-                    sr.sortingLayerID = playerSpriteRenderer.sortingLayerID;
-                    sr.sortingOrder = baseSort - (ghostCount - i);
+                    sr.sortingLayerID = sortLayerId;
+                    sr.sortingOrder = baseSort - (activeGhostCount - i);
 
                     float initialAlpha = Mathf.Lerp(0.10f, 0.78f, Mathf.Pow(t, 1.55f));
                     sr.color = new Color(1f, 1f, 1f, initialAlpha);
 
                     Color ghostTint = Color.Lerp(accent * 0.75f, Color.Lerp(accent, Color.white, 0.38f), t);
                     Color linTint = ghostTint.linear;
-                    var pb = new MaterialPropertyBlock();
-                    pb.SetColor(AccentColorProp, linAccent);
-                    pb.SetColor(FlashColorProp, new Color(linTint.r, linTint.g, linTint.b, Mathf.Lerp(0.70f, 0.92f, t)));
-                    sr.SetPropertyBlock(pb);
+                    ghost.pb.SetColor(AccentColorProp, linAccent);
+                    ghost.pb.SetColor(FlashColorProp, new Color(linTint.r, linTint.g, linTint.b, Mathf.Lerp(0.70f, 0.92f, t)));
+                    sr.SetPropertyBlock(ghost.pb);
 
-                    ghostEntries.Add(new GhostVisual
-                    {
-                        sr = sr,
-                        initialAlpha = initialAlpha,
-                        fadeDuration = Mathf.Lerp(0.24f, 0.46f, t)
-                    });
+                    ghost.initialAlpha = initialAlpha;
+                    ghost.fadeDuration = Mathf.Lerp(0.24f, 0.46f, t);
                 }
             }
-
-            // 2. Main Issen Neon Beam (faint hairline origin -> bold white-hot blast extending cleanly to strikeCenter)
-            var ribbonEntries = new List<RibbonVisual>(6);
-            int beamPts = 6;
-            AnimationCurve mainWidthCurve = new AnimationCurve(
-                new Keyframe(0.00f, 0.02f),
-                new Keyframe(0.45f, 0.09f),
-                new Keyframe(0.86f, 0.25f),
-                new Keyframe(1.00f, 0.015f)
-            );
-            LineRenderer mainBeam = CreatePathLineRenderer(
-                fxRoot, "MainIssenBeam", beamPts, baseSort + 2, mainWidthCurve,
-                MakePathGradient(accent, hotAccent, 0.04f, 0.36f, 0.92f, 0.98f, 0.22f)
-            );
-            for (int i = 0; i < beamPts; i++)
+            for (int i = activeGhostCount; i < MaxPathGhosts; i++)
             {
-                float u = i / (float)(beamPts - 1);
-                Vector2 pt = Vector2.Lerp(startCenter, strikeCenter, u);
-                mainBeam.SetPosition(i, new Vector3(pt.x, pt.y, -0.05f));
+                bundle.ghosts[i].obj.SetActive(false);
             }
-            ribbonEntries.Add(new RibbonVisual { lr = mainBeam, baseScale = 1f, fadeDuration = 0.38f, startW = mainWidthCurve });
+            bundle.activeGhostCount = activeGhostCount;
 
-            // 3. Inner Pure-White Razor Core (barely there start -> blinding razor core near arrival)
-            AnimationCurve coreWidthCurve = new AnimationCurve(
-                new Keyframe(0.00f, 0.005f),
-                new Keyframe(0.55f, 0.035f),
-                new Keyframe(0.88f, 0.085f),
-                new Keyframe(1.00f, 0.008f)
-            );
-            LineRenderer coreBeam = CreatePathLineRenderer(
-                fxRoot, "CoreWhiteBeam", beamPts, baseSort + 3, coreWidthCurve,
-                MakePathGradient(Color.white, Color.white, 0.01f, 0.24f, 0.95f, 1.00f, 0.18f)
-            );
-            for (int i = 0; i < beamPts; i++)
+            // 2. Main Issen Neon Beam (index 0)
+            RibbonSlot mainBeam = bundle.ribbons[0];
+            mainBeam.lr.sortingLayerID = sortLayerId;
+            mainBeam.lr.sortingOrder = baseSort + 2;
+            mainBeam.lr.widthMultiplier = 1f;
+            mainBeam.lr.enabled = true;
+            FillPathGradient(mainBeam, accent, hotAccent, 0.04f, 0.36f, 0.92f, 0.98f, 0.22f);
+            for (int i = 0; i < 6; i++)
             {
-                float u = i / (float)(beamPts - 1);
+                float u = i / 5f;
                 Vector2 pt = Vector2.Lerp(startCenter, strikeCenter, u);
-                coreBeam.SetPosition(i, new Vector3(pt.x, pt.y, -0.06f));
+                mainBeam.lr.SetPosition(i, new Vector3(pt.x, pt.y, -0.05f));
             }
-            ribbonEntries.Add(new RibbonVisual { lr = coreBeam, baseScale = 1f, fadeDuration = 0.32f, startW = coreWidthCurve });
 
-            // 4. Dual Supersonic Wind-Shear Side Streaks (start faint mid-path -> blaze past blade tip)
-            foreach (float sideSign in new[] { -1f, 1f })
+            // 3. Inner Pure-White Razor Core (index 1)
+            RibbonSlot coreBeam = bundle.ribbons[1];
+            coreBeam.lr.sortingLayerID = sortLayerId;
+            coreBeam.lr.sortingOrder = baseSort + 3;
+            coreBeam.lr.widthMultiplier = 1f;
+            coreBeam.lr.enabled = true;
+            FillPathGradient(coreBeam, Color.white, Color.white, 0.01f, 0.24f, 0.95f, 1.00f, 0.18f);
+            for (int i = 0; i < 6; i++)
             {
+                float u = i / 5f;
+                Vector2 pt = Vector2.Lerp(startCenter, strikeCenter, u);
+                coreBeam.lr.SetPosition(i, new Vector3(pt.x, pt.y, -0.06f));
+            }
+
+            // 4. Dual Supersonic Wind-Shear Side Streaks (index 2, 3)
+            for (int sIdx = 0; sIdx < 2; sIdx++)
+            {
+                float sideSign = sIdx == 0 ? -1f : 1f;
                 float offset = sideSign * 0.27f;
                 Vector2 sPt = Vector2.Lerp(startCenter, strikeCenter, sideSign > 0 ? 0.16f : 0.24f) + perp * offset;
                 Vector2 ePt = strikeCenter + dir * 0.32f + perp * (offset * 0.42f);
 
-                AnimationCurve wSide = new AnimationCurve(
-                    new Keyframe(0.00f, 0.012f),
-                    new Keyframe(0.80f, 0.055f),
-                    new Keyframe(1.00f, 0.008f)
-                );
-                LineRenderer sideLr = CreatePathLineRenderer(
-                    fxRoot, sideSign > 0 ? "SideStreak_Top" : "SideStreak_Bot", 3, baseSort + 1, wSide,
-                    MakePathGradient(accent, Color.white, 0.03f, 0.32f, 0.88f, 0.88f, 0.14f)
-                );
-                sideLr.SetPosition(0, new Vector3(sPt.x, sPt.y, -0.04f));
-                sideLr.SetPosition(1, new Vector3((sPt.x + ePt.x) * 0.5f, (sPt.y + ePt.y) * 0.5f, -0.04f));
-                sideLr.SetPosition(2, new Vector3(ePt.x, ePt.y, -0.04f));
-                ribbonEntries.Add(new RibbonVisual { lr = sideLr, baseScale = 1f, fadeDuration = 0.28f, startW = wSide });
+                RibbonSlot side = bundle.ribbons[2 + sIdx];
+                side.lr.sortingLayerID = sortLayerId;
+                side.lr.sortingOrder = baseSort + 1;
+                side.lr.widthMultiplier = 1f;
+                side.lr.enabled = true;
+                FillPathGradient(side, accent, Color.white, 0.03f, 0.32f, 0.88f, 0.88f, 0.14f);
+                side.lr.SetPosition(0, new Vector3(sPt.x, sPt.y, -0.04f));
+                side.lr.SetPosition(1, new Vector3((sPt.x + ePt.x) * 0.5f, (sPt.y + ePt.y) * 0.5f, -0.04f));
+                side.lr.SetPosition(2, new Vector3(ePt.x, ePt.y, -0.04f));
             }
 
-            // 5. Crisp Forward Arrival Cross-Slash Flare (in front of CROW blade tip, never overlapping waist)
-            foreach (float angDeg in new[] { 32f, -32f })
+            // 5. Crisp Forward Arrival Cross-Slash Flare (index 4, 5)
+            for (int cIdx = 0; cIdx < 2; cIdx++)
             {
+                float angDeg = cIdx == 0 ? 32f : -32f;
                 Vector2 rotDir = Quaternion.Euler(0f, 0f, angDeg) * dir;
-                AnimationCurve wCross = new AnimationCurve(
-                    new Keyframe(0f, 0.008f),
-                    new Keyframe(0.5f, 0.075f),
-                    new Keyframe(1f, 0.008f)
-                );
-                LineRenderer crossLr = CreatePathLineRenderer(
-                    fxRoot, $"ArrivalCross_{angDeg}", 3, baseSort + 4, wCross,
-                    MakePathGradient(hotAccent, Color.white, 0.15f, 0.95f, 1.0f, 0.95f, 0.15f)
-                );
+
+                RibbonSlot cross = bundle.ribbons[4 + cIdx];
+                cross.lr.sortingLayerID = sortLayerId;
+                cross.lr.sortingOrder = baseSort + 4;
+                cross.lr.widthMultiplier = 1f;
+                cross.lr.enabled = true;
+                FillPathGradient(cross, hotAccent, Color.white, 0.15f, 0.95f, 1.0f, 0.95f, 0.15f);
                 Vector2 c0 = strikeCenter - rotDir * 0.55f;
                 Vector2 c1 = strikeCenter + rotDir * 0.55f;
-                crossLr.SetPosition(0, new Vector3(c0.x, c0.y, -0.07f));
-                crossLr.SetPosition(1, new Vector3(strikeCenter.x, strikeCenter.y, -0.07f));
-                crossLr.SetPosition(2, new Vector3(c1.x, c1.y, -0.07f));
-                ribbonEntries.Add(new RibbonVisual { lr = crossLr, baseScale = 1f, fadeDuration = 0.24f, startW = wCross });
+                cross.lr.SetPosition(0, new Vector3(c0.x, c0.y, -0.07f));
+                cross.lr.SetPosition(1, new Vector3(strikeCenter.x, strikeCenter.y, -0.07f));
+                cross.lr.SetPosition(2, new Vector3(c1.x, c1.y, -0.07f));
             }
 
             // Arrival-weighted spark bursts ahead of CROW
             CROW.Combat.Hitbox.SpawnSparkEffect(Vector2.Lerp(startCenter, strikeCenter, 0.72f), accent, 0.38f, 0.12f);
             CROW.Combat.Hitbox.SpawnSparkEffect(strikeCenter, hotAccent, 0.52f, 0.16f);
 
-            StartCoroutine(AnimateDashPathRoutine(fxRoot, ghostEntries, ribbonEntries));
+            bundle.routine = StartCoroutine(AnimateDashPathRoutine(bundle));
         }
 
-        private LineRenderer CreatePathLineRenderer(
-            GameObject parent, string name, int posCount, int sortOrder,
-            AnimationCurve widthCurve, Gradient colorGradient)
+        private const int MaxPathGhosts = 6;
+        private const int PathRibbonCount = 6;
+
+        private DashPathFxBundle AcquireFxBundle()
+        {
+            for (int i = 0; i < fxPool.Count; i++)
+            {
+                if (fxPool[i] != null && fxPool[i].root != null && !fxPool[i].isInUse)
+                {
+                    return fxPool[i];
+                }
+            }
+
+            GameObject root = new GameObject("DashSlash_PathAfterimageFX");
+            var bundle = new DashPathFxBundle
+            {
+                root = root,
+                ghosts = new GhostSlot[MaxPathGhosts],
+                ribbons = new RibbonSlot[PathRibbonCount]
+            };
+
+            for (int i = 0; i < MaxPathGhosts; i++)
+            {
+                GameObject gObj = new GameObject($"Ghost_{i}");
+                gObj.transform.SetParent(root.transform, false);
+                bundle.ghosts[i] = new GhostSlot
+                {
+                    obj = gObj,
+                    sr = gObj.AddComponent<SpriteRenderer>(),
+                    pb = new MaterialPropertyBlock()
+                };
+            }
+
+            AnimationCurve mainWidth = new AnimationCurve(
+                new Keyframe(0.00f, 0.02f),
+                new Keyframe(0.45f, 0.09f),
+                new Keyframe(0.86f, 0.25f),
+                new Keyframe(1.00f, 0.015f)
+            );
+            AnimationCurve coreWidth = new AnimationCurve(
+                new Keyframe(0.00f, 0.005f),
+                new Keyframe(0.55f, 0.035f),
+                new Keyframe(0.88f, 0.085f),
+                new Keyframe(1.00f, 0.008f)
+            );
+            AnimationCurve sideWidth = new AnimationCurve(
+                new Keyframe(0.00f, 0.012f),
+                new Keyframe(0.80f, 0.055f),
+                new Keyframe(1.00f, 0.008f)
+            );
+            AnimationCurve crossWidth = new AnimationCurve(
+                new Keyframe(0f, 0.008f),
+                new Keyframe(0.5f, 0.075f),
+                new Keyframe(1f, 0.008f)
+            );
+
+            bundle.ribbons[0] = CreatePooledRibbon(root, "MainIssenBeam", 6, mainWidth, 0.38f);
+            bundle.ribbons[1] = CreatePooledRibbon(root, "CoreWhiteBeam", 6, coreWidth, 0.32f);
+            bundle.ribbons[2] = CreatePooledRibbon(root, "SideStreak_Bot", 3, sideWidth, 0.28f);
+            bundle.ribbons[3] = CreatePooledRibbon(root, "SideStreak_Top", 3, sideWidth, 0.28f);
+            bundle.ribbons[4] = CreatePooledRibbon(root, "ArrivalCross_32", 3, crossWidth, 0.24f);
+            bundle.ribbons[5] = CreatePooledRibbon(root, "ArrivalCross_-32", 3, crossWidth, 0.24f);
+
+            root.SetActive(false);
+            fxPool.Add(bundle);
+            return bundle;
+        }
+
+        private RibbonSlot CreatePooledRibbon(
+            GameObject parent, string name, int posCount,
+            AnimationCurve widthCurve, float fadeDuration)
         {
             GameObject obj = new GameObject(name);
             obj.transform.SetParent(parent.transform, false);
@@ -971,76 +1030,88 @@ namespace CROW.Player
             lr.loop = false;
             lr.positionCount = posCount;
             lr.widthCurve = widthCurve;
-            lr.colorGradient = colorGradient;
-            lr.sortingLayerID = playerSpriteRenderer != null ? playerSpriteRenderer.sortingLayerID : 0;
-            lr.sortingOrder = sortOrder;
             lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             lr.receiveShadows = false;
-            return lr;
+
+            return new RibbonSlot
+            {
+                lr = lr,
+                fadeDuration = fadeDuration,
+                grad = new Gradient(),
+                colorKeys = new GradientColorKey[4],
+                alphaKeys = new GradientAlphaKey[5],
+                baseAlphas = new float[5]
+            };
         }
 
-        private static Gradient MakePathGradient(
-            Color startCol, Color endCol,
+        private static void FillPathGradient(
+            RibbonSlot slot, Color startCol, Color endCol,
             float a0, float aMid, float aPeak, float aNearEnd, float aEnd)
         {
-            Gradient g = new Gradient();
-            g.SetKeys(
-                new GradientColorKey[]
-                {
-                    new GradientColorKey(startCol, 0.00f),
-                    new GradientColorKey(Color.Lerp(startCol, endCol, 0.45f), 0.55f),
-                    new GradientColorKey(endCol, 0.90f),
-                    new GradientColorKey(startCol, 1.00f),
-                },
-                new GradientAlphaKey[]
-                {
-                    new GradientAlphaKey(a0, 0.00f),
-                    new GradientAlphaKey(aMid, 0.48f),
-                    new GradientAlphaKey(aPeak, 0.84f),
-                    new GradientAlphaKey(aNearEnd, 0.94f),
-                    new GradientAlphaKey(aEnd, 1.00f),
-                }
-            );
-            return g;
+            Color midCol = Color.Lerp(startCol, endCol, 0.45f);
+            slot.colorKeys[0] = new GradientColorKey(startCol, 0.00f);
+            slot.colorKeys[1] = new GradientColorKey(midCol, 0.55f);
+            slot.colorKeys[2] = new GradientColorKey(endCol, 0.90f);
+            slot.colorKeys[3] = new GradientColorKey(startCol, 1.00f);
+
+            slot.baseAlphas[0] = a0;
+            slot.baseAlphas[1] = aMid;
+            slot.baseAlphas[2] = aPeak;
+            slot.baseAlphas[3] = aNearEnd;
+            slot.baseAlphas[4] = aEnd;
+
+            slot.alphaKeys[0] = new GradientAlphaKey(a0, 0.00f);
+            slot.alphaKeys[1] = new GradientAlphaKey(aMid, 0.48f);
+            slot.alphaKeys[2] = new GradientAlphaKey(aPeak, 0.84f);
+            slot.alphaKeys[3] = new GradientAlphaKey(aNearEnd, 0.94f);
+            slot.alphaKeys[4] = new GradientAlphaKey(aEnd, 1.00f);
+
+            slot.grad.SetKeys(slot.colorKeys, slot.alphaKeys);
+            slot.lr.colorGradient = slot.grad;
         }
 
-        private struct GhostVisual
+        private sealed class DashPathFxBundle
         {
+            public GameObject root;
+            public GhostSlot[] ghosts;
+            public RibbonSlot[] ribbons;
+            public int activeGhostCount;
+            public bool isInUse;
+            public Coroutine routine;
+        }
+
+        private sealed class GhostSlot
+        {
+            public GameObject obj;
             public SpriteRenderer sr;
+            public MaterialPropertyBlock pb;
             public float initialAlpha;
             public float fadeDuration;
         }
 
-        private struct RibbonVisual
+        private sealed class RibbonSlot
         {
             public LineRenderer lr;
-            public float baseScale;
             public float fadeDuration;
-            public AnimationCurve startW;
+            public Gradient grad;
+            public GradientColorKey[] colorKeys;
+            public GradientAlphaKey[] alphaKeys;
+            public float[] baseAlphas;
         }
 
-        private System.Collections.IEnumerator AnimateDashPathRoutine(
-            GameObject fxRoot,
-            List<GhostVisual> ghosts,
-            List<RibbonVisual> ribbons)
+        private System.Collections.IEnumerator AnimateDashPathRoutine(DashPathFxBundle bundle)
         {
             float maxDur = 0.47f;
             float elapsed = 0f;
 
-            var initialGradients = new Gradient[ribbons.Count];
-            for (int i = 0; i < ribbons.Count; i++)
-            {
-                initialGradients[i] = ribbons[i].lr.colorGradient;
-            }
-
             while (elapsed < maxDur)
             {
-                if (fxRoot == null) yield break;
+                if (bundle == null || !bundle.isInUse || bundle.root == null) yield break;
                 elapsed += Time.unscaledDeltaTime;
 
-                for (int i = 0; i < ghosts.Count; i++)
+                for (int i = 0; i < bundle.activeGhostCount; i++)
                 {
-                    GhostVisual g = ghosts[i];
+                    GhostSlot g = bundle.ghosts[i];
                     if (g.sr == null) continue;
                     float k = 1f - Mathf.Clamp01(elapsed / g.fadeDuration);
                     float a = g.initialAlpha * (k * k);
@@ -1048,47 +1119,61 @@ namespace CROW.Player
                     g.sr.enabled = a > 0.005f;
                 }
 
-                for (int i = 0; i < ribbons.Count; i++)
+                for (int i = 0; i < bundle.ribbons.Length; i++)
                 {
-                    RibbonVisual r = ribbons[i];
+                    RibbonSlot r = bundle.ribbons[i];
                     if (r.lr == null) continue;
                     float k = 1f - Mathf.Clamp01(elapsed / r.fadeDuration);
                     r.lr.widthMultiplier = Mathf.Lerp(0.15f, 1f, k);
 
-                    Gradient baseG = initialGradients[i];
-                    GradientAlphaKey[] baseAK = baseG.alphaKeys;
-                    GradientAlphaKey[] fadedAK = new GradientAlphaKey[baseAK.Length];
-                    for (int aIdx = 0; aIdx < baseAK.Length; aIdx++)
+                    for (int aIdx = 0; aIdx < r.alphaKeys.Length; aIdx++)
                     {
-                        fadedAK[aIdx] = new GradientAlphaKey(baseAK[aIdx].alpha * k, baseAK[aIdx].time);
+                        r.alphaKeys[aIdx].alpha = r.baseAlphas[aIdx] * k;
                     }
-                    Gradient fg = new Gradient();
-                    fg.SetKeys(baseG.colorKeys, fadedAK);
-                    r.lr.colorGradient = fg;
+                    r.grad.SetKeys(r.colorKeys, r.alphaKeys);
+                    r.lr.colorGradient = r.grad;
                     r.lr.enabled = k > 0.005f;
                 }
 
                 yield return null;
             }
 
-            if (fxRoot != null)
+            if (bundle != null)
             {
-                activeDashEffects.Remove(fxRoot);
-                Destroy(fxRoot);
+                bundle.isInUse = false;
+                bundle.routine = null;
+                if (bundle.root != null) bundle.root.SetActive(false);
             }
         }
 
         private void CleanupDashEffects()
         {
-            for (int i = activeDashEffects.Count - 1; i >= 0; i--)
+            for (int i = 0; i < fxPool.Count; i++)
             {
-                if (activeDashEffects[i] != null)
+                DashPathFxBundle b = fxPool[i];
+                if (b == null) continue;
+                if (b.routine != null)
                 {
-                    if (Application.isPlaying) Destroy(activeDashEffects[i]);
-                    else DestroyImmediate(activeDashEffects[i]);
+                    StopCoroutine(b.routine);
+                    b.routine = null;
+                }
+                b.isInUse = false;
+                if (b.root != null) b.root.SetActive(false);
+            }
+        }
+
+        private void DestroyDashFxPool()
+        {
+            for (int i = fxPool.Count - 1; i >= 0; i--)
+            {
+                DashPathFxBundle b = fxPool[i];
+                if (b != null && b.root != null)
+                {
+                    if (Application.isPlaying) Destroy(b.root);
+                    else DestroyImmediate(b.root);
                 }
             }
-            activeDashEffects.Clear();
+            fxPool.Clear();
         }
 
         public void ResetSkillState()
@@ -1109,12 +1194,14 @@ namespace CROW.Player
         {
             CancelAiming();
             EndPostDelay();
+            CleanupDashEffects();
         }
 
         private void OnDestroy()
         {
             CancelAiming();
             CleanupDashEffects();
+            DestroyDashFxPool();
             if (postDelayBarRoot != null)
             {
                 if (Application.isPlaying) Destroy(postDelayBarRoot);

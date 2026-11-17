@@ -402,6 +402,7 @@ namespace CROW.Player
             if (spriteRenderer != null)
             {
                 bool isLockedFacingState = animator != null && (
+                    animator.GetCurrentAnimatorStateInfo(0).IsName("CROW_Slide") ||
                     animator.GetCurrentAnimatorStateInfo(0).IsName("CROW_Death") ||
                     animator.GetCurrentAnimatorStateInfo(0).IsName("CROW_DashSlash") ||
                     animator.GetCurrentAnimatorStateInfo(0).IsName("CROW_Slash_1") ||
@@ -481,6 +482,50 @@ namespace CROW.Player
             {
                 animator.ResetTrigger("Die");
                 animator.SetBool("IsDead", false);
+            }
+        }
+
+        public void TriggerDodgeAnimation(float dodgeDir)
+        {
+            EnsureComponents();
+            if (Mathf.Abs(dodgeDir) > 0.01f)
+            {
+                facingDirection = dodgeDir >= 0f ? 1f : -1f;
+            }
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.flipX = facingDirection < 0f;
+            }
+            if (animator != null)
+            {
+                animator.ResetTrigger("CancelDodge");
+                animator.SetBool("IsDodging", true);
+                animator.ResetTrigger("Dodge");
+                animator.SetTrigger("Dodge");
+                if (animator.isActiveAndEnabled)
+                {
+                    animator.Update(0f);
+                }
+            }
+        }
+
+        public void EndDodgeAnimation()
+        {
+            EnsureComponents();
+            if (animator != null)
+            {
+                animator.SetBool("IsDodging", false);
+            }
+        }
+
+        public void CancelDodgeAnimation()
+        {
+            EnsureComponents();
+            if (animator != null)
+            {
+                animator.ResetTrigger("Dodge");
+                animator.SetBool("IsDodging", false);
+                animator.SetTrigger("CancelDodge");
             }
         }
 

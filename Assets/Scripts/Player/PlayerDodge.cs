@@ -505,7 +505,11 @@ namespace CROW.Player
 
 
 
-            // 4. 반투명(Alpha 0.4) 처리 및 첫 잔상 생성
+            // 4. 무릎 슬라이드 애니메이션 트리거, 반투명(Alpha 0.4) 처리 및 첫 잔상 생성
+            if (playerMovement != null)
+            {
+                playerMovement.TriggerDodgeAnimation(dodgeDir);
+            }
 
             SetPlayerAlpha(dodgeAlpha);
 
@@ -805,6 +809,8 @@ namespace CROW.Player
 
                 playerMovement.IsDashing = false;
 
+                playerMovement.EndDodgeAnimation();
+
             }
 
 
@@ -831,7 +837,11 @@ namespace CROW.Player
 
                 if (rb != null) rb.gravityScale = defaultGravityScale;
 
-                if (playerMovement != null) playerMovement.IsDashing = false;
+                if (playerMovement != null)
+                {
+                    playerMovement.IsDashing = false;
+                    playerMovement.CancelDodgeAnimation();
+                }
 
                 isDodging = false;
 
@@ -869,6 +879,7 @@ namespace CROW.Player
             {
                 playerMovement.ClearJumpBuffer();
                 playerMovement.IsDashing = false;
+                playerMovement.CancelDodgeAnimation();
             }
         }
 
@@ -927,6 +938,7 @@ namespace CROW.Player
             {
 
                 playerMovement.IsDashing = false;
+                playerMovement.CancelDodgeAnimation();
 
             }
 
@@ -1044,11 +1056,14 @@ namespace CROW.Player
             );
             ghost.transform.localScale = srcTr.lossyScale;
 
-            MeshRenderer legacyMr = ghost.GetComponent<MeshRenderer>();
-            if (legacyMr != null) legacyMr.enabled = false;
+            if (ghost.cachedMeshRenderer != null) ghost.cachedMeshRenderer.enabled = false;
 
-            SpriteRenderer gSr = ghost.GetComponent<SpriteRenderer>();
-            if (gSr == null) gSr = ghost.gameObject.AddComponent<SpriteRenderer>();
+            SpriteRenderer gSr = ghost.cachedSpriteRenderer;
+            if (gSr == null)
+            {
+                gSr = ghost.gameObject.AddComponent<SpriteRenderer>();
+                ghost.cachedSpriteRenderer = gSr;
+            }
             gSr.enabled = true;
             gSr.sprite = srcSr.sprite;
             gSr.flipX = srcSr.flipX;
@@ -1072,15 +1087,22 @@ namespace CROW.Player
             );
             ghost.transform.localScale = srcTransform.lossyScale;
 
-            SpriteRenderer gSr = ghost.GetComponent<SpriteRenderer>();
-            if (gSr != null) gSr.enabled = false;
+            if (ghost.cachedSpriteRenderer != null) ghost.cachedSpriteRenderer.enabled = false;
 
-            MeshFilter gMf = ghost.GetComponent<MeshFilter>();
-            if (gMf == null) gMf = ghost.gameObject.AddComponent<MeshFilter>();
+            MeshFilter gMf = ghost.cachedMeshFilter;
+            if (gMf == null)
+            {
+                gMf = ghost.gameObject.AddComponent<MeshFilter>();
+                ghost.cachedMeshFilter = gMf;
+            }
             if (srcMf != null) gMf.sharedMesh = srcMf.sharedMesh;
 
-            MeshRenderer gMr = ghost.GetComponent<MeshRenderer>();
-            if (gMr == null) gMr = ghost.gameObject.AddComponent<MeshRenderer>();
+            MeshRenderer gMr = ghost.cachedMeshRenderer;
+            if (gMr == null)
+            {
+                gMr = ghost.gameObject.AddComponent<MeshRenderer>();
+                ghost.cachedMeshRenderer = gMr;
+            }
             gMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             gMr.receiveShadows = false;
             gMr.enabled = true;
@@ -1091,6 +1113,9 @@ namespace CROW.Player
             return ghost;
         }
 
+        private SpriteRenderer cachedSpriteRenderer;
+        private MeshRenderer cachedMeshRenderer;
+        private MeshFilter cachedMeshFilter;
         private SpriteRenderer targetSpriteRenderer;
         private MeshRenderer targetRenderer;
         private MaterialPropertyBlock propBlock;

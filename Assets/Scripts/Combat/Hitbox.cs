@@ -25,6 +25,33 @@ namespace CROW.Combat
         private readonly HashSet<IDamageable> hitTargets = new HashSet<IDamageable>();
         private static readonly List<Collider2D> OverlapBuffer = new List<Collider2D>(12);
         private static Material sharedSparkMaterial;
+        private static Mesh sharedQuadMesh;
+
+        private static Mesh GetOrCreateQuadMesh()
+        {
+            if (sharedQuadMesh != null) return sharedQuadMesh;
+
+            Mesh mesh = new Mesh { name = "HitboxSparkQuad" };
+            mesh.vertices = new Vector3[]
+            {
+                new Vector3(-0.5f, -0.5f, 0f),
+                new Vector3(0.5f, -0.5f, 0f),
+                new Vector3(-0.5f, 0.5f, 0f),
+                new Vector3(0.5f, 0.5f, 0f)
+            };
+            mesh.uv = new Vector2[]
+            {
+                new Vector2(0f, 0f),
+                new Vector2(1f, 0f),
+                new Vector2(0f, 1f),
+                new Vector2(1f, 1f)
+            };
+            mesh.triangles = new int[] { 0, 2, 1, 2, 3, 1 };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            sharedQuadMesh = mesh;
+            return sharedQuadMesh;
+        }
 
         public OwnerType Owner => ownerType;
         public AttackType Type => attackType;
@@ -340,24 +367,23 @@ namespace CROW.Combat
 
             if (sparkVfx == null)
             {
-                GameObject spark = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                spark.name = "CombatSpark_VFX";
-                Collider col3D = spark.GetComponent<Collider>();
-                if (col3D != null) Destroy(col3D);
+                GameObject spark = new GameObject("CombatSpark_VFX");
+                MeshFilter mf = spark.AddComponent<MeshFilter>();
+                mf.sharedMesh = GetOrCreateQuadMesh();
 
-                MeshRenderer mr = spark.GetComponent<MeshRenderer>();
-                if (mr != null)
+                MeshRenderer mr = spark.AddComponent<MeshRenderer>();
+                if (sharedSparkMaterial == null)
                 {
-                    if (sharedSparkMaterial == null)
-                    {
-                        Shader sh = Shader.Find("Universal Render Pipeline/Unlit");
-                        if (sh == null) sh = Shader.Find("Sprites/Default");
-                        if (sh != null) sharedSparkMaterial = new Material(sh);
-                    }
-                    if (sharedSparkMaterial != null) mr.sharedMaterial = sharedSparkMaterial;
+                    Shader sh = Shader.Find("Universal Render Pipeline/Unlit");
+                    if (sh == null) sh = Shader.Find("Sprites/Default");
+                    if (sh != null) sharedSparkMaterial = new Material(sh);
                 }
+                if (sharedSparkMaterial != null) mr.sharedMaterial = sharedSparkMaterial;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
 
                 sparkVfx = spark.AddComponent<TransientSparkVfx>();
+                sparkVfx.CachedRenderer = mr;
                 s_SparkPool.Add(sparkVfx);
             }
 
@@ -365,7 +391,7 @@ namespace CROW.Combat
             sparkVfx.transform.rotation = Quaternion.Euler(0f, 0f, 45f);
             sparkVfx.transform.localScale = Vector3.one * (maxScale * 0.4f);
 
-            MeshRenderer sparkMr = sparkVfx.GetComponent<MeshRenderer>();
+            MeshRenderer sparkMr = sparkVfx.CachedRenderer;
             if (sparkMr != null)
             {
                 MaterialPropertyBlock block = sparkVfx.PropertyBlock;
@@ -398,6 +424,7 @@ namespace CROW.Combat
         private float duration = 0.16f;
         private float elapsed;
         private MaterialPropertyBlock propBlock;
+        public MeshRenderer CachedRenderer { get; set; }
         public MaterialPropertyBlock PropertyBlock => propBlock ?? (propBlock = new MaterialPropertyBlock());
 
         private void Awake()

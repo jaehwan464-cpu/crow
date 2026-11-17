@@ -138,6 +138,13 @@ namespace CROW.Enemy
                 if (reloadTimer < 0f) reloadTimer = 0f;
             }
 
+            if (TickSleepOnLockedFloor())
+            {
+                targetVelocityX = 0f;
+                SetState(EnemyState.Idle);
+                return;
+            }
+
             bool seesPlayer = CanSeePlayer(detectionRange, detectRangeBack);
             bool hasTarget = UpdateTargetMemory(seesPlayer);
 
@@ -220,7 +227,7 @@ namespace CROW.Enemy
 
         private void FixedUpdate()
         {
-            if (IsDead) return;
+            if (IsDead || IsFloorSleeping) return;
 
             UpdateStairCollisions();
             ApplyMovementPhysics(targetVelocityX);

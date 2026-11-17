@@ -46,11 +46,19 @@ namespace CROW.UI
             public bool isBroken;
         }
 
+        private sealed class PooledShard
+        {
+            public GameObject obj;
+            public MeshRenderer mr;
+            public bool inUse;
+        }
+
         private readonly List<FeatherSlot> featherSlots = new List<FeatherSlot>();
-        private readonly List<GameObject> activeShards = new List<GameObject>();
+        private readonly List<PooledShard> shardPool = new List<PooledShard>(12);
         private Mesh sharedSocketMesh;
         private Mesh sharedFillMesh;
         private Mesh sharedSpineMesh;
+        private Mesh sharedShardQuadMesh;
 
         private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorProp = Shader.PropertyToID("_Color");
@@ -80,10 +88,11 @@ namespace CROW.UI
         private void OnDestroy()
         {
             UnbindPlayerHealth();
-            CleanupShards();
+            DestroyShardPool();
             DestroyMesh(ref sharedSocketMesh);
             DestroyMesh(ref sharedFillMesh);
             DestroyMesh(ref sharedSpineMesh);
+            DestroyMesh(ref sharedShardQuadMesh);
             if (featherMat != null)
             {
                 if (Application.isPlaying) Destroy(featherMat);
@@ -389,36 +398,78 @@ namespace CROW.UI
             }
         }
 
-        private IEnumerator ShardRoutine(Vector3 origin, int shardIndex)
+        private Mesh GetOrCreateShardQuadMesh()
         {
-            GameObject shard = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            shard.name = $"FeatherShard_{shardIndex}";
-            Collider col = shard.GetComponent<Collider>();
-            if (col != null)
+            if (sharedShardQuadMesh != null) return sharedShardQuadMesh;
+
+            Mesh mesh = new Mesh { name = "FeatherShardQuad" };
+            mesh.vertices = new Vector3[]
             {
-                if (Application.isPlaying) Destroy(col);
-                else DestroyImmediate(col);
+                new Vector3(-0.5f, -0.5f, 0f),
+                new Vector3(0.5f, -0.5f, 0f),
+                new Vector3(-0.5f, 0.5f, 0f),
+                new Vector3(0.5f, 0.5f, 0f)
+            };
+            mesh.uv = new Vector2[]
+            {
+                new Vector2(0f, 0f),
+                new Vector2(1f, 0f),
+                new Vector2(0f, 1f),
+                new Vector2(1f, 1f)
+            };
+            mesh.triangles = new int[] { 0, 2, 1, 2, 3, 1 };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            sharedShardQuadMesh = mesh;
+            return sharedShardQuadMesh;
+        }
+
+        private PooledShard AcquirePooledShard(int shardIndex)
+        {
+            for (int i = 0; i < shardPool.Count; i++)
+            {
+                if (shardPool[i] != null && shardPool[i].obj != null && !shardPool[i].inUse)
+                {
+                    shardPool[i].inUse = true;
+                    return shardPool[i];
+                }
             }
 
-            MeshRenderer mr = shard.GetComponent<MeshRenderer>();
+            GameObject shard = new GameObject($"FeatherShard_{shardIndex}");
+            MeshFilter mf = shard.AddComponent<MeshFilter>();
+            mf.sharedMesh = GetOrCreateShardQuadMesh();
+            MeshRenderer mr = shard.AddComponent<MeshRenderer>();
             mr.sharedMaterial = featherMat;
             mr.sortingOrder = 48;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
 
+            var pooled = new PooledShard { obj = shard, mr = mr, inUse = true };
+            shardPool.Add(pooled);
+            return pooled;
+        }
+
+        private IEnumerator ShardRoutine(Vector3 origin, int shardIndex)
+        {
+            PooledShard pooled = AcquirePooledShard(shardIndex);
+            GameObject shard = pooled.obj;
+            MeshRenderer mr = pooled.mr;
+            mr.sharedMaterial = featherMat;
             shard.transform.position = origin;
+            shard.transform.rotation = Quaternion.identity;
             shard.transform.localScale = new Vector3(0.045f, 0.085f, 1f);
+            shard.SetActive(true);
 
             float angle = Random.Range(-40f, 40f) + (shardIndex * 90f);
             Vector2 velocity = new Vector2(Mathf.Cos(angle * Mathf.Deg2Rad), Mathf.Sin(angle * Mathf.Deg2Rad) + 0.8f).normalized * Random.Range(1.8f, 3.2f);
             float rotSpeed = Random.Range(-360f, 360f);
-
-            activeShards.Add(shard);
 
             float duration = 0.22f;
             float elapsed = 0f;
 
             while (elapsed < duration)
             {
-                if (shard == null) yield break;
+                if (shard == null || !pooled.inUse) yield break;
 
                 float dt = Time.deltaTime;
                 elapsed += dt;
@@ -435,25 +486,33 @@ namespace CROW.UI
                 yield return null;
             }
 
-            if (shard != null)
-            {
-                activeShards.Remove(shard);
-                if (Application.isPlaying) Destroy(shard);
-                else DestroyImmediate(shard);
-            }
+            pooled.inUse = false;
+            if (shard != null) shard.SetActive(false);
         }
 
         private void CleanupShards()
         {
-            for (int i = 0; i < activeShards.Count; i++)
+            for (int i = 0; i < shardPool.Count; i++)
             {
-                if (activeShards[i] != null)
+                if (shardPool[i] != null)
                 {
-                    if (Application.isPlaying) Destroy(activeShards[i]);
-                    else DestroyImmediate(activeShards[i]);
+                    shardPool[i].inUse = false;
+                    if (shardPool[i].obj != null) shardPool[i].obj.SetActive(false);
                 }
             }
-            activeShards.Clear();
+        }
+
+        private void DestroyShardPool()
+        {
+            for (int i = 0; i < shardPool.Count; i++)
+            {
+                if (shardPool[i] != null && shardPool[i].obj != null)
+                {
+                    if (Application.isPlaying) Destroy(shardPool[i].obj);
+                    else DestroyImmediate(shardPool[i].obj);
+                }
+            }
+            shardPool.Clear();
         }
 
         public void EnsureFeatherHierarchy()

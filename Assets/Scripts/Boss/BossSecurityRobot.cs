@@ -102,6 +102,16 @@ namespace CROW.Boss
         private float closeRangeTimer;
         private float attackCooldownTimer;
         private int meleePatternToggle;
+        private static readonly RaycastHit2D[] s_BossHitBuffer = new RaycastHit2D[16];
+        private static readonly Collider2D[] s_BossColliderBuffer = new Collider2D[16];
+
+        private static ContactFilter2D CreateLayerFilter(int mask)
+        {
+            var filter = new ContactFilter2D();
+            filter.SetLayerMask(mask);
+            filter.useTriggers = true;
+            return filter;
+        }
 
         private bool isActing;
         private bool isGroggy;
@@ -810,12 +820,13 @@ namespace CROW.Boss
         private void DropThroughCurrentPlatform(float duration = 0.45f)
         {
             Vector2 origin = (Vector2)transform.position + Vector2.up * 0.2f;
-            RaycastHit2D[] hits = Physics2D.RaycastAll(origin, Vector2.down, 0.7f, groundLayerMask);
-            for (int i = 0; i < hits.Length; i++)
+            int hitCount = Physics2D.Raycast(origin, Vector2.down, CreateLayerFilter(groundLayerMask), s_BossHitBuffer, 0.7f);
+            for (int i = 0; i < hitCount; i++)
             {
-                if (hits[i].collider != null && hits[i].collider.usedByEffector)
+                Collider2D col = s_BossHitBuffer[i].collider;
+                if (col != null && col.usedByEffector)
                 {
-                    StartCoroutine(TemporaryIgnorePlatformRoutine(hits[i].collider, duration));
+                    StartCoroutine(TemporaryIgnorePlatformRoutine(col, duration));
                 }
             }
         }
@@ -2143,15 +2154,20 @@ namespace CROW.Boss
 
         private bool HasClearShotToPlayer(Vector2 origin, Vector2 target, out RaycastHit2D blockingHit)
         {
-            RaycastHit2D[] hits = Physics2D.LinecastAll(origin, target, groundLayerMask);
-            for (int i = 0; i < hits.Length; i++)
+            Vector2 delta = target - origin;
+            float dist = delta.magnitude;
+            if (dist > 0.0001f)
             {
-                Collider2D col = hits[i].collider;
-                if (col == null || col.isTrigger || col.usedByEffector) continue;
-                if (col == bodyCollider || col == frontShieldCollider) continue;
+                int hitCount = Physics2D.Raycast(origin, delta / dist, CreateLayerFilter(groundLayerMask), s_BossHitBuffer, dist);
+                for (int i = 0; i < hitCount; i++)
+                {
+                    Collider2D col = s_BossHitBuffer[i].collider;
+                    if (col == null || col.isTrigger || col.usedByEffector) continue;
+                    if (col == bodyCollider || col == frontShieldCollider) continue;
 
-                blockingHit = hits[i];
-                return false;
+                    blockingHit = s_BossHitBuffer[i];
+                    return false;
+                }
             }
 
             blockingHit = default;
@@ -2205,14 +2221,18 @@ namespace CROW.Boss
                     groundLayerMask = gLayer != -1 ? (1 << gLayer) : LayerMask.GetMask("Ground", "Default");
                 }
 
-                Collider2D[] cols = Physics2D.OverlapAreaAll(
-                    new Vector2(arenaMinX - 2f, spawnPosition.y + 0.25f),
-                    new Vector2(arenaMaxX + 2f, spawnPosition.y + 11.5f),
-                    groundLayerMask);
+                Vector2 areaMin = new Vector2(arenaMinX - 2f, spawnPosition.y + 0.25f);
+                Vector2 areaMax = new Vector2(arenaMaxX + 2f, spawnPosition.y + 11.5f);
+                int colCount = Physics2D.OverlapBox(
+                    (areaMin + areaMax) * 0.5f,
+                    new Vector2(areaMax.x - areaMin.x, areaMax.y - areaMin.y),
+                    0f,
+                    CreateLayerFilter(groundLayerMask),
+                    s_BossColliderBuffer);
 
-                for (int i = 0; i < cols.Length; i++)
+                for (int i = 0; i < colCount; i++)
                 {
-                    Collider2D col = cols[i];
+                    Collider2D col = s_BossColliderBuffer[i];
                     if (col == null || !col.usedByEffector) continue;
                     Physics2D.IgnoreCollision(bodyCollider, col, true);
                     if (!berserkIgnoredPlatforms.Contains(col))
@@ -2291,10 +2311,10 @@ namespace CROW.Boss
                                    pos.y < spawnPosition.y - 0.1f || pos.y > arenaCeilingY;
                 if (!outOfBounds)
                 {
-                    Collider2D[] groundHits = Physics2D.OverlapCircleAll(pos, 0.22f, groundLayerMask);
-                    for (int i = 0; i < groundHits.Length; i++)
+                    int groundHitCount = Physics2D.OverlapCircle(pos, 0.22f, CreateLayerFilter(groundLayerMask), s_BossColliderBuffer);
+                    for (int i = 0; i < groundHitCount; i++)
                     {
-                        Collider2D col = groundHits[i];
+                        Collider2D col = s_BossColliderBuffer[i];
                         if (col == null || col.isTrigger || col.usedByEffector) continue;
                         if (col == bodyCollider || col == frontShieldCollider) continue;
                         outOfBounds = true;

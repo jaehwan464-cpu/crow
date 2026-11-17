@@ -78,6 +78,8 @@ namespace CROW.Environment
         private bool playerClearedArea;
         private Coroutine slideCoroutine;
 
+        public static int FloorUnlockVersion { get; private set; }
+
         public bool IsUnlocked => isUnlocked;
         public int RemainingEnemies => remainingEnemies;
         public int InitialEnemyCount => initialEnemyCount;
@@ -108,6 +110,7 @@ namespace CROW.Environment
             filterByFloorY = true;
             minFloorY = floorY - 0.6f;
             maxFloorY = floorY + heightSpan;
+            FloorUnlockVersion++;
             maxSectorX = sectorMaxX;
             isBossEntranceDoor = bossDoor;
             if (bossDoor)
@@ -164,12 +167,14 @@ namespace CROW.Environment
             {
                 s_AllDoors.Add(this);
             }
+            FloorUnlockVersion++;
             EnemyBase.OnEnemyDiedGlobal += HandleEnemyDied;
         }
 
         private void OnDisable()
         {
             s_AllDoors.Remove(this);
+            FloorUnlockVersion++;
             EnemyBase.OnEnemyDiedGlobal -= HandleEnemyDied;
         }
 
@@ -287,6 +292,7 @@ namespace CROW.Environment
         {
             if (isUnlocked) return;
             isUnlocked = true;
+            FloorUnlockVersion++;
 
             // 1. 단단한 충돌체 비활성화 (플레이어 통과 허용)
             if (solidCollider != null)
@@ -449,6 +455,7 @@ namespace CROW.Environment
             }
 
             isUnlocked = false;
+            FloorUnlockVersion++;
             playerClearedArea = false;
 
             Transform targetTransform = doorPanelTransform != null ? doorPanelTransform : (doorPanelRenderer != null ? doorPanelRenderer.transform : null);

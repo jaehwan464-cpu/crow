@@ -166,6 +166,13 @@ namespace CROW.Enemy
                 return;
             }
 
+            if (TickSleepOnLockedFloor())
+            {
+                targetVelocityX = 0f;
+                SetState(EnemyState.Idle);
+                return;
+            }
+
             bool seesPlayer = CanSeePlayer(detectRangeFront, detectRangeBack);
             bool hasTarget = UpdateTargetMemory(seesPlayer);
 
@@ -258,7 +265,7 @@ namespace CROW.Enemy
 
         private void FixedUpdate()
         {
-            if (IsDead) return;
+            if (IsDead || IsFloorSleeping) return;
 
             UpdateStairCollisions();
             ApplyMovementPhysics(targetVelocityX);
@@ -272,7 +279,8 @@ namespace CROW.Enemy
             FindPlayerIfNeeded();
             if (playerTransform == null) return;
 
-            PlayerMovement pm = playerTransform.GetComponent<PlayerMovement>();
+            if (cachedPlayerMovement == null) cachedPlayerMovement = playerTransform.GetComponent<PlayerMovement>();
+            PlayerMovement pm = cachedPlayerMovement;
             if (pm == null) return;
 
             PlayerDodge pd = pm.GetComponent<PlayerDodge>();

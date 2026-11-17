@@ -237,7 +237,7 @@ namespace CROW.Enemy
 
         private void Update()
         {
-            if (enemyBase == null) return;
+            if (enemyBase == null || enemyBase.IsFloorSleeping) return;
 
             EnemyState state = enemyBase.CurrentState;
 
