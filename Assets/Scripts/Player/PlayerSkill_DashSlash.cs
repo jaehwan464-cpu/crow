@@ -445,6 +445,10 @@ namespace CROW.Player
                 HandleDashArrival(targetPos, aimDir, killCount, hitCount);
             }
 
+            if (playerAttack != null)
+            {
+                playerAttack.PlayDashSlashVfx(aimDir, aimAngle, 1.28f);
+            }
             SpawnDashPathAfterimages(startFeet, (Vector2)transform.position, aimDir);
         }
 
@@ -798,13 +802,13 @@ namespace CROW.Player
             if (!Application.isPlaying) return;
 
             float pathLength = Vector2.Distance(startFeet, endFeet);
-            if (pathLength < 0.25f) return;
-
-            Vector2 dir = (endFeet - startFeet) / pathLength;
-            Vector2 perp = new Vector2(-dir.y, dir.x);
+            Vector2 normAim = aimDir.sqrMagnitude > 0.001f ? aimDir.normalized : Vector2.right;
+            Vector2 dir = pathLength >= 0.10f ? (endFeet - startFeet) / pathLength : normAim;
+            Vector2 perp = new Vector2(-normAim.y, normAim.x);
             Vector2 startCenter = startFeet + Vector2.up * PlayerCenterOffsetY;
             Vector2 endCenter = endFeet + Vector2.up * PlayerCenterOffsetY;
-            Vector2 strikeCenter = endCenter + dir * 0.82f;
+            Vector2 beamStart = pathLength >= 0.25f ? startCenter : endCenter - normAim * 0.45f;
+            Vector2 strikeCenter = endCenter + normAim * 0.85f;
 
             Color accent = playerVisualFeedback != null ? playerVisualFeedback.ActiveAccentColor : new Color(0.15f, 0.90f, 1f, 1f);
             Color hotAccent = Color.Lerp(accent, Color.white, 0.60f);
@@ -826,13 +830,20 @@ namespace CROW.Player
 
             int baseSort = playerSpriteRenderer != null ? playerSpriteRenderer.sortingOrder : 10;
             int sortLayerId = playerSpriteRenderer != null ? playerSpriteRenderer.sortingLayerID : 0;
-            bool flipX = Mathf.Abs(aimDir.x) > 0.05f ? aimDir.x < 0f : (playerSpriteRenderer != null && playerSpriteRenderer.flipX);
+            bool flipX = Mathf.Abs(normAim.x) > 0.05f ? normAim.x < 0f : (playerSpriteRenderer != null && playerSpriteRenderer.flipX);
+            float ghostAngle = flipX
+                ? Mathf.Atan2(-normAim.y, -normAim.x) * Mathf.Rad2Deg
+                : Mathf.Atan2(normAim.y, normAim.x) * Mathf.Rad2Deg;
+            Quaternion ghostRot = Quaternion.Euler(0f, 0f, ghostAngle);
+            Vector3 chestOffset = ghostRot * new Vector3(0f, PlayerCenterOffsetY, 0f);
 
-            // 1. Spaced Silhouette Afterimages (distinct readable phantoms: faint at start -> vivid near arrival)
+            // 1. Spaced Silhouette Afterimages (distinct readable phantoms rotated cleanly around chest center along aimDir)
             int activeGhostCount = 0;
             if (playerSpriteRenderer != null && playerSpriteRenderer.sprite != null)
             {
-                activeGhostCount = Mathf.Clamp(Mathf.RoundToInt(pathLength / 1.05f), 3, MaxPathGhosts);
+                activeGhostCount = pathLength >= 0.25f
+                    ? Mathf.Clamp(Mathf.RoundToInt(pathLength / 1.05f), 3, MaxPathGhosts)
+                    : 1;
                 Sprite ghostSprite = playerSpriteRenderer.sprite;
                 Material ghostMat = playerSpriteRenderer.sharedMaterial;
                 Color linAccent = accent.linear;
@@ -840,13 +851,15 @@ namespace CROW.Player
                 for (int i = 0; i < activeGhostCount; i++)
                 {
                     float t = activeGhostCount > 1 ? (float)i / (activeGhostCount - 1) : 1f;
-                    float pathU = Mathf.Lerp(0.02f, 0.84f, t);
+                    float pathU = activeGhostCount > 1 ? Mathf.Lerp(0.02f, 0.84f, t) : 0.35f;
+                    Vector2 beamPos = Vector2.Lerp(beamStart, endCenter, pathU);
 
                     GhostSlot ghost = bundle.ghosts[i];
                     ghost.obj.SetActive(true);
+                    ghost.obj.transform.rotation = ghostRot;
                     ghost.obj.transform.position = new Vector3(
-                        Mathf.Lerp(startFeet.x, endFeet.x, pathU),
-                        Mathf.Lerp(startFeet.y, endFeet.y, pathU),
+                        beamPos.x - chestOffset.x,
+                        beamPos.y - chestOffset.y,
                         transform.position.z + 0.01f * (activeGhostCount - i)
                     );
 
@@ -887,7 +900,7 @@ namespace CROW.Player
             for (int i = 0; i < 6; i++)
             {
                 float u = i / 5f;
-                Vector2 pt = Vector2.Lerp(startCenter, strikeCenter, u);
+                Vector2 pt = Vector2.Lerp(beamStart, strikeCenter, u);
                 mainBeam.lr.SetPosition(i, new Vector3(pt.x, pt.y, -0.05f));
             }
 
@@ -901,7 +914,7 @@ namespace CROW.Player
             for (int i = 0; i < 6; i++)
             {
                 float u = i / 5f;
-                Vector2 pt = Vector2.Lerp(startCenter, strikeCenter, u);
+                Vector2 pt = Vector2.Lerp(beamStart, strikeCenter, u);
                 coreBeam.lr.SetPosition(i, new Vector3(pt.x, pt.y, -0.06f));
             }
 
@@ -910,8 +923,8 @@ namespace CROW.Player
             {
                 float sideSign = sIdx == 0 ? -1f : 1f;
                 float offset = sideSign * 0.27f;
-                Vector2 sPt = Vector2.Lerp(startCenter, strikeCenter, sideSign > 0 ? 0.16f : 0.24f) + perp * offset;
-                Vector2 ePt = strikeCenter + dir * 0.32f + perp * (offset * 0.42f);
+                Vector2 sPt = Vector2.Lerp(beamStart, strikeCenter, sideSign > 0 ? 0.16f : 0.24f) + perp * offset;
+                Vector2 ePt = strikeCenter + normAim * 0.32f + perp * (offset * 0.42f);
 
                 RibbonSlot side = bundle.ribbons[2 + sIdx];
                 side.lr.sortingLayerID = sortLayerId;
@@ -928,7 +941,7 @@ namespace CROW.Player
             for (int cIdx = 0; cIdx < 2; cIdx++)
             {
                 float angDeg = cIdx == 0 ? 32f : -32f;
-                Vector2 rotDir = Quaternion.Euler(0f, 0f, angDeg) * dir;
+                Vector2 rotDir = Quaternion.Euler(0f, 0f, angDeg) * normAim;
 
                 RibbonSlot cross = bundle.ribbons[4 + cIdx];
                 cross.lr.sortingLayerID = sortLayerId;
@@ -944,7 +957,7 @@ namespace CROW.Player
             }
 
             // Arrival-weighted spark bursts ahead of CROW
-            CROW.Combat.Hitbox.SpawnSparkEffect(Vector2.Lerp(startCenter, strikeCenter, 0.72f), accent, 0.38f, 0.12f);
+            CROW.Combat.Hitbox.SpawnSparkEffect(Vector2.Lerp(beamStart, strikeCenter, 0.72f), accent, 0.38f, 0.12f);
             CROW.Combat.Hitbox.SpawnSparkEffect(strikeCenter, hotAccent, 0.52f, 0.16f);
 
             bundle.routine = StartCoroutine(AnimateDashPathRoutine(bundle));

@@ -349,24 +349,12 @@ def build_dash_slash_sheet(crow_dir):
         canvas = ground_frame_to_row(canvas, target_row=62)
 
         if vfx == "issen":
-            body_snap = canvas.copy()
-            apply_afterimage_and_speed_lines(canvas, body_snap)
-            draw_issen_flashy_slash_vfx(canvas, body_snap, fist_x, y_line=int(round(fist_y + delta_y)))
-            # Keep outstretched horizontal sword & gloved fist razor-crisp on top of inner arc glow
-            draw_diagonal_2_1_katana(
-                canvas,
-                fist_x,
-                fist_y + delta_y,
-                mode=kat_mode,
-                blade_steps=kat_steps,
-                handle_steps=2,
-                bright_glove=bright_glv,
-            )
-        elif vfx == "streaks":
-            body_snap = canvas.copy()
-            draw_dash_flashy_sweep_follow_vfx(canvas, body_snap, y_line=int(round(welded_sh_y + delta_y + 2)))
-        elif vfx == "embers":
-            draw_f3_residual_embers(canvas)
+            # Keep CROW's crisp body & outstretched katana + subtle 1px blade-tip flash ONLY
+            # (360-degree rotatable SlashVfx handles directional crescent waves in-game along clicked aimDir!)
+            tx = int(round(fist_x + 22))
+            ty = int(round(fist_y + delta_y))
+            for ox, oy, col in [(1, -1, WHITE), (2, 0, NEON_CYAN), (1, 1, ICE_CYAN)]:
+                _put_vfx(canvas, tx + ox, ty + oy, col, keep_brighter=False)
         elif vfx == "glint":
             draw_sheath_glint_vfx(canvas, pelvis_x + 7.5, hip_y + delta_y - 4.0)
 
@@ -401,9 +389,9 @@ def build_dash_slash_sheet(crow_dir):
     draw = ImageDraw.Draw(prev)
 
     badge_specs = [
-        ("F1 Issen Cut",     "Crescent + Shreds",    "Starburst + 2x Ghost"),
-        ("F2 Sweep Finish",  "Shatter Arc + Tears",  "Back 0° | Star Sparks"),
-        ("F3 Compact Align", "2:1 180° | T+18 H-14", "Knee+34/-44 | Embers"),
+        ("F1 Issen Cut",     "Body-Only Lunge",      "360 VFX in Runtime"),
+        ("F2 Sweep Finish",  "Body-Only Follow",     "Back 0° Blade"),
+        ("F3 Compact Align", "2:1 180° | T+18 H-14", "Knee+34/-44"),
         ("F4 Snap Sheath",   "Sheathed | T+10 H-8",  "Agile Knees | 3x3 Glint"),
     ]
 

@@ -305,19 +305,17 @@ namespace CROW.Player
 
             {
 
-                // 계단 등판 중이거나, 계단 상단에서 하강 진입 중이거나, 일방통행 발판 위에서 하향 낙하하려는 경우 회피 차단
+                // 계단 등판 중이거나, 계단 상단에서 하강 진입 중인 경우에만 회피 차단 (일반 지면 및 일방통행 발판 위에서는 A/D + S 회피 우선)
 
-                bool isInteractingWithStairsOrPlatform = playerMovement != null &&
+                bool isDescendingOrClimbingStairs = playerMovement != null &&
 
                     (playerMovement.IsClimbingStairs ||
 
-                     playerMovement.CanDescendStair(moveInput.x) ||
-
-                     playerMovement.IsStandingOnOneWayPlatform());
+                     playerMovement.CanDescendStair(moveInput.x));
 
 
 
-                if (!isInteractingWithStairsOrPlatform)
+                if (!isDescendingOrClimbingStairs)
 
                 {
 
@@ -342,6 +340,12 @@ namespace CROW.Player
             if (playerDashSkill == null) playerDashSkill = GetComponent<PlayerSkill_DashSlash>();
 
             if (playerDashSkill != null && (playerDashSkill.IsAiming || playerDashSkill.IsPostDelay)) return;
+
+            if (playerMovement != null && playerMovement.IsWallSliding)
+            {
+                playerMovement.DetachFromWall(0.25f);
+                return;
+            }
 
             dodgeBufferCounter = dodgeBufferTime;
 

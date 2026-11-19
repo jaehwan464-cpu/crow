@@ -26,24 +26,52 @@ namespace CROW.Player
         [SerializeField] private Vector2 groundCheckSize = new Vector2(0.56f, 0.12f);
         [SerializeField] private LayerMask groundLayer;
 
+        [Header("Wall Slide & Wall Jump Settings")]
+        [SerializeField] private float wallCheckDistance = 0.12f;
+        [SerializeField] private float wallSlideMaxFallSpeed = 3.2f;
+        [SerializeField] private Vector2 wallJumpVelocity = new Vector2(11.5f, 15.5f);
+        [SerializeField] private float wallJumpControlLockDuration = 0.16f;
+        [SerializeField] private float wallCoyoteTime = 0.12f;
+
+        [Header("Wall Jump Ghost Settings")]
+        [SerializeField] private float wallJumpGhostDuration = 0.24f;
+        [SerializeField] private float wallJumpGhostInterval = 0.045f;
+        [SerializeField] private float wallJumpGhostLifetime = 0.2f;
+        [SerializeField] private float wallJumpGhostAlpha = 0.45f;
+        [SerializeField] private Color wallJumpGhostTintColor = new Color(0.65f, 0.95f, 1f, 0.45f);
+
         [Header("Stun & Wall Splat Settings")]
         [SerializeField] private float wallSplatStunBonus = 0.5f;
+
+        [Header("Crouch Settings")]
+        [SerializeField] private float crouchColliderHeight = 0.88f;
+        [SerializeField] private float crouchHurtboxHeight = 0.92f;
         #endregion
 
         #region Internal Components & Cache
         private Rigidbody2D rb;
         private BoxCollider2D bodyCollider;
+        private BoxCollider2D hurtboxCollider;
         private KnockbackReceiver knockbackReceiver;
         private PlayerSkill_DashSlash dashSkill;
+        private PlayerAttack playerAttack;
+        private PlayerDodge playerDodge;
+        private PlayerVisualFeedback visualFeedback;
         private Animator animator;
         private SpriteRenderer spriteRenderer;
         private CROW_Controls controls;
         private StairPlatform[] sceneStairs;
+        private bool colliderMetricsCached;
+        private Vector2 standingBodySize;
+        private Vector2 standingBodyOffset;
+        private Vector2 standingHurtboxSize;
+        private Vector2 standingHurtboxOffset;
 
         private readonly List<Collider2D> droppedPlatforms = new List<Collider2D>(8);
         private static readonly Collider2D[] OverlapResults = new Collider2D[16];
         private static readonly RaycastHit2D[] s_GroundNormalBuffer = new RaycastHit2D[16];
         private static readonly RaycastHit2D[] s_SnapBuffer = new RaycastHit2D[16];
+        private static readonly RaycastHit2D[] s_WallHitBuffer = new RaycastHit2D[16];
 
         private Vector3 spawnPosition;
         private float defaultGravityScale = 3.5f;
@@ -55,11 +83,21 @@ namespace CROW.Player
         private float jumpBufferCounter;
         private float dropThroughTimer;
         private float stairEngageGraceTimer;
+        private int wallContactDir;
+        private int lastWallDir;
+        private bool isWallSliding;
+        private bool isWallJumpingAirborne;
+        private float wallCoyoteTimer;
+        private float wallJumpLockTimer;
+        private float wallReleaseLockTimer;
+        private float wallJumpGhostRemaining;
+        private float wallJumpGhostTimer;
 
         private StairPlatform activeStair;
         private bool stairClimbEngaged => activeStair != null;
         private bool isGrounded;
         private bool isJumping;
+        private bool isCrouching;
 
         private bool canMove = true;
         private bool canJump = true;
@@ -74,6 +112,8 @@ namespace CROW.Player
 
         #region Public API
         public bool IsGrounded => isGrounded;
+        public bool IsCrouching => isCrouching;
+        public bool IsWallSliding => isWallSliding;
         public bool IsClimbingStairs => activeStair != null;
         public StairPlatform ActiveStair => activeStair;
         public bool IsDashing { get; set; }
@@ -263,7 +303,17 @@ namespace CROW.Player
             stairEngageGraceTimer = 0f;
             coyoteTimeCounter = 0f;
             jumpBufferCounter = 0f;
+            wallContactDir = 0;
+            lastWallDir = 0;
+            isWallSliding = false;
+            isWallJumpingAirborne = false;
+            wallCoyoteTimer = 0f;
+            wallJumpLockTimer = 0f;
+            wallReleaseLockTimer = 0f;
+            wallJumpGhostRemaining = 0f;
+            wallJumpGhostTimer = 0f;
             isJumping = false;
+            SetCrouchState(false);
             IsDashing = false;
             IsStaggered = false;
             IsInputBlocked = false;
@@ -348,6 +398,7 @@ namespace CROW.Player
             }
 
             ClearStun();
+            SetCrouchState(false);
             RestoreDroppedPlatforms();
             if (rb != null && !IsDashing)
             {
@@ -373,19 +424,26 @@ namespace CROW.Player
                 verticalInput = 0f;
                 coyoteTimeCounter = 0f;
                 jumpBufferCounter = 0f;
+                SetCrouchState(false);
                 UpdateAnimationSync();
                 return;
             }
 
             ReadInput();
             UpdateTimers();
-            UpdateAnimationSync();
+            UpdateWallJumpGhostTrail();
 
-            // S키 입력 시 하향 관통 (계단/발판 낙하)
-            if (!IsDashing && !IsStaggered && verticalInput < -0.5f && dropThroughTimer <= 0f)
+            // 단독 S키 입력 시 발판/계단 위면 하향 관통, 일반 지면이면 웅크리기(Crouch)
+            // 방향키(A/D)와 함께 S를 누른 경우에는 회피(Dodge)에 우선권을 부여한다.
+            bool isHoldingHorizontal = Mathf.Abs(horizontalInput) > 0.1f;
+            bool droppedThisFrame = false;
+            if (!IsDashing && !IsStaggered && !isHoldingHorizontal && verticalInput < -0.5f && dropThroughTimer <= 0f)
             {
-                TryTriggerDropThrough();
+                droppedThisFrame = TryTriggerDropThrough();
             }
+
+            UpdateCrouchState(droppedThisFrame);
+            UpdateAnimationSync();
         }
 
         private void UpdateAnimationSync()
@@ -393,16 +451,20 @@ namespace CROW.Player
             if (animator != null)
             {
                 float speed = rb != null ? Mathf.Abs(rb.linearVelocity.x) : Mathf.Abs(horizontalInput * moveSpeed);
-                if (!canMove || isStunned) speed = 0f;
+                if (!canMove || isStunned || isCrouching) speed = 0f;
                 animator.SetFloat("Speed", speed);
                 animator.SetBool("IsGrounded", isGrounded);
-                animator.SetBool("MoveInput", Mathf.Abs(horizontalInput) > 0.1f);
+                animator.SetBool("MoveInput", !isCrouching && Mathf.Abs(horizontalInput) > 0.1f);
+                animator.SetBool("IsWallSliding", isWallSliding);
+                animator.SetBool("IsCrouching", isCrouching);
             }
 
             if (spriteRenderer != null)
             {
                 bool isLockedFacingState = animator != null && (
                     animator.GetCurrentAnimatorStateInfo(0).IsName("CROW_Slide") ||
+                    animator.GetCurrentAnimatorStateInfo(0).IsName("CROW_WallSlide") ||
+                    animator.GetCurrentAnimatorStateInfo(0).IsName("CROW_WallJump") ||
                     animator.GetCurrentAnimatorStateInfo(0).IsName("CROW_Death") ||
                     animator.GetCurrentAnimatorStateInfo(0).IsName("CROW_DashSlash") ||
                     animator.GetCurrentAnimatorStateInfo(0).IsName("CROW_Slash_1") ||
@@ -531,7 +593,11 @@ namespace CROW.Player
 
         private void FixedUpdate()
         {
-            if (IsDashing) return;
+            if (IsDashing)
+            {
+                isWallSliding = false;
+                return;
+            }
 
             bool wasGrounded = isGrounded;
             UpdateStairsAndPlatforms();
@@ -545,10 +611,12 @@ namespace CROW.Player
 
             if (IsStaggered || (knockbackReceiver != null && knockbackReceiver.IsKnockedBack))
             {
+                isWallSliding = false;
                 rb.gravityScale = defaultGravityScale;
                 return;
             }
 
+            UpdateWallSlide();
             HandleMovement();
             HandleJump();
         }
@@ -561,7 +629,7 @@ namespace CROW.Player
             horizontalInput = Mathf.Abs(raw.x) > 0.1f ? Mathf.Sign(raw.x) : 0f;
             verticalInput = Mathf.Abs(raw.y) > 0.1f ? Mathf.Sign(raw.y) : 0f;
 
-            if (Mathf.Abs(horizontalInput) > 0.01f)
+            if (wallJumpLockTimer <= 0f && !isWallSliding && Mathf.Abs(horizontalInput) > 0.01f)
             {
                 facingDirection = Mathf.Sign(horizontalInput);
             }
@@ -570,6 +638,9 @@ namespace CROW.Player
         private void UpdateTimers()
         {
             if (stairEngageGraceTimer > 0f) stairEngageGraceTimer -= Time.deltaTime;
+            if (wallJumpLockTimer > 0f) wallJumpLockTimer = Mathf.Max(0f, wallJumpLockTimer - Time.deltaTime);
+            if (wallReleaseLockTimer > 0f) wallReleaseLockTimer = Mathf.Max(0f, wallReleaseLockTimer - Time.deltaTime);
+            if (wallCoyoteTimer > 0f) wallCoyoteTimer = Mathf.Max(0f, wallCoyoteTimer - Time.deltaTime);
 
             if (dropThroughTimer > 0f)
             {
@@ -582,8 +653,17 @@ namespace CROW.Player
                 }
             }
 
-            if (isGrounded) coyoteTimeCounter = coyoteTime;
-            else coyoteTimeCounter -= Time.deltaTime;
+            if (isGrounded)
+            {
+                coyoteTimeCounter = coyoteTime;
+                wallCoyoteTimer = 0f;
+                wallJumpLockTimer = 0f;
+                isWallJumpingAirborne = false;
+            }
+            else
+            {
+                coyoteTimeCounter -= Time.deltaTime;
+            }
 
             if (jumpBufferCounter > 0f) jumpBufferCounter -= Time.deltaTime;
         }
@@ -615,8 +695,8 @@ namespace CROW.Player
                 Vector2 slopeNormal = GetGroundNormal();
                 bool onSlope = slopeNormal.y < 0.995f && slopeNormal.y > 0.7f;
 
-                // 정지 시 (Zero-Slide: 미끄러짐 완전 차단)
-                if (Mathf.Abs(effectiveHorizontal) < 0.01f)
+                // 정지 또는 웅크리기 시 (Zero-Slide: 미끄러짐 완전 차단)
+                if (isCrouching || Mathf.Abs(effectiveHorizontal) < 0.01f)
                 {
                     rb.gravityScale = onSlope ? 0f : defaultGravityScale;
                     rb.linearVelocity = onSlope ? Vector2.zero : new Vector2(0f, Mathf.Min(rb.linearVelocity.y, 0f));
@@ -629,8 +709,21 @@ namespace CROW.Player
                 return;
             }
 
-            // 공중 이동
             rb.gravityScale = defaultGravityScale;
+
+            if (isWallSliding)
+            {
+                rb.linearVelocity = new Vector2(0f, Mathf.Max(rb.linearVelocity.y, -wallSlideMaxFallSpeed));
+                return;
+            }
+
+            if (wallJumpLockTimer > 0f)
+            {
+                // 벽 점프 초기 구간에는 벽 반동 수평 추진력을 보존 (착지/공중제어 전환 전)
+                return;
+            }
+
+            // 공중 이동
             rb.linearVelocity = new Vector2(effectiveHorizontal * currentMoveSpeed, rb.linearVelocity.y);
         }
 
@@ -638,14 +731,199 @@ namespace CROW.Player
         {
             if (!canJump || isStunned) return;
 
+            // 공중에서 벽에 붙어있거나 막 떨어진 직후(wallCoyote) 점프 입력 시 코요테 타임보다 벽 점프 우선
+            if (jumpBufferCounter > 0f && !isGrounded && (isWallSliding || wallCoyoteTimer > 0f) && lastWallDir != 0)
+            {
+                int kickWallDir = isWallSliding ? wallContactDir : lastWallDir;
+                if (kickWallDir != 0)
+                {
+                    ExecuteWallJump(kickWallDir);
+                    return;
+                }
+            }
+
             if (jumpBufferCounter > 0f && coyoteTimeCounter > 0f)
             {
+                if (isCrouching && !CanStandUp())
+                {
+                    return;
+                }
+
+                SetCrouchState(false);
                 rb.gravityScale = defaultGravityScale;
                 rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce);
                 jumpBufferCounter = 0f;
                 coyoteTimeCounter = 0f;
                 isJumping = true;
+                return;
             }
+        }
+
+        private void ExecuteWallJump(int kickWallDir)
+        {
+            float jumpDir = -kickWallDir;
+            isWallSliding = false;
+            isWallJumpingAirborne = true;
+            wallCoyoteTimer = 0f;
+            coyoteTimeCounter = 0f;
+            jumpBufferCounter = 0f;
+            isJumping = true;
+            facingDirection = jumpDir;
+            wallJumpLockTimer = wallJumpControlLockDuration;
+
+            rb.gravityScale = defaultGravityScale;
+            rb.linearVelocity = new Vector2(jumpDir * wallJumpVelocity.x, wallJumpVelocity.y);
+
+            EnsureComponents();
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.flipX = facingDirection < 0f;
+            }
+            if (animator != null)
+            {
+                animator.SetBool("IsWallSliding", false);
+                animator.SetBool("IsGrounded", false);
+                animator.ResetTrigger("WallJump");
+                animator.SetTrigger("WallJump");
+                if (animator.isActiveAndEnabled)
+                {
+                    animator.Update(0f);
+                }
+            }
+
+            // 회피(PlayerDodge)와 동일한 시안/액센트 잔상 트레일 시작
+            wallJumpGhostRemaining = wallJumpGhostDuration;
+            wallJumpGhostTimer = 0f;
+            SpawnWallJumpGhost();
+        }
+
+        public void DetachFromWall(float relockDelay = 0.25f)
+        {
+            isWallSliding = false;
+            isWallJumpingAirborne = false;
+            wallCoyoteTimer = 0f;
+            wallReleaseLockTimer = Mathf.Max(wallReleaseLockTimer, relockDelay);
+            if (animator != null)
+            {
+                animator.SetBool("IsWallSliding", false);
+            }
+        }
+
+        private void UpdateWallSlide()
+        {
+            wallContactDir = DetectWallContact();
+
+            bool hitOppositeWallAfterJump = isWallJumpingAirborne && wallContactDir != 0 && wallContactDir != lastWallDir;
+            if (hitOppositeWallAfterJump)
+            {
+                // 벽 점프로 반대편 벽에 도달하면 좁은 간격·상승 중이라도 즉시 락을 풀고 새 벽에 매달림
+                wallJumpLockTimer = 0f;
+                wallReleaseLockTimer = 0f;
+            }
+
+            if (isGrounded || IsDashing || stairClimbEngaged || isStunned || wallJumpLockTimer > 0f || wallReleaseLockTimer > 0f || wallContactDir == 0)
+            {
+                isWallSliding = false;
+                return;
+            }
+
+            // 방향키를 계속 누르고 있지 않아도 공중에서 벽에 닿아 있으면 붙은 상태 유지
+            // 단, 점프(Space) 외의 다른 조작키(벽 반대 방향키, 아래 S, 위 W)를 누르면 즉시 벽에서 떨어짐
+            bool pressingAwayFromWall = horizontalInput * wallContactDir < -0.1f;
+            bool pressingVerticalDetach = Mathf.Abs(verticalInput) > 0.5f;
+            if (pressingAwayFromWall || pressingVerticalDetach)
+            {
+                DetachFromWall(0.22f);
+                return;
+            }
+
+            bool fallingOrSlowAscent = rb != null && rb.linearVelocity.y <= 0.6f;
+            if (fallingOrSlowAscent || hitOppositeWallAfterJump)
+            {
+                isWallSliding = true;
+                isWallJumpingAirborne = false;
+                lastWallDir = wallContactDir;
+                wallCoyoteTimer = wallCoyoteTime;
+                coyoteTimeCounter = 0f;
+                facingDirection = wallContactDir;
+                isJumping = false;
+                if (hitOppositeWallAfterJump && rb != null && rb.linearVelocity.y > 0f)
+                {
+                    rb.linearVelocity = new Vector2(0f, 0f);
+                }
+            }
+            else
+            {
+                isWallSliding = false;
+            }
+        }
+
+        private int DetectWallContact()
+        {
+            if (bodyCollider == null || groundLayer.value == 0) return 0;
+
+            Bounds b = bodyCollider.bounds;
+            Vector2 castSize = new Vector2(0.06f, Mathf.Max(0.4f, b.size.y * 0.65f));
+            Vector2 origin = b.center;
+
+            bool HasSolidWallOnSide(int dir)
+            {
+                int hitCount = Physics2D.BoxCastNonAlloc(origin, castSize, 0f, Vector2.right * dir, s_WallHitBuffer, b.extents.x + wallCheckDistance, groundLayer);
+                for (int i = 0; i < hitCount; i++)
+                {
+                    RaycastHit2D hit = s_WallHitBuffer[i];
+                    Collider2D col = hit.collider;
+                    if (col == null || col == bodyCollider || col.isTrigger || col.transform.IsChildOf(transform)) continue;
+                    if (col.usedByEffector || StairPlatform.IsStairCollider(col)) continue;
+                    if (Physics2D.GetIgnoreCollision(bodyCollider, col)) continue;
+                    if (Mathf.Abs(hit.normal.x) < 0.85f) continue;
+                    return true;
+                }
+                return false;
+            }
+
+            if (horizontalInput > 0.1f && HasSolidWallOnSide(1)) return 1;
+            if (horizontalInput < -0.1f && HasSolidWallOnSide(-1)) return -1;
+            if (HasSolidWallOnSide(1)) return 1;
+            if (HasSolidWallOnSide(-1)) return -1;
+            return 0;
+        }
+
+        private void UpdateWallJumpGhostTrail()
+        {
+            if (wallJumpGhostRemaining <= 0f) return;
+
+            if (isGrounded || IsDashing || isStunned || isWallSliding)
+            {
+                wallJumpGhostRemaining = 0f;
+                return;
+            }
+
+            float dt = Time.deltaTime;
+            wallJumpGhostRemaining -= dt;
+            wallJumpGhostTimer += dt;
+
+            if (wallJumpGhostTimer >= wallJumpGhostInterval)
+            {
+                wallJumpGhostTimer -= wallJumpGhostInterval;
+                SpawnWallJumpGhost();
+            }
+        }
+
+        private void SpawnWallJumpGhost()
+        {
+            EnsureComponents();
+            if (spriteRenderer == null || spriteRenderer.sprite == null) return;
+
+            Color accentColor = visualFeedback != null ? visualFeedback.ActiveAccentColor : wallJumpGhostTintColor;
+            Color silhouetteTint = Color.Lerp(accentColor, Color.white, 0.22f);
+            DodgeGhostFadeVfx.SpawnSprite(
+                spriteRenderer,
+                accentColor,
+                silhouetteTint,
+                wallJumpGhostAlpha,
+                wallJumpGhostLifetime
+            );
         }
 
         private IEnumerator StunRoutine(float duration, bool enableWallSplatBonus)
@@ -653,6 +931,8 @@ namespace CROW.Player
             isStunned = true;
             canMove = false;
             canJump = false;
+            isWallSliding = false;
+            wallJumpGhostRemaining = 0f;
             allowWallSplatStunBonus = enableWallSplatBonus;
             stunTimer = duration;
 
@@ -925,9 +1205,99 @@ namespace CROW.Player
             }
         }
 
-        private void TryTriggerDropThrough()
+        private void UpdateCrouchState(bool droppedThisFrame)
         {
-            if (bodyCollider == null) return;
+            bool isDodging = playerDodge != null && playerDodge.IsDodging;
+            bool isAttacking = playerAttack != null && playerAttack.IsAttacking;
+
+            if (droppedThisFrame || dropThroughTimer > 0f || !isGrounded || isJumping ||
+                IsDashing || IsStaggered || isStunned || isWallSliding || isDodging || isAttacking)
+            {
+                if (isCrouching)
+                {
+                    SetCrouchState(false);
+                }
+                return;
+            }
+
+            bool isHoldingHorizontal = Mathf.Abs(horizontalInput) > 0.1f;
+            bool wantsCrouch = verticalInput < -0.5f && !isHoldingHorizontal && !IsStandingOnOneWayPlatform() && !CanDescendStair(horizontalInput);
+            if (wantsCrouch)
+            {
+                SetCrouchState(true);
+            }
+            else if (isCrouching && CanStandUp())
+            {
+                SetCrouchState(false);
+            }
+        }
+
+        private void SetCrouchState(bool crouched)
+        {
+            if (isCrouching == crouched) return;
+            isCrouching = crouched;
+
+            EnsureComponents();
+            if (!colliderMetricsCached) return;
+
+            if (bodyCollider != null)
+            {
+                if (crouched)
+                {
+                    float targetH = Mathf.Clamp(crouchColliderHeight, 0.3f, standingBodySize.y);
+                    float bottomY = standingBodyOffset.y - standingBodySize.y * 0.5f;
+                    bodyCollider.size = new Vector2(standingBodySize.x, targetH);
+                    bodyCollider.offset = new Vector2(standingBodyOffset.x, bottomY + targetH * 0.5f);
+                }
+                else
+                {
+                    bodyCollider.size = standingBodySize;
+                    bodyCollider.offset = standingBodyOffset;
+                }
+            }
+
+            if (hurtboxCollider != null)
+            {
+                if (crouched)
+                {
+                    float targetH = Mathf.Clamp(crouchHurtboxHeight, 0.3f, standingHurtboxSize.y);
+                    float bottomY = standingHurtboxOffset.y - standingHurtboxSize.y * 0.5f;
+                    hurtboxCollider.size = new Vector2(standingHurtboxSize.x, targetH);
+                    hurtboxCollider.offset = new Vector2(standingHurtboxOffset.x, bottomY + targetH * 0.5f);
+                }
+                else
+                {
+                    hurtboxCollider.size = standingHurtboxSize;
+                    hurtboxCollider.offset = standingHurtboxOffset;
+                }
+            }
+        }
+
+        private bool CanStandUp()
+        {
+            if (!colliderMetricsCached || bodyCollider == null) return true;
+            float crouchTop = (bodyCollider.offset.y + bodyCollider.size.y * 0.5f);
+            float standTop = (standingBodyOffset.y + standingBodySize.y * 0.5f);
+            float clearanceH = standTop - crouchTop;
+            if (clearanceH <= 0.02f) return true;
+
+            Vector2 center = (Vector2)transform.position + new Vector2(standingBodyOffset.x, crouchTop + clearanceH * 0.5f);
+            Vector2 size = new Vector2(Mathf.Max(0.2f, standingBodySize.x - 0.06f), Mathf.Max(0.04f, clearanceH - 0.04f));
+            int count = Physics2D.OverlapBox(center, size, 0f, ContactFilter2D.noFilter, OverlapResults);
+            for (int i = 0; i < count; i++)
+            {
+                Collider2D col = OverlapResults[i];
+                if (col == null || col == bodyCollider || col.isTrigger || col.transform.IsChildOf(transform)) continue;
+                if (((1 << col.gameObject.layer) & groundLayer.value) == 0) continue;
+                if (col.usedByEffector) continue; // 일방통행 발판/계단은 위에서 머리를 막지 않음
+                return false;
+            }
+            return true;
+        }
+
+        private bool TryTriggerDropThrough()
+        {
+            if (bodyCollider == null) return false;
 
             Vector2 scanCenter = (Vector2)transform.position + new Vector2(0f, 0.02f);
             Vector2 directScanSize = new Vector2(bodyCollider.size.x + 0.06f, 0.4f);
@@ -955,7 +1325,7 @@ namespace CROW.Player
                 }
             }
 
-            if (!foundDropTarget) return;
+            if (!foundDropTarget) return false;
 
             // 인접 발판도 함께 무시
             Vector2 adjacentScanSize = new Vector2(bodyCollider.size.x + 2.5f, 0.4f);
@@ -977,9 +1347,11 @@ namespace CROW.Player
 
             isGrounded = false;
             isJumping = false;
+            SetCrouchState(false);
             coyoteTimeCounter = 0f;
             rb.gravityScale = defaultGravityScale;
             rb.linearVelocity = new Vector2(rb.linearVelocity.x, Mathf.Min(rb.linearVelocity.y, -4f));
+            return true;
         }
 
         private void IgnorePlatformTemporarily(Collider2D platformCol)
@@ -1120,12 +1492,31 @@ namespace CROW.Player
             if (bodyCollider == null) bodyCollider = GetComponent<BoxCollider2D>();
             if (knockbackReceiver == null) knockbackReceiver = GetComponent<KnockbackReceiver>();
             if (dashSkill == null) dashSkill = GetComponent<PlayerSkill_DashSlash>();
+            if (playerAttack == null) playerAttack = GetComponent<PlayerAttack>();
+            if (playerDodge == null) playerDodge = GetComponent<PlayerDodge>();
+            if (visualFeedback == null) visualFeedback = GetComponent<PlayerVisualFeedback>();
             if (animator == null) animator = GetComponent<Animator>() ?? GetComponentInChildren<Animator>();
             if (spriteRenderer == null) spriteRenderer = GetComponent<SpriteRenderer>() ?? GetComponentInChildren<SpriteRenderer>();
+            if (hurtboxCollider == null)
+            {
+                Transform hb = transform.Find("Hurtbox");
+                if (hb != null) hurtboxCollider = hb.GetComponent<BoxCollider2D>();
+            }
             if (groundCheckPoint == null)
             {
                 Transform gc = transform.Find("GroundCheck");
                 if (gc != null) groundCheckPoint = gc;
+            }
+            if (!colliderMetricsCached && bodyCollider != null)
+            {
+                standingBodySize = bodyCollider.size;
+                standingBodyOffset = bodyCollider.offset;
+                if (hurtboxCollider != null)
+                {
+                    standingHurtboxSize = hurtboxCollider.size;
+                    standingHurtboxOffset = hurtboxCollider.offset;
+                }
+                colliderMetricsCached = true;
             }
         }
 

@@ -379,17 +379,21 @@ namespace Crow.Editor
             MotionSpec wallSlideSpec = BuildMotionSpecs().First(m => m.name == "CROW_WallSlide");
             ConfigureAndSliceSheetFile(
                 Path.GetFullPath($"{SheetsFolder}/CROW_WallSlide.png"),
-                64f,
+                SheetPixelsPerUnit,
                 FrameSize,
-                new Vector2(0.5f, 0f)
+                new Vector2(0.5f, 2.0f / FrameSize)
             );
             AssetDatabase.Refresh();
 
-            UpdateSingleAnimationClip(wallSlideSpec);
+            var clips = new Dictionary<string, AnimationClip>
+            {
+                ["CROW_WallSlide"] = UpdateSingleAnimationClip(wallSlideSpec)
+            };
+            BuildOrUpdateAnimatorController(clips);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
 
-            string summary = "[CrowRigAndMotionBaker] Sliced CROW_WallSlide.png (192x64, 3x 64x64, PPU=64, Point, Uncompressed, pivot=(0.5, 0)) and updated CROW_WallSlide.anim (12 FPS, Loop=true) without modifying scene/animator/scripts.";
+            string summary = $"[CrowRigAndMotionBaker] Sliced CROW_WallSlide.png (192x64, 3x 64x64, PPU={SheetPixelsPerUnit}, Point, Uncompressed, pivot=(0.5, {2.0f / FrameSize:F5})), updated CROW_WallSlide.anim (12 FPS, Loop=true), and wired CROW_WallSlide into CROW_Animator.controller.";
             Debug.Log(summary);
             return summary;
         }
@@ -409,17 +413,55 @@ namespace Crow.Editor
             MotionSpec wallJumpSpec = BuildMotionSpecs().First(m => m.name == "CROW_WallJump");
             ConfigureAndSliceSheetFile(
                 Path.GetFullPath($"{SheetsFolder}/CROW_WallJump.png"),
-                64f,
+                SheetPixelsPerUnit,
                 FrameSize,
-                new Vector2(0.5f, 0f)
+                new Vector2(0.5f, 2.0f / FrameSize)
             );
             AssetDatabase.Refresh();
 
-            UpdateSingleAnimationClip(wallJumpSpec);
+            var clips = new Dictionary<string, AnimationClip>
+            {
+                ["CROW_WallJump"] = UpdateSingleAnimationClip(wallJumpSpec)
+            };
+            BuildOrUpdateAnimatorController(clips);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
 
-            string summary = "[CrowRigAndMotionBaker] Sliced CROW_WallJump.png (256x64, 4x 64x64, PPU=64, Point, Uncompressed, pivot=(0.5, 0)) and updated CROW_WallJump.anim (16 FPS, Loop=false) without modifying scene/animator/scripts.";
+            string summary = $"[CrowRigAndMotionBaker] Sliced CROW_WallJump.png (256x64, 4x 64x64, PPU={SheetPixelsPerUnit}, Point, Uncompressed, pivot=(0.5, {2.0f / FrameSize:F5})), updated CROW_WallJump.anim (16 FPS, Loop=false), and wired CROW_WallJump into CROW_Animator.controller.";
+            Debug.Log(summary);
+            return summary;
+        }
+
+        [MenuItem("Tools/CROW/Bake CROW_Crouch Only")]
+        public static void BakeCrouchOnlyMenu()
+        {
+            BakeCrouchOnly();
+        }
+
+        public static string BakeCrouchOnly()
+        {
+            EnsureFolder(SheetsFolder);
+            EnsureFolder(AnimationsFolder);
+            AssetDatabase.Refresh();
+
+            MotionSpec crouchSpec = BuildMotionSpecs().First(m => m.name == "CROW_Crouch");
+            ConfigureAndSliceSheetFile(
+                Path.GetFullPath($"{SheetsFolder}/CROW_Crouch.png"),
+                SheetPixelsPerUnit,
+                FrameSize,
+                new Vector2(0.5f, 2.0f / FrameSize)
+            );
+            AssetDatabase.Refresh();
+
+            var clips = new Dictionary<string, AnimationClip>
+            {
+                ["CROW_Crouch"] = UpdateSingleAnimationClip(crouchSpec)
+            };
+            BuildOrUpdateAnimatorController(clips);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+
+            string summary = $"[CrowRigAndMotionBaker] Sliced CROW_Crouch.png (128x64, 2x 64x64, PPU={SheetPixelsPerUnit}, Point, Uncompressed, pivot=(0.5, {2.0f / FrameSize:F5})), updated CROW_Crouch.anim (12 FPS, Loop=false), and wired CROW_Crouch into CROW_Animator.controller.";
             Debug.Log(summary);
             return summary;
         }
@@ -1272,6 +1314,15 @@ namespace Crow.Editor
                     fps = 16f,
                     frames = new PartPose[4]
                 },
+                new MotionSpec
+                {
+                    name = "CROW_Crouch",
+                    isCombat = false,
+                    isLoop = false,
+                    bakeFromRig = false,
+                    fps = 12f,
+                    frames = new PartPose[2]
+                },
 
                 // ⑦ CROW_Slash_2 (3 frames, 192x64 - Katana ZERO Upward 45 deg Diagonal Slash):
                 // F0: Instant explosive upward 45 deg slash with UpperArm + Forearm extended straight + upward cyan crescent smear
@@ -2079,8 +2130,21 @@ namespace Crow.Editor
             });
             controller.AddParameter("Dodge", AnimatorControllerParameterType.Trigger);
             controller.AddParameter("CancelDodge", AnimatorControllerParameterType.Trigger);
+            controller.AddParameter(new AnimatorControllerParameter
+            {
+                name = "IsWallSliding",
+                type = AnimatorControllerParameterType.Bool,
+                defaultBool = false
+            });
+            controller.AddParameter("WallJump", AnimatorControllerParameterType.Trigger);
+            controller.AddParameter(new AnimatorControllerParameter
+            {
+                name = "IsCrouching",
+                type = AnimatorControllerParameterType.Bool,
+                defaultBool = false
+            });
 
-            foreach (string reqClip in new[] { "CROW_Idle", "CROW_Run", "CROW_Air", "CROW_Slash_1", "CROW_Slash_Up", "CROW_Slash_Down", "CROW_DashSlash", "CROW_Death", "CROW_Slide" })
+            foreach (string reqClip in new[] { "CROW_Idle", "CROW_Run", "CROW_Air", "CROW_Slash_1", "CROW_Slash_Up", "CROW_Slash_Down", "CROW_DashSlash", "CROW_Death", "CROW_Slide", "CROW_WallSlide", "CROW_WallJump", "CROW_Crouch" })
             {
                 if (!clips.ContainsKey(reqClip) || clips[reqClip] == null)
                 {
@@ -2110,6 +2174,9 @@ namespace Crow.Editor
             var stDashSlash = AddState("CROW_DashSlash", "CROW_DashSlash", new Vector3(850, 140, 0));
             var stDeath = AddState("CROW_Death", "CROW_Death", new Vector3(60, -140, 0));
             var stSlide = AddState("CROW_Slide", "CROW_Slide", new Vector3(620, -140, 0));
+            var stWallSlide = AddState("CROW_WallSlide", "CROW_WallSlide", new Vector3(620, -240, 0));
+            var stWallJump = AddState("CROW_WallJump", "CROW_WallJump", new Vector3(390, -240, 0));
+            var stCrouch = AddState("CROW_Crouch", "CROW_Crouch", new Vector3(40, 0, 0));
 
             sm.defaultState = stIdle;
 
@@ -2143,6 +2210,26 @@ namespace Crow.Editor
             var tAirToIdle = AddImmediateTransition(stAir, stIdle);
             tAirToIdle.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
             tAirToIdle.AddCondition(AnimatorConditionMode.Less, 0.1f, "Speed");
+
+            var tIdleToCrouch = AddImmediateTransition(stIdle, stCrouch);
+            tIdleToCrouch.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
+            tIdleToCrouch.AddCondition(AnimatorConditionMode.If, 0f, "IsCrouching");
+
+            var tRunToCrouch = AddImmediateTransition(stRun, stCrouch);
+            tRunToCrouch.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
+            tRunToCrouch.AddCondition(AnimatorConditionMode.If, 0f, "IsCrouching");
+
+            var tCrouchToAir = AddImmediateTransition(stCrouch, stAir);
+            tCrouchToAir.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsGrounded");
+
+            var tCrouchToRun = AddImmediateTransition(stCrouch, stRun);
+            tCrouchToRun.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
+            tCrouchToRun.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsCrouching");
+            tCrouchToRun.AddCondition(AnimatorConditionMode.Greater, 0.1f, "Speed");
+
+            var tCrouchToIdle = AddImmediateTransition(stCrouch, stIdle);
+            tCrouchToIdle.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
+            tCrouchToIdle.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsCrouching");
 
             void ConfigureSlashState(AnimatorState stSlash, int dirValue, bool allowEarlyAirExit)
             {
@@ -2237,6 +2324,43 @@ namespace Crow.Editor
             tSlideEndIdle.hasExitTime = true;
             tSlideEndIdle.exitTime = 1.0f;
             tSlideEndIdle.duration = 0f;
+
+            var tAirToWallSlide = AddImmediateTransition(stAir, stWallSlide);
+            tAirToWallSlide.AddCondition(AnimatorConditionMode.If, 0f, "IsWallSliding");
+            tAirToWallSlide.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsGrounded");
+            tAirToWallSlide.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsDodging");
+
+            var tWallSlideToIdle = AddImmediateTransition(stWallSlide, stIdle);
+            tWallSlideToIdle.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
+
+            var tWallSlideToAir = AddImmediateTransition(stWallSlide, stAir);
+            tWallSlideToAir.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsWallSliding");
+            tWallSlideToAir.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsGrounded");
+
+            var tAnyWallJump = sm.AddAnyStateTransition(stWallJump);
+            tAnyWallJump.hasExitTime = false;
+            tAnyWallJump.duration = 0f;
+            tAnyWallJump.exitTime = 0f;
+            tAnyWallJump.canTransitionToSelf = true;
+            tAnyWallJump.AddCondition(AnimatorConditionMode.If, 0f, "WallJump");
+            tAnyWallJump.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsDead");
+
+            var tWallJumpToWallSlide = AddImmediateTransition(stWallJump, stWallSlide);
+            tWallJumpToWallSlide.AddCondition(AnimatorConditionMode.If, 0f, "IsWallSliding");
+            tWallJumpToWallSlide.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsGrounded");
+            tWallJumpToWallSlide.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsDodging");
+
+            var tWallJumpToRun = AddImmediateTransition(stWallJump, stRun);
+            tWallJumpToRun.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
+            tWallJumpToRun.AddCondition(AnimatorConditionMode.Greater, 0.1f, "Speed");
+
+            var tWallJumpToIdle = AddImmediateTransition(stWallJump, stIdle);
+            tWallJumpToIdle.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
+
+            var tWallJumpToAir = stWallJump.AddTransition(stAir);
+            tWallJumpToAir.hasExitTime = true;
+            tWallJumpToAir.exitTime = 1.0f;
+            tWallJumpToAir.duration = 0f;
 
             EditorUtility.SetDirty(controller);
         }

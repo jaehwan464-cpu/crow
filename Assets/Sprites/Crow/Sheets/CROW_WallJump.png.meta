@@ -66,7 +66,7 @@ TextureImporter:
   spriteMeshType: 1
   alignment: 0
   spritePivot: {x: 0.5, y: 0.5}
-  spritePixelsToUnits: 64
+  spritePixelsToUnits: 32
   spriteBorder: {x: 0, y: 0, z: 0, w: 0}
   spriteGenerateFallbackPhysicsShape: 1
   alphaUsage: 1
@@ -201,14 +201,14 @@ TextureImporter:
         width: 64
         height: 64
       alignment: 9
-      pivot: {x: 0.5, y: 0}
+      pivot: {x: 0.5, y: 0.03125}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
       tessellationDetail: 0
       bones: []
-      spriteID: 6462b5b2ab6cbb0459ec1e632f39acfc
+      spriteID: 7f6de748e1866024d92915ce7acafc1b
       internalID: 8262865632977991647
       vertices: []
       indices: 
@@ -223,14 +223,14 @@ TextureImporter:
         width: 64
         height: 64
       alignment: 9
-      pivot: {x: 0.5, y: 0}
+      pivot: {x: 0.5, y: 0.03125}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
       tessellationDetail: 0
       bones: []
-      spriteID: 9f85a23f3e9abcb4bb876552c9c226c8
+      spriteID: c7f02af87dbbb4f499cbf039e8513a26
       internalID: 2412338520186683111
       vertices: []
       indices: 
@@ -245,14 +245,14 @@ TextureImporter:
         width: 64
         height: 64
       alignment: 9
-      pivot: {x: 0.5, y: 0}
+      pivot: {x: 0.5, y: 0.03125}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
       tessellationDetail: 0
       bones: []
-      spriteID: c894b96b1d05e6e4ab099f79b909278e
+      spriteID: cb2b62219c70f9d46b02543bb2cc9ff8
       internalID: -2399710918935244562
       vertices: []
       indices: 
@@ -267,14 +267,14 @@ TextureImporter:
         width: 64
         height: 64
       alignment: 9
-      pivot: {x: 0.5, y: 0}
+      pivot: {x: 0.5, y: 0.03125}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
       tessellationDetail: 0
       bones: []
-      spriteID: 60f8481921d418a4b82b6c4e6f036625
+      spriteID: 025b283060e4fc84e932b5d543dea397
       internalID: 6911882514704196459
       vertices: []
       indices: 

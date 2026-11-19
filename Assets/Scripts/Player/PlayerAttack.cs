@@ -210,6 +210,11 @@ namespace CROW.Player
             if (playerMovement != null && (playerMovement.IsStaggered || playerMovement.IsStunned || !playerMovement.CanMove)) return;
             if (knockbackReceiver != null && knockbackReceiver.IsKnockedBack) return;
 
+            if (playerMovement != null && playerMovement.IsWallSliding)
+            {
+                playerMovement.DetachFromWall(0.25f);
+            }
+
             if (Time.time < lastAttackTime + attackCooldown || isAttacking)
             {
                 return;
@@ -664,6 +669,16 @@ namespace CROW.Player
 
         private void StartSlashVfx(Vector2 aimDir, float angleDeg)
         {
+            StartSlashVfxInternal(aimDir, angleDeg, 1f, useComboFlip: true);
+        }
+
+        public void PlayDashSlashVfx(Vector2 aimDir, float angleDeg, float scale = 1.28f)
+        {
+            StartSlashVfxInternal(aimDir, angleDeg, scale, useComboFlip: false);
+        }
+
+        private void StartSlashVfxInternal(Vector2 aimDir, float angleDeg, float scale, bool useComboFlip)
+        {
             if (slashVfxFrames == null || slashVfxFrames.Length == 0) return;
             EnsureSlashVfxRenderer();
             if (slashVfxRenderer == null) return;
@@ -673,7 +688,7 @@ namespace CROW.Player
             {
                 StopCoroutine(activeVfxRoutine);
             }
-            activeVfxRoutine = StartCoroutine(PlaySlashVfxRoutine(aimDir, angleDeg));
+            activeVfxRoutine = StartCoroutine(PlaySlashVfxRoutine(aimDir, angleDeg, scale, useComboFlip));
         }
 
         private void StopSlashVfx()
@@ -689,12 +704,20 @@ namespace CROW.Player
             }
         }
 
-        private IEnumerator PlaySlashVfxRoutine(Vector2 aimDir, float angleDeg)
+        private IEnumerator PlaySlashVfxRoutine(Vector2 aimDir, float angleDeg, float scale, bool useComboFlip)
         {
             GameObject vfxObj = slashVfxRenderer.gameObject;
             vfxObj.SetActive(true);
-            slashComboFlip = !slashComboFlip;
-            slashVfxRenderer.flipY = (aimDir.x < 0f) ^ slashComboFlip;
+            vfxObj.transform.localScale = new Vector3(scale, scale, 1f);
+            if (useComboFlip)
+            {
+                slashComboFlip = !slashComboFlip;
+                slashVfxRenderer.flipY = (aimDir.x < 0f) ^ slashComboFlip;
+            }
+            else
+            {
+                slashVfxRenderer.flipY = aimDir.x < 0f;
+            }
             slashVfxRenderer.transform.rotation = Quaternion.Euler(0f, 0f, angleDeg);
 
             float frameTime = 1f / Mathf.Max(1f, slashVfxFps);
@@ -706,11 +729,12 @@ namespace CROW.Player
             {
                 int frameIdx = Mathf.Clamp(Mathf.FloorToInt(elapsed / frameTime), 0, totalFrames - 1);
                 slashVfxRenderer.sprite = slashVfxFrames[frameIdx];
-                slashVfxRenderer.transform.position = (Vector2)transform.position + Vector2.up * PlayerChestOffsetY + aimDir * slashVfxOffset;
+                slashVfxRenderer.transform.position = (Vector2)transform.position + Vector2.up * PlayerChestOffsetY + aimDir * (slashVfxOffset * scale);
                 yield return null;
                 elapsed += Time.deltaTime;
             }
 
+            vfxObj.transform.localScale = Vector3.one;
             vfxObj.SetActive(false);
             activeVfxRoutine = null;
         }
