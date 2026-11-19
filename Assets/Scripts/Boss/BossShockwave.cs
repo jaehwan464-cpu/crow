@@ -196,12 +196,12 @@ namespace CROW.Boss
 
             hasHitPlayer = true;
 
-            // PlayerHealth.TakeDamage(1) 호출 (hitDirection은 피격 반대 방향을 넘겨 충격파 진행 방향으로 넉백 유도)
-            pHealth.TakeDamage(damage, new Vector2(-moveDirX, 0f));
+            // PlayerHealth.TakeDamage(1) 호출 (hitDirection = 충격파 진행 방향으로 전달)
+            pHealth.TakeDamage(damage, new Vector2(moveDirX, 0f));
 
-            // 명세서 요구사항: 넉백 2.0f 정확히 부여
+            // 명세서 요구사항: 넉백 2.0f 정확히 부여 (사망 시 DeathRoutine 관성 유지)
             KnockbackReceiver kb = pHealth.GetComponent<KnockbackReceiver>();
-            if (kb != null)
+            if (kb != null && !pHealth.IsDead)
             {
                 kb.ApplyKnockback(new Vector2(moveDirX, 0.25f), knockbackForce, 0.2f);
             }

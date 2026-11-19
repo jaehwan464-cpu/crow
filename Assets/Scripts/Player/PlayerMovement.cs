@@ -101,6 +101,7 @@ namespace CROW.Player
 
         private bool canMove = true;
         private bool canJump = true;
+        private bool isDead;
         private bool isStunned;
         private float stunTimer;
         private bool allowWallSplatStunBonus;
@@ -126,7 +127,13 @@ namespace CROW.Player
         public float FacingDirection
         {
             get => facingDirection;
-            set => facingDirection = value >= 0f ? 1f : -1f;
+            set
+            {
+                if (!isDead)
+                {
+                    facingDirection = value >= 0f ? 1f : -1f;
+                }
+            }
         }
 
         public void ApplyStun(float duration)
@@ -317,6 +324,7 @@ namespace CROW.Player
             IsDashing = false;
             IsStaggered = false;
             IsInputBlocked = false;
+            isDead = false;
             facingDirection = 1f;
 
             if (knockbackReceiver != null) knockbackReceiver.ClearKnockback();
@@ -461,6 +469,12 @@ namespace CROW.Player
 
             if (spriteRenderer != null)
             {
+                if (isDead)
+                {
+                    spriteRenderer.flipX = facingDirection < 0f;
+                    return;
+                }
+
                 bool isLockedFacingState = animator != null && (
                     animator.GetCurrentAnimatorStateInfo(0).IsName("CROW_Slide") ||
                     animator.GetCurrentAnimatorStateInfo(0).IsName("CROW_WallSlide") ||
@@ -518,9 +532,17 @@ namespace CROW.Player
         public void TriggerDeathAnimation(float knockbackDirX = 0f)
         {
             EnsureComponents();
+            isDead = true;
+            horizontalInput = 0f;
+            verticalInput = 0f;
+            isWallSliding = false;
+            isCrouching = false;
+            IsDashing = false;
+            IsStaggered = false;
+
             if (Mathf.Abs(knockbackDirX) > 0.01f)
             {
-                // CROW_Death falls backward (-X when facing right), so face opposite knockback travel
+                // CROW_Death falls backward (-X when flipX=false, +X when flipX=true), so face opposite knockback travel
                 facingDirection = knockbackDirX > 0f ? -1f : 1f;
             }
             if (spriteRenderer != null)
@@ -530,16 +552,27 @@ namespace CROW.Player
             if (animator != null)
             {
                 animator.ResetTrigger("Attack");
-                animator.SetTrigger("CancelAttack");
+                animator.ResetTrigger("CancelAttack");
+                animator.ResetTrigger("Dodge");
+                animator.ResetTrigger("CancelDodge");
+                animator.ResetTrigger("WallJump");
+                animator.SetBool("IsDodging", false);
+                animator.SetBool("IsWallSliding", false);
+                animator.SetBool("IsCrouching", false);
                 animator.SetBool("IsDead", true);
                 animator.ResetTrigger("Die");
                 animator.SetTrigger("Die");
+                if (animator.isActiveAndEnabled)
+                {
+                    animator.Update(0f);
+                }
             }
         }
 
         public void ResetDeathAnimation()
         {
             EnsureComponents();
+            isDead = false;
             if (animator != null)
             {
                 animator.ResetTrigger("Die");
@@ -607,6 +640,13 @@ namespace CROW.Player
             if (wasGrounded && !isGrounded && !isJumping && dropThroughTimer <= 0f)
             {
                 TrySnapToGround();
+            }
+
+            if (isDead)
+            {
+                isWallSliding = false;
+                if (rb != null) rb.gravityScale = defaultGravityScale;
+                return;
             }
 
             if (IsStaggered || (knockbackReceiver != null && knockbackReceiver.IsKnockedBack))
@@ -1313,16 +1353,21 @@ namespace CROW.Player
                 StairPlatform stair = col.GetComponent<StairPlatform>();
                 if (stair != null)
                 {
-                    // 계단 상단에서 계단을 걸어 내려가려는 의도(CanDescendStair)일 때는 계단 관통 낙하 방지
-                    if (CanDescendStair(horizontalInput)) continue;
-
-                    if (!Physics2D.GetIgnoreCollision(bodyCollider, col)) foundDropTarget = true;
+                    IgnorePlatformTemporarily(col);
+                    foundDropTarget = true;
                 }
                 else if (col.usedByEffector)
                 {
                     IgnorePlatformTemporarily(col);
                     foundDropTarget = true;
                 }
+            }
+
+            // 경사면 EdgeCollider2D와의 미세한 스냅 오차로 OverlapBox에 잡히지 않아도 탑승 중인 계단 위에서 단독 S 입력 시 확실히 하향 관통
+            if (activeStair != null && activeStair.StairCollider != null)
+            {
+                IgnorePlatformTemporarily(activeStair.StairCollider);
+                foundDropTarget = true;
             }
 
             if (!foundDropTarget) return false;

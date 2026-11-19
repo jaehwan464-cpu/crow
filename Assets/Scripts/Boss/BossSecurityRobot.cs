@@ -2524,9 +2524,9 @@ namespace CROW.Boss
                     playerMovement.ApplyStun(stunDuration, enableWallSplat);
                 }
 
-                playerHealth.TakeDamage(dmg, new Vector2(-attackDirX, 0f));
+                playerHealth.TakeDamage(dmg, new Vector2(attackDirX, 0f));
 
-                if (knockbackForce > 0f && playerKnockback != null)
+                if (knockbackForce > 0f && playerKnockback != null && !playerHealth.IsDead)
                 {
                     playerKnockback.ApplyKnockback(new Vector2(attackDirX, 0.25f), knockbackForce, 0.28f);
                 }

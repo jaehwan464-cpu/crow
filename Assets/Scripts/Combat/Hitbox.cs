@@ -316,9 +316,10 @@ namespace CROW.Combat
             else
             {
                 Vector2 delta = (Vector2)hurtbox.transform.position - (Vector2)OwnerRoot.position;
-                if (Mathf.Abs(delta.x) < 0.01f)
+                if (Mathf.Abs(delta.x) < 0.08f)
                 {
-                    delta.x = transform.position.x >= OwnerRoot.position.x ? 1f : -1f;
+                    float boxOffsetX = transform.position.x - OwnerRoot.position.x;
+                    delta.x = Mathf.Abs(boxOffsetX) >= 0.01f ? Mathf.Sign(boxOffsetX) : 1f;
                 }
                 hitDir = new Vector2(Mathf.Sign(delta.x), 0.2f).normalized;
             }
