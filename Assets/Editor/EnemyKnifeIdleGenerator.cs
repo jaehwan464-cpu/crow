@@ -19,27 +19,18 @@ namespace Crow.Editor
         private const int PreviewHeight = SheetHeight * PreviewScale; // 256
         private const float SheetPPU = 64f;
         private static readonly Vector2 SheetPivot = new Vector2(0.5f, 0f);
-        private const int GroundY = 1; // Matches enemy_knife_clean_64.png grounded boot contact row
+        private const int GroundY = 0; // Matches enemy_knife_clean_64.png grounded boot contact row
 
         private const string SourceBasePath = "Assets/Sprites/Enemies/Knife/enemy_knife_clean_64.png";
         private const string SheetAssetPath = "Assets/Sprites/Enemies/Knife/Sheets/Enemy_Knife_Idle.png";
-        private const string PreviewAssetPath = "Assets/Sprites/Enemies/Knife/preview_knife_idle_v8.png";
-        private const string AnimAssetPath = "Assets/Animations/Enemies/Knife/Enemy_Knife_Idle.anim";
+        private const string PreviewAssetPath = "Assets/Sprites/Enemies/Knife/preview_knife_idle_new_v1.png";
 
-        // Dark Noir Palette unified with CROW_Idle & enemy_knife_clean_64.png
-        private static readonly Color32 ColOutline = new Color32(18, 16, 20, 255);
-        private static readonly Color32 ColSeamOutline = new Color32(18, 16, 20, 255);
-        private static readonly Color32 ColPantsDark = new Color32(16, 18, 24, 255);
-        private static readonly Color32 ColPantsBase = new Color32(24, 27, 34, 255);
-        private static readonly Color32 ColPantsHi = new Color32(38, 43, 54, 255);
+        // Palette matching new_v2 enemy_knife_clean_64.png
+        private static readonly Color32 ColSeamOutline = new Color32(20, 18, 21, 255);
         private static readonly Color32 ColJacketBase = new Color32(94, 15, 23, 255);
-        private static readonly Color32 ColJacketDark = new Color32(54, 6, 11, 255);
         private static readonly Color32 ColJacketHi = new Color32(133, 26, 36, 255);
-        private static readonly Color32 ColHairBase = new Color32(26, 22, 25, 255);
-        private static readonly Color32 ColHairHi = new Color32(59, 51, 61, 255);
-        private static readonly Color32 ColBladeMune = new Color32(92, 104, 120, 255);
         private static readonly Color32 ColBladeSilver = new Color32(200, 212, 224, 255); // #C8D4E0
-        private static readonly Color32 ColBladeWhite = new Color32(255, 255, 255, 255);
+        private static readonly Color32 ColBladeWhite = new Color32(255, 255, 255, 255);  // #FFFFFF
 
         private sealed class FrameCanvas
         {
@@ -142,12 +133,11 @@ namespace Crow.Editor
             AssetDatabase.Refresh();
             var sprites = ConfigureAndSliceSheet(SheetAssetPath);
             ConfigurePreviewTexture(PreviewAssetPath);
-            UpdateIdleAnimation(AnimAssetPath, sprites);
             AssetDatabase.SaveAssets();
 
             var importer = AssetImporter.GetAtPath(SheetAssetPath) as TextureImporter;
             bool dirty = SceneManager.GetActiveScene().isDirty;
-            return $"Generated Enemy_Knife_Idle & preview_knife_idle_v8 | {string.Join(" | ", metrics)} | " +
+            return $"Generated Enemy_Knife_Idle & preview_knife_idle_new_v1 | {string.Join(" | ", metrics)} | " +
                    $"PPU={(importer != null ? importer.spritePixelsPerUnit : 0)}, Sprites={sprites.Length}, SceneDirty={dirty}";
         }
 
@@ -167,17 +157,17 @@ namespace Crow.Editor
         }
 
         // =====================================================================
-        // F2: Inhale (Straight Legs & Boots LOCKED at GroundY; Upper Body + Arms + Knife shifted Y-1)
+        // F2: Exhale Drop (Legs/Boots LOCKED at Y=0; Upper Body + Pocket Wrist + Lowered Hand/Knife Y-1)
         // =====================================================================
         private static FrameCanvas BuildFrame2_InhaleTension(Color32[] src)
         {
             var c = new FrameCanvas();
 
-            // 1. Paint LOCKED straight A-stance legs & grounded boots (y=1..20) cleanly via shared base generator
-            EnemyKnifeBaseGenerator.PaintLockedStandingLegsToBuffer(c.Pixels, maxY: 20);
+            // 1. Paint LOCKED straight A-stance legs & grounded boots (y=0..26) cleanly via shared base generator
+            EnemyKnifeBaseGenerator.PaintLockedStandingLegsToBuffer(c.Pixels, maxY: 26);
 
-            // 2. Copy Upper Body + Pompadour Head + Pocket Arm + Rear Knife Arm directly shifted (X+0, Y-1)
-            for (int y = 21; y < FrameSize; y++)
+            // 2. Copy Upper Body + Wolfcut Head + Both Arms above cropped waist (y >= 27) shifted (X+0, Y-1)
+            for (int y = 27; y < FrameSize; y++)
             {
                 for (int x = 0; x < FrameSize; x++)
                 {
@@ -186,51 +176,59 @@ namespace Crow.Editor
                 }
             }
 
-            // 3. Copy Forward-Downward Sashimi Knife Blade pixels (x=28..39, y=13..20) shifted down (X+0, Y-1)
-            for (int y = 13; y <= 20; y++)
+            // 3. Copy Pocket Cuff/Slit (x=26..28, y=25..26) & Lowered Front Hand/Guard/12px Blade (x>=35, y=13..26) shifted Y-1
+            for (int y = 25; y <= 26; y++)
             {
-                for (int x = 28; x <= 39; x++)
+                for (int x = 26; x <= 28; x++)
                 {
-                    if (!IsLowerKnifeBladePixel(x, y)) continue;
+                    Color32 p = src[y * FrameSize + x];
+                    if (p.a > 10) { p.a = 255; c.Set(x, y - 1, p); }
+                }
+            }
+            for (int y = 13; y <= 26; y++)
+            {
+                for (int x = 35; x < FrameSize; x++)
+                {
                     Color32 p = src[y * FrameSize + x];
                     if (p.a > 10) { p.a = 255; c.Set(x, y - 1, p); }
                 }
             }
 
+            // 4. Compress jacket chest lapel highlight by 1px (#851A24 -> #5E0F17) on downward exhale
+            c.Set(34, 40, ColJacketBase);
+
             return c;
         }
 
         // =====================================================================
-        // F3: Hold Breath & Blade Glint (Y-1, F2 silhouette, blade glint +2px toward tip (39, 12))
+        // F3: Hold Breath & Blade Glint (Y-1, F2 silhouette, 2px white blade highlight +2px toward tip (43, 12))
         // =====================================================================
         private static FrameCanvas BuildFrame3_HoldAndGlint(Color32[] src, FrameCanvas f2)
         {
             var c = new FrameCanvas();
             Array.Copy(f2.Pixels, c.Pixels, f2.Pixels.Length);
 
-            // Shift lowered blade white edge glint +2px toward tip (in F2/F3 blade sits at x=28..39, y=12..20)
-            c.Set(28, 19, ColBladeSilver); // Dim guard-base cutting edge pixels
-            c.Set(29, 18, ColBladeSilver);
-            c.Set(30, 17, ColBladeSilver);
-            c.Set(34, 16, ColBladeWhite);  // Shimmer advances toward tapered blade & tip
-            c.Set(35, 15, ColBladeWhite);
-            c.Set(36, 14, ColBladeWhite);
+            // Blade in F2/F3 spans x=38..43, y=12..21: shift 2px white cutting-edge glint down toward tip (43, 12)
+            c.Set(39, 21, ColBladeSilver); // Dim guard-base cutting edge pixels
+            c.Set(39, 20, ColBladeSilver);
+            c.Set(41, 15, ColBladeWhite);  // Advance pure white highlight toward razor tip
+            c.Set(42, 14, ColBladeWhite);
 
             return c;
         }
 
         // =====================================================================
-        // F4: Exhale Bridge (Exact standing legs & base upper body at (0,0), 1px jacket lapel highlight)
+        // F4: Inhale Return (Exact standing legs & upper body at (0,0), 1px jacket lapel highlight tweak)
         // =====================================================================
         private static FrameCanvas BuildFrame4_ExhaleBridge(Color32[] src)
         {
             var c = new FrameCanvas();
 
-            // 1. Copy LOCKED straight A-stance legs & grounded boots (y=1..20) identically to F1
-            EnemyKnifeBaseGenerator.PaintLockedStandingLegsToBuffer(c.Pixels, maxY: 20);
+            // 1. Copy LOCKED straight A-stance legs & grounded boots (y=0..26) identically to F1
+            EnemyKnifeBaseGenerator.PaintLockedStandingLegsToBuffer(c.Pixels, maxY: 26);
 
-            // 2. Copy Upper Body + Pompadour Head + Both Arms directly at (X+0, Y+0)
-            for (int y = 21; y < FrameSize; y++)
+            // 2. Copy Upper Body + Wolfcut Head + Arms (y >= 27) at (X+0, Y+0)
+            for (int y = 27; y < FrameSize; y++)
             {
                 for (int x = 0; x < FrameSize; x++)
                 {
@@ -239,39 +237,28 @@ namespace Crow.Editor
                 }
             }
 
-            // 3. Copy Forward-Downward Sashimi Knife Blade pixels (x=28..39, y=13..20) at (X+0, Y+0)
-            for (int y = 13; y <= 20; y++)
+            // 3. Copy Pocket Cuff/Slit & Lowered Front Hand/Guard/Blade at (X+0, Y+0)
+            for (int y = 25; y <= 26; y++)
             {
-                for (int x = 28; x <= 39; x++)
+                for (int x = 26; x <= 28; x++)
                 {
-                    if (!IsLowerKnifeBladePixel(x, y)) continue;
+                    Color32 p = src[y * FrameSize + x];
+                    if (p.a > 10) { p.a = 255; c.Set(x, y, p); }
+                }
+            }
+            for (int y = 13; y <= 26; y++)
+            {
+                for (int x = 35; x < FrameSize; x++)
+                {
                     Color32 p = src[y * FrameSize + x];
                     if (p.a > 10) { p.a = 255; c.Set(x, y, p); }
                 }
             }
 
-            // 4. Subtle 1px exhale jacket lapel highlight adjustment (#851A24) so F4 bridges smoothly into F1
-            c.Set(34, 33, ColJacketHi);
+            // 4. Subtle 1px chest lapel highlight shift (#851A24) so F4 breathes smoothly back into F1
+            c.Set(35, 36, ColJacketHi);
 
             return c;
-        }
-
-        private static bool IsLowerKnifeBladePixel(int x, int y)
-        {
-            // Exact pixels of the forward-downward 12px Sashimi Blade below y=21 (x=28..39, y=13..20)
-            if (x == 28 && y == 20) return true;
-            if (x == 29 && (y == 19 || y == 20)) return true;
-            if (x == 30 && (y == 18 || y == 19)) return true;
-            if (x == 31 && (y == 18 || y == 19)) return true;
-            if (x == 32 && (y == 17 || y == 18)) return true;
-            if (x == 33 && (y == 16 || y == 17)) return true;
-            if (x == 34 && (y == 16 || y == 17)) return true;
-            if (x == 35 && y == 16) return true;
-            if (x == 36 && y == 15) return true;
-            if (x == 37 && y == 15) return true;
-            if (x == 38 && y == 14) return true;
-            if (x == 39 && y == 13) return true;
-            return false;
         }
 
         private static Color32[] LoadSourcePixels(string absPath)
@@ -302,8 +289,9 @@ namespace Crow.Editor
             Color32 divCol = new Color32(100, 116, 145, 255);
             Color32 tickCol = new Color32(235, 245, 255, 255);
 
-            int groundYPreview = GroundY * PreviewScale;
-            int f1CrownPreview = f1CrownY * PreviewScale + (PreviewScale - 1);
+            const int previewFloorRow = 1; // Visual sub-floor margin inside preview sheet only
+            int groundYPreview = previewFloorRow * PreviewScale;
+            int f1CrownPreview = (f1CrownY + previewFloorRow) * PreviewScale + (PreviewScale - 1);
             int cellW = FrameSize * PreviewScale; // 256
 
             for (int y = 0; y < PreviewHeight; y++)
@@ -341,20 +329,22 @@ namespace Crow.Editor
                 int offsetX = f * cellW;
                 for (int sy = 0; sy < FrameSize; sy++)
                 {
+                    int destSy = sy + previewFloorRow;
+                    if (destSy >= FrameSize) continue;
                     for (int sx = 0; sx < FrameSize; sx++)
                     {
                         Color32 src = frames[f].Get(sx, sy);
                         if (src.a == 0) continue;
                         int bx = offsetX + sx * PreviewScale;
-                        int by = sy * PreviewScale;
+                        int by = destSy * PreviewScale;
                         for (int oy = 0; oy < PreviewScale; oy++)
                             for (int ox = 0; ox < PreviewScale; ox++)
                                 tex.SetPixel(bx + ox, by + oy, src);
                     }
                 }
 
-                // Top-left label F1..F4
-                DrawFrameTag(tex, offsetX + 8, PreviewHeight - 8, f + 1, new Color32(255, 130, 130, 255));
+                // Top-left label F1..F4 cleanly above crown dashed line
+                DrawFrameTag(tex, offsetX + 8, PreviewHeight - 4, f + 1, new Color32(255, 130, 130, 255));
             }
 
             tex.Apply();

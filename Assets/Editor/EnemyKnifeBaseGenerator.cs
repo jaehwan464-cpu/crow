@@ -12,47 +12,45 @@ namespace Crow.Editor
         private const int PreviewScale = 4;
         private const int PreviewWidth = FrameSize * 2 * PreviewScale; // 512
         private const int PreviewHeight = FrameSize * PreviewScale;    // 256
-        private const int GroundY = 1;                                 // Aligned to CROW_Idle F0 bottom contact row
+        private const int GroundY = 0;                                 // Grounded boot contact row Y=0
 
         private const string CrowIdlePath = "Assets/Sprites/Crow/Sheets/CROW_Idle.png";
         private const string OutputSpritePath = "Assets/Sprites/Enemies/Knife/enemy_knife_clean_64.png";
-        private const string OutputPreviewPath = "Assets/Sprites/Enemies/Knife/preview_knife_base_v8.png";
+        private const string OutputPreviewPath = "Assets/Sprites/Enemies/Knife/preview_knife_new_v2.png";
 
-        // Unified Noir Outlines (#121014)
+        // Unified Noir Outlines (#121014 / #141215)
         private static readonly Color32 ColOutline = new Color32(18, 16, 20, 255);       // #121014
-        private static readonly Color32 ColSeamOutline = new Color32(18, 16, 20, 255);   // #121014
+        private static readonly Color32 ColSeamOutline = new Color32(20, 18, 21, 255);   // #141215
 
-        // Katana ZERO Regent (Pompadour) Hair (#1A1619 base, #3B333D brushed gloss sheen)
-        private static readonly Color32 ColHairBase = new Color32(26, 22, 25, 255);      // #1A1619
-        private static readonly Color32 ColHairHi = new Color32(59, 51, 61, 255);        // #3B333D
+        // Sleek Swept-Back Street Wolfcut Hair (#1F1B20 base, #38313B crown gloss, #141215 outline)
+        private static readonly Color32 ColHairBase = new Color32(31, 27, 32, 255);      // #1F1B20
+        private static readonly Color32 ColHairHi = new Color32(56, 49, 59, 255);        // #38313B
 
-        // Sharp Noir Face & Chiseled Jawline
-        private static readonly Color32 ColSkinBase = new Color32(217, 167, 139, 255);   // #D9A78B
-        private static readonly Color32 ColSkinShadow = new Color32(168, 121, 96, 255);  // #A87960
-        private static readonly Color32 ColSkinDeep = new Color32(140, 88, 66, 255);     // #8C5842
-        private static readonly Color32 ColMouth = new Color32(94, 53, 39, 255);         // #5E3527 tight noir scowl
-        private static readonly Color32 ColSkinHi = new Color32(237, 196, 172, 255);     // #EDC4AC
-        private static readonly Color32 ColEyePupil = new Color32(18, 16, 20, 255);      // #121014
+        // Sharp Cold Noir Side Profile (#D4A184 base, #966850 chin/under-eye shadow, #E6E6E6 1px sclera, #141215 pupil)
+        private static readonly Color32 ColSkinBase = new Color32(212, 161, 132, 255);   // #D4A184
+        private static readonly Color32 ColSkinShadow = new Color32(150, 104, 80, 255);  // #966850
+        private static readonly Color32 ColSkinHi = new Color32(228, 182, 155, 255);
+        private static readonly Color32 ColEyePupil = new Color32(20, 18, 21, 255);      // #141215
         private static readonly Color32 ColEyeWhite = new Color32(230, 230, 230, 255);   // #E6E6E6
 
-        // Darker Noir Red Inner T-Shirt & Vivid Wrist Taping Accent
-        private static readonly Color32 ColRedBright = new Color32(204, 34, 34, 255);    // #CC2222 inner tee
-        private static readonly Color32 ColRedShadow = new Color32(150, 20, 20, 255);    // #961414 inner tee shadow
-        private static readonly Color32 ColWristTape = new Color32(255, 42, 42, 255);    // #FF2A2A wrist taping
+        // Dark Charcoal Inner Tee (#1E2026) & Vivid Red Wrist Taping (#FF2A2A)
+        private static readonly Color32 ColInnerTee = new Color32(30, 32, 38, 255);      // #1E2026
+        private static readonly Color32 ColInnerTeeHi = new Color32(44, 48, 58, 255);
+        private static readonly Color32 ColWristTape = new Color32(255, 42, 42, 255);    // #FF2A2A
 
-        // Darker Noir Crimson Open Jacket (#5E0F17 / #851A24 / #36060B)
-        private static readonly Color32 ColJacketDark = new Color32(54, 6, 11, 255);     // #36060B
+        // Cropped Dark Crimson Blouson Jacket (#5E0F17 base, #851A24 highlight, #33050A deep crease)
+        private static readonly Color32 ColJacketDark = new Color32(51, 5, 10, 255);     // #33050A
         private static readonly Color32 ColJacketBase = new Color32(94, 15, 23, 255);    // #5E0F17
         private static readonly Color32 ColJacketHi = new Color32(133, 26, 36, 255);     // #851A24
 
-        // Dark Charcoal Cargo Pants (#181B22 / #262B36 / #101218) & Combat Boots
-        private static readonly Color32 ColPantsDark = new Color32(16, 18, 24, 255);     // #101218
-        private static readonly Color32 ColPantsBase = new Color32(24, 27, 34, 255);     // #181B22
-        private static readonly Color32 ColPantsHi = new Color32(38, 43, 54, 255);       // #262B36
+        // Slim Dark Charcoal Cargo Pants (#191C24 base, #292E3B highlight, #101217 deep shadow) & Heavy Combat Boots
+        private static readonly Color32 ColPantsDark = new Color32(16, 18, 23, 255);     // #101217
+        private static readonly Color32 ColPantsBase = new Color32(25, 28, 36, 255);     // #191C24
+        private static readonly Color32 ColPantsHi = new Color32(41, 46, 59, 255);       // #292E3B
         private static readonly Color32 ColBootBase = new Color32(17, 19, 24, 255);      // #111318
-        private static readonly Color32 ColBootHi = new Color32(46, 52, 66, 255);
+        private static readonly Color32 ColBootHi = new Color32(41, 46, 59, 255);
 
-        // Combat Sashimi Knife (Tsuka #1A1618 -> Guard #3D4652 -> Mune #5C6878 -> Taper #C8D4E0 -> Tip #FFFFFF)
+        // 12px Sashimi Knife (Tsuka #1A1618 -> Guard #3D4652 -> Mune #5C6878 -> Body #C8D4E0 -> Razor Edge #FFFFFF)
         private static readonly Color32 ColGrip = new Color32(26, 22, 24, 255);          // #1A1618
         private static readonly Color32 ColGuard = new Color32(61, 70, 82, 255);         // #3D4652
         private static readonly Color32 ColBladeMune = new Color32(92, 104, 120, 255);   // #5C6878
@@ -170,213 +168,241 @@ namespace Crow.Editor
         private static void RenderStandingLegs(PixelCanvas c, int maxY)
         {
             // -----------------------------------------------------------------
-            // LAYER 1: Wide A-Stance Straight Standing Legs (Weight Over Back Leg)
-            // Back boot grounded X=25..28; Front boot grounded X=36..40; clear center triangle
+            // LAYER 1: Straight-Kneed Wide A-Stance Cargo Pants & Heavy Combat Boots (Y=0..27)
+            // Back boot grounded X=21..26, Front boot grounded X=36..41; clean open background triangle
             // -----------------------------------------------------------------
             var legMask = new bool[FrameSize, FrameSize];
             var legCols = new Color32[FrameSize, FrameSize];
 
-            // Back leg (left side): planted straight down over X=25..28 carrying body weight
-            PaintStraightTrouser(legMask, legCols, new Vector2(27.5f, 21.0f), new Vector2(26.2f, 5.0f), 1.92f, 1.74f,
-                ColPantsDark, ColPantsBase, new Vector2(0.8f, 0.1f));
-            DrawCombatBoot(legMask, legCols, ankleX: 26, toeExtend: 2); // X=25..28 grounded boot
+            // Back leg (left side): straight line from hip (28.2, 27) to grounded boot X=21..26 (no knee bend)
+            PaintStraightTrouser(legMask, legCols, new Vector2(28.2f, 27.0f), new Vector2(24.5f, 4.0f), 2.02f, 1.72f,
+                ColPantsDark, ColPantsBase, new Vector2(0.85f, 0.1f));
+            DrawExactCombatBoot(legMask, legCols, xMin: 21, xMax: 26, toeRight: true);
 
-            // Front leg (right side): wide half-step forward straight leg down to X=36..40
-            PaintStraightTrouser(legMask, legCols, new Vector2(33.5f, 21.0f), new Vector2(37.2f, 5.0f), 1.96f, 1.82f,
-                ColPantsBase, ColPantsHi, new Vector2(0.95f, 0.1f));
-            DrawCombatBoot(legMask, legCols, ankleX: 37, toeExtend: 3); // X=36..40 grounded boot
+            // Front leg (right side): straight A-stance stride from hip (32.8, 27) to grounded boot X=36..41
+            PaintStraightTrouser(legMask, legCols, new Vector2(32.8f, 27.0f), new Vector2(37.8f, 4.0f), 2.06f, 1.78f,
+                ColPantsBase, ColPantsHi, new Vector2(0.95f, 0.15f));
+            DrawExactCombatBoot(legMask, legCols, xMin: 36, xMax: 41, toeRight: true);
 
             CommitLegOutline(c, legMask, legCols, maxY);
 
-            // Inner thigh #101218 depth + subtle front cargo trouser highlight
-            if (maxY >= 19)
+            // Deep #101217 crotch/inner thigh shadow + crisp front thigh highlight crease
+            if (maxY >= 24)
             {
-                c.Set(30, 19, ColPantsDark);
-                c.Set(31, 19, ColPantsDark);
+                c.Set(29, 24, ColPantsDark);
+                c.Set(30, 24, ColPantsDark);
+                c.Set(31, 24, ColPantsDark);
             }
-            if (maxY >= 20)
+            if (maxY >= 25)
             {
-                c.Set(30, 20, ColPantsDark);
-                c.Set(31, 20, ColPantsDark);
+                c.Set(30, 25, ColPantsDark);
+                c.Set(31, 25, ColPantsDark);
             }
-            c.Set(36, 13, ColPantsHi);
-            c.Set(37, 12, ColPantsDark);
+            c.Set(35, 16, ColPantsHi);
+            c.Set(36, 15, ColPantsDark);
+            c.Set(37, 14, ColPantsHi);
         }
 
         private static PixelCanvas RenderEnemyKnifeHunchedPose()
         {
             var c = new PixelCanvas();
 
-            RenderStandingLegs(c, maxY: 21);
+            RenderStandingLegs(c, maxY: 27);
 
             // -----------------------------------------------------------------
-            // LAYER 2: Cocky Swagger Torso (Weight on Back Leg, Subtle Back-Lean, Open Crimson Jacket)
-            // Front hip exposes dark charcoal trouser pocket zone (X=33..35, Y=22..24) for hand-in-pocket!
+            // LAYER 2: Arrogant Weight-Back Cropped Blouson Torso (Y=27..43, 3/4 Right-Facing)
+            // Broad popped-collar blouson (#5E0F17/#851A24/#33050A), #1E2026 inner tee, #B8C4D0 2px buckle at Y=27
             // -----------------------------------------------------------------
             var torsoMask = new bool[FrameSize, FrameSize];
             var torsoCols = new Color32[FrameSize, FrameSize];
+            Color32 colSilverBuckle = new Color32(184, 196, 208, 255); // #B8C4D0
 
-            for (int y = 21; y <= 41; y++)
+            for (int y = 27; y <= 43; y++)
             {
-                // Subtle swagger lean-back: waist forward (27..35), proud chest (26..36), strong shoulders (27..35 -> collar 28..34)
-                int leftX = y <= 24 ? 27 : (y <= 36 ? 26 : (y <= 39 ? 27 : (y == 40 ? 28 : 29)));
-                int rightX = y <= 25 ? 35 : (y <= 37 ? 36 : (y <= 39 ? 35 : (y == 40 ? 34 : 33)));
+                // Weight leaned slightly back over back leg: waist 28..35, chest proud 26..36, sloped shoulders 27..34
+                int leftX = y <= 29 ? 28 : (y <= 34 ? 27 : (y <= 40 ? 26 : (y == 41 ? 27 : 28)));
+                int rightX = y <= 28 ? 35 : (y <= 33 ? 35 : (y <= 39 ? 36 : (y <= 41 ? 35 : 33)));
+                if (y == 43) { leftX = 28; rightX = 32; }
 
                 for (int x = leftX; x <= rightX; x++)
                 {
                     torsoMask[x, y] = true;
 
-                    // Dark waist belt at y=21..22
-                    if (y == 21 || (y == 22 && x >= leftX + 1 && x <= rightX - 1))
+                    // Cropped blouson belt at Y=27 with centered 2px silver buckle (#B8C4D0)
+                    if (y == 27)
                     {
-                        torsoCols[x, y] = (x == 31 && y == 22) ? ColGuard : ColBootBase;
+                        torsoCols[x, y] = (x == 31 || x == 32) ? colSilverBuckle : ColBootBase;
                         continue;
                     }
 
-                    // Expose front hip pocket area (X=33..35, Y=23..24) under open crimson jacket hem
-                    if (y >= 23 && y <= 24 && x >= 33)
-                    {
-                        torsoCols[x, y] = (x == 33 && y == 23) ? ColOutline : ColPantsBase;
-                        continue;
-                    }
-
-                    // 3/4 Off-center Dark Red Inner V-Neck T-shirt (#CC2222 / #961414) shifted onto right chest (X=32..34)
-                    bool inInnerTee = (y >= 34 && (x == 32 || x == 33 || (y >= 38 && x == 34 && y <= 40))) ||
-                                      (y >= 29 && y <= 33 && x == 33);
+                    // Open front dark charcoal inner T-shirt (#1E2026) on 3/4 right chest
+                    bool inInnerTee = (y >= 34 && y <= 42 && (x == 32 || x == 33 || (y >= 37 && y <= 40 && x == 34))) ||
+                                      (y >= 28 && y <= 33 && (x == 33 || (y >= 31 && x == 32)));
                     if (inInnerTee)
                     {
-                        torsoCols[x, y] = (y >= 34 && x == 33) ? ColRedBright : ColRedShadow;
+                        torsoCols[x, y] = (y >= 36 && x == 33) ? ColInnerTeeHi : ColInnerTee;
                     }
-                    else if (x == leftX || (y >= 30 && x == 31 && y <= 39) || (y <= 25 && x == 32))
+                    else if (x == leftX || (y >= 31 && x == 31) || (y <= 30 && x == 32) || y == 28)
                     {
-                        torsoCols[x, y] = ColJacketDark; // Deep rear shadow & inner jacket lapel crease (#36060B)
+                        torsoCols[x, y] = ColJacketDark; // Deep crimson crease shadow (#33050A)
                     }
-                    else if (x == rightX || (y >= 36 && x >= rightX - 1) || (y >= 38 && x >= leftX + 1 && x <= leftX + 3))
+                    else if (x == rightX || (y >= 38 && x <= leftX + 3) || (y >= 36 && x >= rightX - 1))
                     {
-                        torsoCols[x, y] = ColJacketHi;   // Front lapel & shoulder ridge highlight (#851A24)
+                        torsoCols[x, y] = ColJacketHi;   // Shoulder & lapel highlight (#851A24)
                     }
                     else
                     {
-                        torsoCols[x, y] = ColJacketBase; // Base dark crimson jacket (#5E0F17)
+                        torsoCols[x, y] = ColJacketBase; // Base dark crimson blouson (#5E0F17)
                     }
                 }
             }
-            // Popped crimson jacket collar wrapping left & right of short neck (eliminates giraffe neck!)
-            torsoMask[29, 42] = true; torsoCols[29, 42] = ColJacketDark;
-            torsoMask[30, 42] = true; torsoCols[30, 42] = ColJacketBase;
-            torsoMask[34, 41] = true; torsoCols[34, 41] = ColJacketHi;
+            // Popped blouson collar wrapping rear & side of neck
+            torsoMask[27, 44] = true; torsoCols[27, 44] = ColJacketDark;
+            torsoMask[28, 44] = true; torsoCols[28, 44] = ColJacketHi;
+            torsoMask[29, 44] = true; torsoCols[29, 44] = ColJacketBase;
+            torsoMask[28, 45] = true; torsoCols[28, 45] = ColJacketHi;
+            torsoMask[34, 42] = true; torsoCols[34, 42] = ColJacketHi;
             CommitWithOutline(c, torsoMask, torsoCols);
 
             // -----------------------------------------------------------------
-            // LAYER 3 (FRONT LEFT ARM - HAND IN FRONT POCKET X=34, Y=24):
-            // Shoulder (35.5, 37.8) -> Bent Outer Elbow (38.6, 31.5) -> Wrist into Pocket (34.4, 24.5)
-            // Leaves crisp triangular breathing gap between chest & bent elbow; 1px #FF2A2A cuff peeks at (34, 24)!
+            // LAYER 3 (FRONT RIGHT-SIDE ARM - LOWERED RELAXED KNIFE ARM):
+            // Shoulder (35, 41) -> relaxed hang along outer hip/thigh to Hand (36..37, 24..25) + 2px #FF2A2A Wrist Tape
+            // Steep 12px Sashimi Knife angles down-right (37, 23) -> (43, 13) completely clear of front thigh!
             // -----------------------------------------------------------------
-            var farArmMask = new bool[FrameSize, FrameSize];
-            var farArmCols = new Color32[FrameSize, FrameSize];
+            var frontArmMask = new bool[FrameSize, FrameSize];
+            var frontArmCols = new Color32[FrameSize, FrameSize];
 
-            Vector2 shPos = new Vector2(35.5f, 37.8f);
-            Vector2 elPos = new Vector2(38.6f, 31.5f);
-            Vector2 wrPos = new Vector2(34.4f, 24.8f);
-            Vector2 sideHiDir = new Vector2(0.85f, 0.45f).normalized;
+            Vector2 fSh = new Vector2(35.2f, 40.5f);
+            Vector2 fEl = new Vector2(36.8f, 33.2f);
+            Vector2 fWr = new Vector2(36.5f, 26.8f);
+            Vector2 sideHiDir = new Vector2(0.90f, 0.35f).normalized;
 
-            Vector2 uDir = elPos - shPos;
+            Vector2 uDir = fEl - fSh;
             float uLenSq = Mathf.Max(0.0001f, Vector2.Dot(uDir, uDir));
-            Vector2 fDir = wrPos - elPos;
+            Vector2 fDir = fWr - fEl;
             float fLenSq = Mathf.Max(0.0001f, Vector2.Dot(fDir, fDir));
 
-            for (int y = 24; y <= 38; y++)
+            for (int y = 26; y <= 41; y++)
             {
-                for (int x = 34; x <= 40; x++)
+                for (int x = 34; x <= 39; x++)
                 {
                     Vector2 p = new Vector2(x, y);
-                    float tu = Mathf.Clamp01(Vector2.Dot(p - shPos, uDir) / uLenSq);
-                    Vector2 cu = shPos + uDir * tu;
+                    float tu = Mathf.Clamp01(Vector2.Dot(p - fSh, uDir) / uLenSq);
+                    Vector2 cu = fSh + uDir * tu;
                     float du = Vector2.Distance(p, cu);
-                    float ru = Mathf.Lerp(1.38f, 1.22f, tu);
+                    float ru = Mathf.Lerp(1.32f, 1.12f, tu);
 
-                    float tf = Mathf.Clamp01(Vector2.Dot(p - elPos, fDir) / fLenSq);
-                    Vector2 cf = elPos + fDir * tf;
+                    float tf = Mathf.Clamp01(Vector2.Dot(p - fEl, fDir) / fLenSq);
+                    Vector2 cf = fEl + fDir * tf;
                     float df = Vector2.Distance(p, cf);
-                    float rf = Mathf.Lerp(1.22f, 1.02f, tf);
+                    float rf = Mathf.Lerp(1.12f, 0.96f, tf);
 
                     if (du > ru && df > rf) continue;
 
-                    farArmMask[x, y] = true;
+                    frontArmMask[x, y] = true;
                     Vector2 off = (du / ru <= df / rf) ? (p - cu) : (p - cf);
                     float rUsed = (du / ru <= df / rf) ? ru : rf;
 
                     float side = off.sqrMagnitude > 0.001f ? Vector2.Dot(off.normalized, sideHiDir) : 0f;
                     if (side > 0.22f && off.magnitude > rUsed * 0.15f)
-                        farArmCols[x, y] = ColJacketHi;
+                        frontArmCols[x, y] = ColJacketHi;
                     else if (side < -0.25f && off.magnitude > rUsed * 0.18f)
-                        farArmCols[x, y] = ColJacketDark;
+                        frontArmCols[x, y] = ColJacketDark;
                     else
-                        farArmCols[x, y] = ColJacketBase;
+                        frontArmCols[x, y] = ColJacketBase;
                 }
             }
 
-            // Preserve red inner V-neck & chest center untouched above y=33
-            for (int y = 34; y <= 39; y++)
+            // Preserve chest/tee clean above Y=36
+            for (int y = 37; y <= 41; y++)
             {
-                farArmMask[34, y] = false;
-                farArmMask[35, y] = false;
+                frontArmMask[34, y] = false;
+                frontArmMask[35, y] = false;
             }
-            // Leave crisp 1px negative-space gap at chest-elbow triangle (x=36, y=28..31)
-            for (int y = 28; y <= 32; y++)
-                farArmMask[36, y] = false;
 
             int[] sdx = { -1, 1, 0, 0 };
             int[] sdy = { 0, 0, -1, 1 };
-            for (int y = 23; y <= 39; y++)
+            for (int y = 25; y <= 42; y++)
             {
-                for (int x = 33; x <= 41; x++)
+                for (int x = 33; x <= 40; x++)
                 {
-                    if (farArmMask[x, y]) continue;
+                    if (frontArmMask[x, y]) continue;
                     for (int k = 0; k < 4; k++)
                     {
                         int nx = x + sdx[k];
                         int ny = y + sdy[k];
-                        if (nx >= 34 && nx <= 40 && ny >= 24 && ny <= 38 && farArmMask[nx, ny])
+                        if (nx >= 34 && nx <= 39 && ny >= 26 && ny <= 41 && frontArmMask[nx, ny])
                         {
-                            // Smooth shoulder join into jacket without thick ugly vertical seam on upper chest
-                            if (!(x <= 36 && y >= 35))
+                            if (!(x <= 35 && y >= 38))
                                 c.Set(x, y, ColSeamOutline);
                             break;
                         }
                     }
                 }
             }
-            for (int y = 24; y <= 38; y++)
-                for (int x = 34; x <= 40; x++)
-                    if (farArmMask[x, y]) c.Set(x, y, farArmCols[x, y]);
+            for (int y = 26; y <= 41; y++)
+                for (int x = 34; x <= 39; x++)
+                    if (frontArmMask[x, y]) c.Set(x, y, frontArmCols[x, y]);
 
-            // Pocket Entrance & 1px Exposed Red Wrist Taping (#FF2A2A) tucked into charcoal pants pocket (X=34, Y=24)
-            c.Set(34, 24, ColWristTape); // 1px vivid red taping peeking at pocket slit
-            c.Set(33, 24, ColSeamOutline);
-            c.Set(33, 23, ColSeamOutline);
-            c.Set(34, 23, ColSeamOutline); // Pocket mouth line concealing tucked hand inside pants
+            // Red Wrist Taping (#FF2A2A, 2px) at X=36..37, Y=26
+            c.Set(35, 26, ColSeamOutline);
+            c.Set(36, 26, ColWristTape);
+            c.Set(37, 26, ColWristTape);
+            c.Set(38, 26, ColSeamOutline);
+
+            // Lowered Front Knife Hand at pelvis/outer thigh side (X=36..37, Y=24..25)
+            var fHandMask = new bool[FrameSize, FrameSize];
+            var fHandCols = new Color32[FrameSize, FrameSize];
+            fHandMask[36, 25] = true; fHandCols[36, 25] = ColSkinBase;
+            fHandMask[37, 25] = true; fHandCols[37, 25] = ColSkinHi;
+            fHandMask[36, 24] = true; fHandCols[36, 24] = ColSkinShadow;
+            fHandMask[37, 24] = true; fHandCols[37, 24] = ColSkinBase;
+
+            for (int y = 23; y <= 26; y++)
+            {
+                for (int x = 35; x <= 38; x++)
+                {
+                    if (fHandMask[x, y]) continue;
+                    for (int k = 0; k < 4; k++)
+                    {
+                        int nx = x + sdx[k];
+                        int ny = y + sdy[k];
+                        if (nx >= 35 && nx <= 38 && ny >= 23 && ny <= 26 && fHandMask[nx, ny])
+                        {
+                            if (!(y == 26 && (x == 36 || x == 37)))
+                                c.Set(x, y, ColSeamOutline);
+                            break;
+                        }
+                    }
+                }
+            }
+            for (int y = 23; y <= 26; y++)
+                for (int x = 35; x <= 38; x++)
+                    if (fHandMask[x, y]) c.Set(x, y, fHandCols[x, y]);
+
+            // 12px Sharp Silver/White Sashimi Knife angled steeply down-forward into empty air: (37,23) -> (43,13)
+            DrawSteepForwardOuterKnife(c);
 
             // -----------------------------------------------------------------
-            // LAYER 4: Katana ZERO Pompadour (Regent) Hair (Crown Y=54px) & Sharp Noir Profile
-            // Tall +3px forward-jutting pompadour beak, glossy streaks (#3B333D), clean cheek, 1px compact throat
+            // LAYER 4: 7.5-Head Small-Head Street Wolfcut (Y=45..54, 9px) & Arrogant Sneer Profile
+            // Bangs sharply over brow, spiky back wolfcut, subtly lifted chin glaring down at target
             // -----------------------------------------------------------------
             string[] headGrid =
             {
-                "....OOOOOOOOO...", // y=54 (exact crown Y=54px)
-                "...OHLLLLHHHHO..", // y=53 (brushed gloss crown highlight)
-                "..OHHLLHHHLLHHO.", // y=52 (+3px bold forward-jutting pompadour beak!)
-                ".OHHHHHHHHHHHO..", // y=51 (sleek undercut casting brow shadow)
-                ".OHHHHHHHHHHOO..", // y=50 (continuous pompadour hair -> no forehead split)
-                ".OHHHHDSSKHHO...", // y=49 (fierce brow tail angled forward-down over eye)
-                ".OHHDSSSWPKO....", // y=48 (#E6E6E6 sclera + #121014 fierce glare + straight nose bridge)
-                "..OHHSSSSKKSO...", // y=47 (clean cheek + pointed straight noir nose tip)
-                "..OHHDSSSSDO....", // y=46 (lean taut noir cheek)
-                "...OHDSSSMMO....", // y=45 (thin pressed scowl #5E3527)
-                "...OHZDSSDO.....", // y=44 (sharp angular noir jawline)
-                "....OZDDDO......", // y=43 (compact tucked chin resting right onto popped collar!)
-                ".....OZDO.......", // y=42 (1px masculine throat inside popped crimson lapels)
+                "....OOOOO....", // y=54 (crown Y=54px!)
+                "...OHLLLHO...", // y=53 (swept top gloss #38313B)
+                "..OHHHLHHHO..", // y=52 (sleek swept-back hair line)
+                ".OHHHHHHHHH..", // y=51 (sharp bang swooping over brow) -> capped right below!
+                "OHHHHHHSOOO..", // y=50 (spiky nape + dark brow ridge)
+                ".OHHHHDSSWOO.", // y=49 (1px sclera #E6E6E6 + 1px dark pupil #141215)
+                "OHHHHHSSSSSO.", // y=48 (clean cheek + 1px pointed noir nose tip + wolfcut nape spike)
+                ".OHHODSSSSO..", // y=47 (closed taut upper lip under nose)
+                "..OHODSSSDO..", // y=46 (wolfcut tail tucked cleanly to collar, lifted angular jaw)
+                "....OODDDDO..", // y=45 (sharp chin bottom)
+                ".....ODDSO...", // y=44 (2px revealed neck above popped collar)
+                ".....ODSSO...", // y=43 (2px neck base meeting open collar)
             };
+            headGrid[3] = ".OHHHHHHHHO.."; // y=51 clean sharp bang overhang
 
             const int headStartX = 25;
             const int headTopY = 54;
@@ -391,16 +417,12 @@ namespace Crow.Editor
                     int gx = headStartX + col;
                     Color32 col32 = ch switch
                     {
-                        'O' => ColOutline,
+                        'O' => ColSeamOutline,
                         'H' => ColHairBase,
                         'L' => ColHairHi,
                         'S' => ColSkinBase,
-                        'K' => ColSkinHi,
                         'D' => ColSkinShadow,
-                        'Z' => ColSkinDeep,
                         'W' => ColEyeWhite,
-                        'P' => ColEyePupil,
-                        'M' => ColMouth,
                         _ => default
                     };
                     c.Set(gx, gy, col32);
@@ -408,144 +430,135 @@ namespace Crow.Editor
             }
 
             // -----------------------------------------------------------------
-            // LAYER 5 (BACK/RIGHT ARM + RED WRIST TAPE + HIP GRIP (26,23) + FORWARD-DOWN 12PX SASHIMI KNIFE)
-            // Relaxed rear arm drops cleanly from back shoulder (27, 38) -> wrist (26, 25) -> hand (26, 23)
-            // Twisted grip aims sharp 12px Sashimi Knife forward-down across legs/gap to tip (39, 13)!
+            // LAYER 5 (BACK/LEFT ARM - HAND TUCKED INTO SIDE TROUSER POCKET X=27, Y=26):
+            // Shoulder (26, 41) -> Back Elbow (23, 33) -> Forearm forward into Side Pocket (27, 26)
+            // Exposes 1~2px #FF2A2A wrist taping at pocket mouth; crisp open gap between back elbow and waist!
             // -----------------------------------------------------------------
-            var nearArmMask = new bool[FrameSize, FrameSize];
-            var nearArmCols = new Color32[FrameSize, FrameSize];
+            var pocketArmMask = new bool[FrameSize, FrameSize];
+            var pocketArmCols = new Color32[FrameSize, FrameSize];
 
-            Vector2 rSh = new Vector2(27.0f, 37.8f);
-            Vector2 rEl = new Vector2(24.9f, 31.4f);
-            Vector2 rWr = new Vector2(26.0f, 25.4f);
-            Vector2 rearHiDir = new Vector2(-0.95f, 0.25f).normalized;
+            Vector2 rSh = new Vector2(26.2f, 40.2f);
+            Vector2 rEl = new Vector2(23.2f, 33.0f);
+            Vector2 rWr = new Vector2(26.6f, 26.8f);
+            Vector2 rearHiDir = new Vector2(-0.85f, 0.45f).normalized;
 
             Vector2 ruDir = rEl - rSh;
             float ruLenSq = Mathf.Max(0.0001f, Vector2.Dot(ruDir, ruDir));
             Vector2 rfDir = rWr - rEl;
             float rfLenSq = Mathf.Max(0.0001f, Vector2.Dot(rfDir, rfDir));
 
-            for (int y = 25; y <= 38; y++)
+            for (int y = 26; y <= 41; y++)
             {
-                for (int x = 23; x <= 28; x++)
+                for (int x = 21; x <= 28; x++)
                 {
                     Vector2 p = new Vector2(x, y);
                     float tu = Mathf.Clamp01(Vector2.Dot(p - rSh, ruDir) / ruLenSq);
                     Vector2 cu = rSh + ruDir * tu;
                     float du = Vector2.Distance(p, cu);
-                    float ru = Mathf.Lerp(1.36f, 1.18f, tu);
+                    float ru = Mathf.Lerp(1.36f, 1.15f, tu);
 
                     float tf = Mathf.Clamp01(Vector2.Dot(p - rEl, rfDir) / rfLenSq);
                     Vector2 cf = rEl + rfDir * tf;
                     float df = Vector2.Distance(p, cf);
-                    float rf = Mathf.Lerp(1.18f, 1.00f, tf);
+                    float rf = Mathf.Lerp(1.15f, 0.98f, tf);
 
                     if (du > ru && df > rf) continue;
 
-                    nearArmMask[x, y] = true;
+                    pocketArmMask[x, y] = true;
                     Vector2 off = (du / ru <= df / rf) ? (p - cu) : (p - cf);
                     float rUsed = (du / ru <= df / rf) ? ru : rf;
 
                     float side = off.sqrMagnitude > 0.001f ? Vector2.Dot(off.normalized, rearHiDir) : 0f;
-                    if (side > 0.25f && off.magnitude > rUsed * 0.18f)
-                        nearArmCols[x, y] = ColJacketHi;
+                    if (side > 0.22f && off.magnitude > rUsed * 0.15f)
+                        pocketArmCols[x, y] = ColJacketHi;
                     else if (side < -0.25f && off.magnitude > rUsed * 0.18f)
-                        nearArmCols[x, y] = ColJacketDark;
+                        pocketArmCols[x, y] = ColJacketDark;
                     else
-                        nearArmCols[x, y] = ColJacketBase;
+                        pocketArmCols[x, y] = ColJacketBase;
                 }
             }
 
-            // Crisp 1px #121014 contour from elbow downward & outer rear sleeve; smooth blend at upper back shoulder
-            for (int y = 24; y <= 39; y++)
+            // Leave 1px clean open breathing gap between back waist (X=28) and elbow inner contour (X<=25 at y=30..34)
+            for (int y = 30; y <= 35; y++)
             {
-                for (int x = 22; x <= 29; x++)
+                pocketArmMask[26, y] = false;
+                pocketArmMask[27, y] = false;
+            }
+
+            for (int y = 25; y <= 42; y++)
+            {
+                for (int x = 20; x <= 29; x++)
                 {
-                    if (nearArmMask[x, y]) continue;
+                    if (pocketArmMask[x, y]) continue;
                     for (int k = 0; k < 4; k++)
                     {
                         int nx = x + sdx[k];
                         int ny = y + sdy[k];
-                        if (nx >= 23 && nx <= 28 && ny >= 25 && ny <= 38 && nearArmMask[nx, ny])
+                        if (nx >= 21 && nx <= 28 && ny >= 26 && ny <= 41 && pocketArmMask[nx, ny])
                         {
-                            if (!(y >= 34 && x >= 27))
+                            if (!(y >= 38 && x >= 27))
                                 c.Set(x, y, ColSeamOutline);
                             break;
                         }
                     }
                 }
             }
-            for (int y = 25; y <= 38; y++)
-                for (int x = 23; x <= 28; x++)
-                    if (nearArmMask[x, y]) c.Set(x, y, nearArmCols[x, y]);
+            for (int y = 26; y <= 41; y++)
+                for (int x = 21; x <= 28; x++)
+                    if (pocketArmMask[x, y]) c.Set(x, y, pocketArmCols[x, y]);
 
-            // Bright Red Wrist Taping (#FF2A2A) at X=25..26, Y=25
-            c.Set(24, 25, ColSeamOutline);
-            c.Set(25, 25, ColWristTape);
-            c.Set(26, 25, ColWristTape);
-            c.Set(27, 25, ColSeamOutline);
-
-            // Rear Right Hand Grip beside hip/thigh at X=25..26, Y=22..24
-            var rHandMask = new bool[FrameSize, FrameSize];
-            var rHandCols = new Color32[FrameSize, FrameSize];
-            rHandMask[25, 24] = true; rHandCols[25, 24] = ColSkinBase;
-            rHandMask[26, 24] = true; rHandCols[26, 24] = ColSkinHi;
-            rHandMask[25, 23] = true; rHandCols[25, 23] = ColSkinBase;
-            rHandMask[26, 23] = true; rHandCols[26, 23] = ColSkinHi;
-            rHandMask[25, 22] = true; rHandCols[25, 22] = ColSkinShadow;
-            rHandMask[26, 22] = true; rHandCols[26, 22] = ColSkinBase;
-
-            for (int y = 21; y <= 25; y++)
-            {
-                for (int x = 24; x <= 27; x++)
-                {
-                    if (rHandMask[x, y]) continue;
-                    for (int k = 0; k < 4; k++)
-                    {
-                        int nx = x + sdx[k];
-                        int ny = y + sdy[k];
-                        if (nx >= 24 && nx <= 27 && ny >= 21 && ny <= 25 && rHandMask[nx, ny])
-                        {
-                            if (!(y == 25 && (x == 25 || x == 26)))
-                                c.Set(x, y, ColSeamOutline);
-                            break;
-                        }
-                    }
-                }
-            }
-            for (int y = 21; y <= 25; y++)
-                for (int x = 24; x <= 27; x++)
-                    if (rHandMask[x, y]) c.Set(x, y, rHandCols[x, y]);
-
-            // Twisted Wrist Forward-Downward 12px Sashimi Knife -> pointed tip at (39, 13)
-            DrawForwardLowKnife(c);
+            // Side Trouser Pocket Entrance (X=27, Y=26) + 1~2px Red Wrist Taping (#FF2A2A) peeking in!
+            c.Set(26, 26, ColWristTape);
+            c.Set(27, 26, ColWristTape);
+            c.Set(27, 25, ColSeamOutline); // Crisp trouser pocket slit concealing tucked hand
+            c.Set(28, 25, ColSeamOutline);
+            c.Set(26, 25, ColPantsDark);
 
             return c;
         }
 
-        private static void DrawForwardLowKnife(PixelCanvas c)
+        private static void DrawSteepForwardOuterKnife(PixelCanvas c)
         {
-            // 1) Dark handle pommel behind/top of grip (25, 23) & crossguard ahead at (27, 21..22)
-            c.Set(24, 23, ColGrip);
-            c.Set(27, 22, ColGuard);
-            c.Set(27, 21, ColGuard);
+            // 1) Dark handle pommel behind upper grip (35, 25) & steel crossguard below fist (37..38, 23)
+            c.Set(35, 25, ColGrip);
+            c.Set(37, 23, ColGuard);
+            c.Set(38, 23, ColGuard);
 
-            // 2) Straight 12px Pointed Sashimi Blade angled diagonally forward-down toward (39, 13)
-            // Base 2px thick section (spine #5C6878 + razor edge #FFFFFF)
-            c.Set(28, 21, ColBladeMune);   c.Set(28, 20, ColBladeWhite);
-            c.Set(29, 20, ColBladeMune);   c.Set(29, 19, ColBladeWhite);
-            c.Set(30, 19, ColBladeMune);   c.Set(30, 18, ColBladeWhite);
-            c.Set(31, 19, ColBladeMune);   c.Set(31, 18, ColBladeWhite);
-            c.Set(32, 18, ColBladeMune);   c.Set(32, 17, ColBladeWhite);
-            c.Set(33, 17, ColBladeMune);   c.Set(33, 16, ColBladeWhite);
+            // 2) Steep 12px Pointed Sashimi Blade extending into clean empty air outside front leg: (37,23) -> (43,13)
+            // Spine (#5C6878) on inner/back side, gleaming pure white cutting edge (#FFFFFF) facing forward (+X)
+            c.Set(38, 22, ColBladeMune);   c.Set(39, 22, ColBladeWhite);
+            c.Set(38, 21, ColBladeMune);   c.Set(39, 21, ColBladeWhite);
+            c.Set(39, 20, ColBladeMune);   c.Set(40, 20, ColBladeWhite);
+            c.Set(39, 19, ColBladeMune);   c.Set(40, 19, ColBladeWhite);
+            c.Set(40, 18, ColBladeMune);   c.Set(41, 18, ColBladeWhite);
+            c.Set(40, 17, ColBladeSilver); c.Set(41, 17, ColBladeWhite);
+            c.Set(41, 16, ColBladeSilver); c.Set(42, 16, ColBladeWhite);
+            c.Set(42, 15, ColBladeSilver);
+            c.Set(42, 14, ColBladeWhite);
+            c.Set(43, 13, ColBladeWhite);  // Isolated 1px razor-sharp point at (43, 13)!
+        }
 
-            // Tapered razor point section (#C8D4E0 -> isolated pure white #FFFFFF tip at X=39, Y=13!)
-            c.Set(34, 17, ColBladeSilver); c.Set(34, 16, ColBladeWhite);
-            c.Set(35, 16, ColBladeSilver);
-            c.Set(36, 15, ColBladeSilver);
-            c.Set(37, 15, ColBladeWhite);
-            c.Set(38, 14, ColBladeWhite);
-            c.Set(39, 13, ColBladeWhite);
+        private static void DrawExactCombatBoot(bool[,] mask, Color32[,] colors, int xMin, int xMax, bool toeRight)
+        {
+            for (int y = GroundY; y <= GroundY + 3; y++)
+            {
+                int left = xMin;
+                int right = y <= GroundY + 1 ? xMax : (y == GroundY + 2 ? xMax - 1 : xMin + 2);
+                if (!toeRight)
+                {
+                    left = y <= GroundY + 1 ? xMin : xMin + 1;
+                    right = xMax;
+                }
+                for (int x = left; x <= right; x++)
+                {
+                    if (x <= 0 || x >= FrameSize - 1) continue;
+                    mask[x, y] = true;
+                    if (y == GroundY + 2 && x >= left + 1 && x <= right - 1)
+                        colors[x, y] = ColBootHi;
+                    else
+                        colors[x, y] = ColBootBase;
+                }
+            }
         }
 
         private static void PaintStraightTrouser(bool[,] mask, Color32[,] colors, Vector2 top, Vector2 bot,
@@ -559,7 +572,7 @@ namespace Crow.Editor
             int minX = Mathf.Max(1, Mathf.FloorToInt(Mathf.Min(top.x, bot.x) - maxR - 2));
             int maxX = Mathf.Min(FrameSize - 2, Mathf.CeilToInt(Mathf.Max(top.x, bot.x) + maxR + 2));
             int minY = Mathf.Max(GroundY, Mathf.FloorToInt(Mathf.Min(top.y, bot.y) - maxR - 2));
-            int maxY = Mathf.Min(21, Mathf.CeilToInt(Mathf.Max(top.y, bot.y) + maxR + 2));
+            int maxY = Mathf.Min(27, Mathf.CeilToInt(Mathf.Max(top.y, bot.y) + maxR + 2));
 
             for (int y = minY; y <= maxY; y++)
             {
@@ -716,9 +729,11 @@ namespace Crow.Editor
             Color32 divCol = new Color32(100, 116, 145, 255);
             Color32 tickCol = new Color32(235, 245, 255, 255);
 
-            int groundYPreview = GroundY * PreviewScale;
-            int crowCrownPreview = crowF0.MaxY() * PreviewScale + (PreviewScale - 1);
-            int knifeCrownPreview = knife.MaxY() * PreviewScale + (PreviewScale - 1);
+            const int previewFloorRow = 1; // Visual sub-floor margin inside preview sheet only
+            int crowFootOffset = previewFloorRow - crowF0.MinY();
+            int groundYPreview = previewFloorRow * PreviewScale;
+            int crowCrownPreview = (crowF0.MaxY() + crowFootOffset) * PreviewScale + (PreviewScale - 1);
+            int knifeCrownPreview = (knife.MaxY() + previewFloorRow) * PreviewScale + (PreviewScale - 1);
             int halfW = FrameSize * PreviewScale;
 
             for (int y = 0; y < PreviewHeight; y++)
@@ -753,11 +768,11 @@ namespace Crow.Editor
                 }
             }
 
-            StampScaledCanvas(tex, crowF0, 0);
-            StampScaledCanvas(tex, knife, halfW);
+            StampScaledCanvas(tex, crowF0, 0, crowFootOffset);
+            StampScaledCanvas(tex, knife, halfW, previewFloorRow);
 
-            DrawPixelWord(tex, 8, PreviewHeight - 8, "CROW", 2, crowDashed);
-            DrawPixelWord(tex, halfW + 8, PreviewHeight - 8, "KNIFE", 2, knifeDashed);
+            DrawPixelWord(tex, 8, PreviewHeight - 4, "CROW", 2, crowDashed);
+            DrawPixelWord(tex, halfW + 8, PreviewHeight - 4, "THUG", 2, knifeDashed);
 
             tex.Apply();
             Directory.CreateDirectory(Path.GetDirectoryName(absPreviewPath) ?? string.Empty);
@@ -765,16 +780,18 @@ namespace Crow.Editor
             UnityEngine.Object.DestroyImmediate(tex);
         }
 
-        private static void StampScaledCanvas(Texture2D tex, PixelCanvas canvas, int offsetX)
+        private static void StampScaledCanvas(Texture2D tex, PixelCanvas canvas, int offsetX, int offsetSpriteY)
         {
             for (int sy = 0; sy < FrameSize; sy++)
             {
+                int destSy = sy + offsetSpriteY;
+                if (destSy < 0 || destSy >= FrameSize) continue;
                 for (int sx = 0; sx < FrameSize; sx++)
                 {
                     Color32 src = canvas.Get(sx, sy);
                     if (src.a == 0) continue;
                     int bx = offsetX + sx * PreviewScale;
-                    int by = sy * PreviewScale;
+                    int by = destSy * PreviewScale;
                     for (int oy = 0; oy < PreviewScale; oy++)
                         for (int ox = 0; ox < PreviewScale; ox++)
                             tex.SetPixel(bx + ox, by + oy, src);
@@ -809,6 +826,10 @@ namespace Crow.Editor
             'I' => new[] { "111", "010", "010", "010", "111" },
             'F' => new[] { "111", "100", "110", "100", "100" },
             'E' => new[] { "111", "100", "110", "100", "111" },
+            'T' => new[] { "111", "010", "010", "010", "010" },
+            'H' => new[] { "101", "101", "111", "101", "101" },
+            'U' => new[] { "101", "101", "101", "101", "111" },
+            'G' => new[] { "111", "100", "101", "101", "111" },
             _ => new[] { "000", "000", "000", "000", "000" }
         };
 
