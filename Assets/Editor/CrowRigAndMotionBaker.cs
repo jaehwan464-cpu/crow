@@ -466,6 +466,26 @@ namespace Crow.Editor
             return summary;
         }
 
+        [MenuItem("Tools/CROW/Wire CROW_Land Animator Only")]
+        public static void WireLandAnimatorOnlyMenu()
+        {
+            Debug.Log(WireLandAnimatorOnly());
+        }
+
+        public static string WireLandAnimatorOnly()
+        {
+            var landClip = AssetDatabase.LoadAssetAtPath<AnimationClip>($"{AnimationsFolder}/CROW_Land.anim");
+            if (landClip == null) throw new InvalidOperationException("Missing CROW_Land.anim");
+            var clips = new Dictionary<string, AnimationClip>
+            {
+                ["CROW_Land"] = landClip
+            };
+            BuildOrUpdateAnimatorController(clips);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            return "[CrowRigAndMotionBaker] Wired CROW_Land into CROW_Animator.controller cleanly.";
+        }
+
         [MenuItem("Tools/CROW/Bake CROW_Jump & CROW_Fall Only")]
         public static void BakeAirMotionsOnlyMenu()
         {
@@ -2144,7 +2164,7 @@ namespace Crow.Editor
                 defaultBool = false
             });
 
-            foreach (string reqClip in new[] { "CROW_Idle", "CROW_Run", "CROW_Air", "CROW_Slash_1", "CROW_Slash_Up", "CROW_Slash_Down", "CROW_DashSlash", "CROW_Death", "CROW_Slide", "CROW_WallSlide", "CROW_WallJump", "CROW_Crouch" })
+            foreach (string reqClip in new[] { "CROW_Idle", "CROW_Run", "CROW_Air", "CROW_Land", "CROW_Slash_1", "CROW_Slash_Up", "CROW_Slash_Down", "CROW_DashSlash", "CROW_Death", "CROW_Slide", "CROW_WallSlide", "CROW_WallJump", "CROW_Crouch" })
             {
                 if (!clips.ContainsKey(reqClip) || clips[reqClip] == null)
                 {
@@ -2168,6 +2188,7 @@ namespace Crow.Editor
             var stIdle = AddState("CROW_Idle", "CROW_Idle", new Vector3(260, 0, 0));
             var stRun = AddState("CROW_Run", "CROW_Run", new Vector3(520, 0, 0));
             var stAir = AddState("CROW_Air", "CROW_Air", new Vector3(390, -140, 0));
+            var stLand = AddState("CROW_Land", "CROW_Land", new Vector3(260, -140, 0));
             var stSlash1 = AddState("CROW_Slash_1", "CROW_Slash_1", new Vector3(160, 140, 0));
             var stSlashUp = AddState("CROW_Slash_Up", "CROW_Slash_Up", new Vector3(390, 140, 0));
             var stSlashDown = AddState("CROW_Slash_Down", "CROW_Slash_Down", new Vector3(620, 140, 0));
@@ -2205,11 +2226,32 @@ namespace Crow.Editor
 
             var tAirToRun = AddImmediateTransition(stAir, stRun);
             tAirToRun.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
+            tAirToRun.AddCondition(AnimatorConditionMode.If, 0f, "MoveInput");
             tAirToRun.AddCondition(AnimatorConditionMode.Greater, 0.1f, "Speed");
 
-            var tAirToIdle = AddImmediateTransition(stAir, stIdle);
-            tAirToIdle.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
-            tAirToIdle.AddCondition(AnimatorConditionMode.Less, 0.1f, "Speed");
+            var tAirToCrouch = AddImmediateTransition(stAir, stCrouch);
+            tAirToCrouch.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
+            tAirToCrouch.AddCondition(AnimatorConditionMode.If, 0f, "IsCrouching");
+
+            var tAirToLand = AddImmediateTransition(stAir, stLand);
+            tAirToLand.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
+
+            var tLandToAir = AddImmediateTransition(stLand, stAir);
+            tLandToAir.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsGrounded");
+
+            var tLandToCrouch = AddImmediateTransition(stLand, stCrouch);
+            tLandToCrouch.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
+            tLandToCrouch.AddCondition(AnimatorConditionMode.If, 0f, "IsCrouching");
+
+            var tLandToRun = AddImmediateTransition(stLand, stRun);
+            tLandToRun.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
+            tLandToRun.AddCondition(AnimatorConditionMode.If, 0f, "MoveInput");
+            tLandToRun.AddCondition(AnimatorConditionMode.Greater, 0.1f, "Speed");
+
+            var tLandToIdle = stLand.AddTransition(stIdle);
+            tLandToIdle.hasExitTime = true;
+            tLandToIdle.exitTime = 1.0f;
+            tLandToIdle.duration = 0f;
 
             var tIdleToCrouch = AddImmediateTransition(stIdle, stCrouch);
             tIdleToCrouch.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
@@ -2330,8 +2372,17 @@ namespace Crow.Editor
             tAirToWallSlide.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsGrounded");
             tAirToWallSlide.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsDodging");
 
-            var tWallSlideToIdle = AddImmediateTransition(stWallSlide, stIdle);
-            tWallSlideToIdle.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
+            var tWallSlideToRun = AddImmediateTransition(stWallSlide, stRun);
+            tWallSlideToRun.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
+            tWallSlideToRun.AddCondition(AnimatorConditionMode.If, 0f, "MoveInput");
+            tWallSlideToRun.AddCondition(AnimatorConditionMode.Greater, 0.1f, "Speed");
+
+            var tWallSlideToCrouch = AddImmediateTransition(stWallSlide, stCrouch);
+            tWallSlideToCrouch.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
+            tWallSlideToCrouch.AddCondition(AnimatorConditionMode.If, 0f, "IsCrouching");
+
+            var tWallSlideToLand = AddImmediateTransition(stWallSlide, stLand);
+            tWallSlideToLand.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
 
             var tWallSlideToAir = AddImmediateTransition(stWallSlide, stAir);
             tWallSlideToAir.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsWallSliding");
@@ -2352,10 +2403,15 @@ namespace Crow.Editor
 
             var tWallJumpToRun = AddImmediateTransition(stWallJump, stRun);
             tWallJumpToRun.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
+            tWallJumpToRun.AddCondition(AnimatorConditionMode.If, 0f, "MoveInput");
             tWallJumpToRun.AddCondition(AnimatorConditionMode.Greater, 0.1f, "Speed");
 
-            var tWallJumpToIdle = AddImmediateTransition(stWallJump, stIdle);
-            tWallJumpToIdle.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
+            var tWallJumpToCrouch = AddImmediateTransition(stWallJump, stCrouch);
+            tWallJumpToCrouch.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
+            tWallJumpToCrouch.AddCondition(AnimatorConditionMode.If, 0f, "IsCrouching");
+
+            var tWallJumpToLand = AddImmediateTransition(stWallJump, stLand);
+            tWallJumpToLand.AddCondition(AnimatorConditionMode.If, 0f, "IsGrounded");
 
             var tWallJumpToAir = stWallJump.AddTransition(stAir);
             tWallJumpToAir.hasExitTime = true;
