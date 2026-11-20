@@ -10,7 +10,7 @@ namespace CROW.Enemy
         [SerializeField] private float attackInterval = 1.25f;
         [SerializeField] private float windupDuration = 0.22f;
         [SerializeField] private float slashDuration = 0.15f;
-        [SerializeField] private Vector2 slashOffset = new Vector2(0.95f, 0.65f);
+        [SerializeField] private Vector2 slashOffset = new Vector2(0.76f, 0.90f);
 
         [Header("Movement & Sensing Settings")]
         [SerializeField] private float patrolSpeed = 2.0f;
@@ -18,7 +18,7 @@ namespace CROW.Enemy
         [SerializeField] private float patrolRadius = 2.5f;
         [SerializeField] private float detectRangeFront = 8.0f;
         [SerializeField] private float detectRangeBack = 2.5f;
-        [SerializeField] private float attackRange = 1.15f;
+        [SerializeField] private float attackRange = 0.95f;
 
         [Header("Clash & Respawn Settings")]
         [SerializeField] private float clashGroggyDuration = 1.5f;

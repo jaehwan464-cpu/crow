@@ -920,6 +920,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CROW.Enemy.EnemyVisualFeedback
   weaponStyle: 4
   visualRoot: {fileID: 209740724644798002}
+  spriteRenderer: {fileID: 0}
+  spriteAnimator: {fileID: 0}
   bodyRenderer: {fileID: 7928261553799196643}
   visorRenderer: {fileID: 8696254614783267962}
   weaponTransform: {fileID: 1354210658797549708}

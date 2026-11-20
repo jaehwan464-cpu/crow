@@ -176,6 +176,8 @@ namespace CROW.Enemy
         public float FacingDirection => facingDirection;
         public Transform PlayerTransform => playerTransform;
         public float LinearVelocityX => rb != null ? rb.linearVelocity.x : 0f;
+        public float LinearVelocityY => rb != null ? rb.linearVelocity.y : 0f;
+        public bool IsDroppingThrough => dropThroughTimer > 0f;
         public bool HasActiveTarget => targetMemoryTimer > 0f;
 
         public bool IsFloorUnlockedCached()

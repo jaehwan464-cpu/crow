@@ -21,6 +21,8 @@ namespace CROW.Enemy
 
         [Header("Part References")]
         [SerializeField] private Transform visualRoot;
+        [SerializeField] private SpriteRenderer spriteRenderer;
+        [SerializeField] private Animator spriteAnimator;
         [SerializeField] private MeshRenderer bodyRenderer;
         [SerializeField] private MeshRenderer visorRenderer;
         [SerializeField] private Transform weaponTransform;
@@ -55,7 +57,10 @@ namespace CROW.Enemy
         private Vector3 weaponIdleLocalPos;
         private Quaternion weaponIdleLocalRot;
         private Vector3 weaponIdleLocalScale;
+        private Vector3 spriteIdleLocalPos = new Vector3(0f, -0.65f, 0f);
+        private int spriteIdleSortingOrder = 25;
         private Vector3 visualRootIdleScale = Vector3.one;
+        private int lastAppliedMoveState = -1;
 
         private Coroutine deathRoutine;
         private Coroutine guardFlashRoutine;
@@ -67,7 +72,12 @@ namespace CROW.Enemy
 
         private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
         private static readonly int LegacyColorProp = Shader.PropertyToID("_Color");
+        private static readonly int MoveStateHash = Animator.StringToHash("MoveState");
+        private static readonly int CancelAttackHash = Animator.StringToHash("CancelAttack");
+        private static readonly int WindupStateHash = Animator.StringToHash("Enemy_Knife_Windup");
+        private static readonly int AttackStateHash = Animator.StringToHash("Enemy_Knife_Attack");
         private static readonly RaycastHit2D[] s_LaserHits = new RaycastHit2D[8];
+        private const float KnifeAttackSpriteAlignOffsetX = 0.22f;
 
         private static readonly Color WindupYellow = new Color(1f, 0.92f, 0.15f, 1f);
         private static readonly Color GroggyGrayBody = new Color(0.42f, 0.42f, 0.46f, 1f);
@@ -128,6 +138,19 @@ namespace CROW.Enemy
 
             if (visualRoot != null)
             {
+                if (spriteRenderer == null)
+                {
+                    Transform ks = visualRoot.Find("KnifeSprite");
+                    if (ks != null) spriteRenderer = ks.GetComponent<SpriteRenderer>();
+                    if (spriteRenderer == null) spriteRenderer = visualRoot.GetComponentInChildren<SpriteRenderer>(true);
+                }
+
+                if (spriteAnimator == null && spriteRenderer != null)
+                {
+                    spriteAnimator = spriteRenderer.GetComponent<Animator>();
+                    if (spriteAnimator == null) spriteAnimator = visualRoot.GetComponentInChildren<Animator>(true);
+                }
+
                 if (bodyRenderer == null)
                 {
                     Transform b = visualRoot.Find("Body");
@@ -181,6 +204,12 @@ namespace CROW.Enemy
                     visualRoot.localScale.y,
                     visualRoot.localScale.z
                 );
+            }
+
+            if (spriteRenderer != null)
+            {
+                spriteIdleLocalPos = spriteRenderer.transform.localPosition;
+                spriteIdleSortingOrder = spriteRenderer.sortingOrder;
             }
 
             if (weaponTransform != null)
@@ -240,6 +269,7 @@ namespace CROW.Enemy
             if (enemyBase == null || enemyBase.IsFloorSleeping) return;
 
             EnemyState state = enemyBase.CurrentState;
+            UpdateSpriteAnimationState(state);
 
             if (state == EnemyState.Windup)
             {
@@ -255,17 +285,124 @@ namespace CROW.Enemy
                 UpdateAttackWeaponTween();
             }
 
+            UpdateKnifeAttackSpriteAlignment(state);
+
             if (weaponStyle == EnemyWeaponStyle.Pistol && aimLaser != null)
             {
                 UpdatePistolAimLaser(state);
             }
 
-            if (visualRoot != null && state != EnemyState.Groggy && state != EnemyState.Dead)
+            if (visualRoot != null && spriteRenderer == null && state != EnemyState.Groggy && state != EnemyState.Dead)
             {
                 float vx = enemyBase.LinearVelocityX;
                 float targetAngle = Mathf.Abs(vx) > 0.1f ? -Mathf.Sign(vx) * Mathf.Clamp(Mathf.Abs(vx) * 1.3f, 1.5f, 5.5f) : 0f;
                 visualRoot.localRotation = Quaternion.Lerp(visualRoot.localRotation, Quaternion.Euler(0f, 0f, targetAngle), Time.deltaTime * 14f);
             }
+        }
+
+        private void UpdateSpriteAnimationState(EnemyState state)
+        {
+            if (spriteAnimator == null || !spriteAnimator.isActiveAndEnabled) return;
+
+            float vx = enemyBase != null ? enemyBase.LinearVelocityX : 0f;
+            float vy = enemyBase != null ? enemyBase.LinearVelocityY : 0f;
+            bool isMoving = enemyBase != null && (Mathf.Abs(vx) > 0.1f || enemyBase.IsClimbingStairs);
+            bool isAirborne = enemyBase != null && !enemyBase.IsClimbingStairs && !enemyBase.IsUsingStairDoor &&
+                              (!enemyBase.IsGrounded || enemyBase.IsJumping || enemyBase.IsDroppingThrough);
+
+            // Prevent moonwalking: when actively moving in Patrol/Chase, ensure visual facing matches actual velocity X
+            if ((state == EnemyState.Patrol || state == EnemyState.Chase) && Mathf.Abs(vx) > 0.15f)
+            {
+                ApplyFacingFlip(vx);
+            }
+
+            int moveState = 0; // 0: Enemy_Knife_Idle
+            if (state == EnemyState.Dead && weaponStyle == EnemyWeaponStyle.Knife)
+            {
+                moveState = 8; // 8: Enemy_Knife_Death
+            }
+            else if (state == EnemyState.Groggy)
+            {
+                moveState = 5; // 5: Enemy_Knife_Groggy
+            }
+            else if (state == EnemyState.Windup)
+            {
+                moveState = 3; // 3: Enemy_Knife_Windup
+            }
+            else if (state == EnemyState.Attack)
+            {
+                moveState = 4; // 4: Enemy_Knife_Attack
+            }
+            else if (isAirborne && state != EnemyState.Dead)
+            {
+                if ((enemyBase.IsJumping && vy > -0.5f) || vy > 0.8f)
+                {
+                    moveState = 6; // 6: Enemy_Knife_Jump
+                }
+                else if (enemyBase.IsDroppingThrough || vy <= -0.5f)
+                {
+                    moveState = 7; // 7: Enemy_Knife_Fall
+                }
+                else if (state == EnemyState.Chase && isMoving)
+                {
+                    moveState = 2; // Keep Run on tiny 1-tick floor seam
+                }
+            }
+            else if (state == EnemyState.Chase && isMoving)
+            {
+                moveState = 2; // 2: Enemy_Knife_Run
+            }
+            else if (state == EnemyState.Patrol && isMoving)
+            {
+                moveState = 1; // 1: Enemy_Knife_Walk
+            }
+
+            if (moveState != lastAppliedMoveState)
+            {
+                lastAppliedMoveState = moveState;
+                spriteAnimator.SetInteger(MoveStateHash, moveState);
+            }
+        }
+
+        private bool IsPlayingKnifeAttackSequence()
+        {
+            if (weaponStyle != EnemyWeaponStyle.Knife || spriteAnimator == null || !spriteAnimator.isActiveAndEnabled)
+                return false;
+
+            var current = spriteAnimator.GetCurrentAnimatorStateInfo(0);
+            if (current.shortNameHash == WindupStateHash || current.shortNameHash == AttackStateHash)
+                return true;
+
+            if (spriteAnimator.IsInTransition(0))
+            {
+                int nextHash = spriteAnimator.GetNextAnimatorStateInfo(0).shortNameHash;
+                if (nextHash == WindupStateHash || nextHash == AttackStateHash)
+                    return true;
+            }
+
+            return false;
+        }
+
+        private void UpdateKnifeAttackSpriteAlignment(EnemyState state)
+        {
+            if (spriteRenderer == null || weaponStyle != EnemyWeaponStyle.Knife) return;
+
+            if (state == EnemyState.Windup || state == EnemyState.Groggy)
+            {
+                spriteRenderer.transform.localPosition = spriteIdleLocalPos + new Vector3(KnifeAttackSpriteAlignOffsetX, 0f, 0f);
+                return;
+            }
+
+            if (state == EnemyState.Attack || IsPlayingKnifeAttackSequence())
+            {
+                if (!isAttackTweenActive)
+                {
+                    spriteRenderer.transform.localPosition = spriteIdleLocalPos + new Vector3(KnifeAttackSpriteAlignOffsetX, 0f, 0f);
+                }
+                return;
+            }
+
+            spriteRenderer.transform.localPosition = spriteIdleLocalPos;
         }
 
         private void HandleStateChanged(EnemyState newState)
@@ -275,6 +412,9 @@ namespace CROW.Enemy
                 StopCoroutine(deathRoutine);
                 deathRoutine = null;
             }
+
+            lastAppliedMoveState = -1;
+            UpdateSpriteAnimationState(newState);
 
             switch (newState)
             {
@@ -293,6 +433,8 @@ namespace CROW.Enemy
 
                 case EnemyState.Windup:
                     isAttackTweenActive = false;
+                    if (spriteAnimator != null && spriteAnimator.isActiveAndEnabled)
+                        spriteAnimator.ResetTrigger(CancelAttackHash);
                     EnsureVisualVisible();
                     SetStunIndicatorActive(false);
                     ResetVisualRootWobble();
@@ -301,12 +443,15 @@ namespace CROW.Enemy
                     break;
 
                 case EnemyState.Attack:
+                    if (spriteAnimator != null && spriteAnimator.isActiveAndEnabled)
+                        spriteAnimator.ResetTrigger(CancelAttackHash);
                     EnsureVisualVisible();
                     SetStunIndicatorActive(false);
                     ResetVisualRootWobble();
                     SetRendererColor(bodyRenderer, GetCurrentBodyColor());
                     SetRendererColor(visorRenderer, visorBaseColor);
                     SetRendererColor(weaponRenderer, Color.white);
+                    if (spriteRenderer != null) spriteRenderer.color = Color.white;
                     attackTweenTimer = 0f;
                     isAttackTweenActive = true;
                     break;
@@ -318,13 +463,31 @@ namespace CROW.Enemy
                     SetRendererColor(bodyRenderer, GroggyGrayBody);
                     SetRendererColor(visorRenderer, GroggyGraySub);
                     SetRendererColor(weaponRenderer, GroggyGraySub);
+                    if (spriteRenderer != null)
+                    {
+                        spriteRenderer.color = new Color(0.76f, 0.76f, 0.86f, 1f);
+                        spriteRenderer.transform.localPosition = spriteIdleLocalPos + new Vector3(KnifeAttackSpriteAlignOffsetX, 0f, 0f);
+                    }
                     SetStunIndicatorActive(true);
                     break;
 
                 case EnemyState.Dead:
                     isAttackTweenActive = false;
+                    if (spriteAnimator != null && spriteAnimator.isActiveAndEnabled)
+                    {
+                        if (weaponStyle == EnemyWeaponStyle.Knife)
+                        {
+                            spriteAnimator.ResetTrigger(CancelAttackHash);
+                            spriteAnimator.Play("Enemy_Knife_Death", 0, 0f);
+                        }
+                        else
+                        {
+                            spriteAnimator.SetTrigger(CancelAttackHash);
+                        }
+                    }
                     SetStunIndicatorActive(false);
                     ResetVisualRootWobble();
+                    if (spriteRenderer != null) spriteRenderer.transform.localPosition = spriteIdleLocalPos;
                     if (aimLaser != null) aimLaser.enabled = false;
                     if (deathRoutine != null) StopCoroutine(deathRoutine);
                     deathRoutine = StartCoroutine(DeathFlashRoutine());
@@ -360,12 +523,14 @@ namespace CROW.Enemy
         {
             SetRendererColor(bodyRenderer, Color.white);
             SetRendererColor(weaponRenderer, Color.white);
+            if (spriteRenderer != null) spriteRenderer.color = Color.white;
             yield return CROW.Combat.WaitCache.ForSeconds(0.11f);
 
             if (enemyBase != null && enemyBase.CurrentState != EnemyState.Groggy && enemyBase.CurrentState != EnemyState.Dead)
             {
                 SetRendererColor(bodyRenderer, GetCurrentBodyColor());
                 SetRendererColor(weaponRenderer, weaponBaseColor);
+                if (spriteRenderer != null) spriteRenderer.color = Color.white;
             }
             guardFlashRoutine = null;
         }
@@ -397,9 +562,11 @@ namespace CROW.Enemy
 
             isAttackTweenActive = false;
             hasArmor = weaponStyle != EnemyWeaponStyle.Baton || hasArmor;
+            lastAppliedMoveState = -1;
             EnsureVisualVisible();
             ApplyIdleVisuals();
             ApplyFacingFlip(enemyBase != null ? enemyBase.FacingDirection : -1f);
+            if (enemyBase != null) UpdateSpriteAnimationState(enemyBase.CurrentState);
         }
 
         private void ApplyIdleVisuals()
@@ -412,6 +579,15 @@ namespace CROW.Enemy
             SetRendererColor(bodyRenderer, GetCurrentBodyColor());
             SetRendererColor(visorRenderer, visorBaseColor);
             SetRendererColor(weaponRenderer, weaponBaseColor);
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.color = Color.white;
+                spriteRenderer.sortingOrder = spriteIdleSortingOrder;
+                if (!IsPlayingKnifeAttackSequence())
+                {
+                    spriteRenderer.transform.localPosition = spriteIdleLocalPos;
+                }
+            }
         }
 
         private void UpdateWindupFeedback()
@@ -421,10 +597,19 @@ namespace CROW.Enemy
 
             SetRendererColor(visorRenderer, blinkColor);
             SetRendererColor(weaponRenderer, blinkColor);
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.color = blinkColor;
+            }
         }
 
         private void ApplyWindupAnticipationPose()
         {
+            if (spriteRenderer != null && weaponStyle == EnemyWeaponStyle.Knife)
+            {
+                spriteRenderer.transform.localPosition = spriteIdleLocalPos + new Vector3(KnifeAttackSpriteAlignOffsetX, 0f, 0f);
+            }
+
             if (weaponTransform == null) return;
 
             switch (weaponStyle)
@@ -465,7 +650,7 @@ namespace CROW.Enemy
 
         private void UpdateAttackWeaponTween()
         {
-            if (weaponTransform == null)
+            if (weaponTransform == null && spriteRenderer == null)
             {
                 isAttackTweenActive = false;
                 return;
@@ -479,6 +664,30 @@ namespace CROW.Enemy
                 ? normalized / 0.3f
                 : 1f - ((normalized - 0.3f) / 0.7f);
             punch = Mathf.Clamp01(punch);
+
+            if (spriteRenderer != null && weaponStyle == EnemyWeaponStyle.Knife)
+            {
+                spriteRenderer.transform.localPosition = Vector3.Lerp(
+                    spriteIdleLocalPos + new Vector3(KnifeAttackSpriteAlignOffsetX, 0f, 0f),
+                    spriteIdleLocalPos + new Vector3(KnifeAttackSpriteAlignOffsetX + 0.06f, 0f, 0f),
+                    punch
+                );
+            }
+
+            if (weaponTransform == null)
+            {
+                if (normalized >= 1f)
+                {
+                    isAttackTweenActive = false;
+                    if (spriteRenderer != null)
+                    {
+                        spriteRenderer.transform.localPosition = IsPlayingKnifeAttackSequence()
+                            ? spriteIdleLocalPos + new Vector3(KnifeAttackSpriteAlignOffsetX, 0f, 0f)
+                            : spriteIdleLocalPos;
+                    }
+                }
+                return;
+            }
 
             switch (weaponStyle)
             {
@@ -578,6 +787,12 @@ namespace CROW.Enemy
             if (normalized >= 1f)
             {
                 isAttackTweenActive = false;
+                if (spriteRenderer != null)
+                {
+                    spriteRenderer.transform.localPosition = IsPlayingKnifeAttackSequence()
+                        ? spriteIdleLocalPos + new Vector3(KnifeAttackSpriteAlignOffsetX, 0f, 0f)
+                        : spriteIdleLocalPos;
+                }
                 if (enemyBase != null && enemyBase.CurrentState == EnemyState.Idle)
                 {
                     RestoreWeaponRestingPose();
@@ -588,7 +803,7 @@ namespace CROW.Enemy
 
         private void UpdateGroggyFeedback()
         {
-            if (visualRoot != null)
+            if (visualRoot != null && spriteRenderer == null)
             {
                 float angle = Mathf.Sin(Time.time * groggyWobbleFrequency) * groggyWobbleAngle;
                 visualRoot.localRotation = Quaternion.Euler(0f, 0f, angle);
@@ -705,10 +920,48 @@ namespace CROW.Enemy
             SetRendererColor(visorRenderer, Color.white);
             SetRendererColor(weaponRenderer, DeathCrimson);
 
+            bool hasKnifeDeathSprite = weaponStyle == EnemyWeaponStyle.Knife && spriteAnimator != null && spriteRenderer != null;
+            if (spriteRenderer != null) spriteRenderer.color = DeathCrimson;
+
             if (visualRoot != null)
             {
                 float sign = enemyBase != null && enemyBase.FacingDirection >= 0f ? 1f : -1f;
-                visualRoot.localScale = new Vector3(visualRootIdleScale.x * 1.1f * sign, visualRootIdleScale.y * 0.9f, visualRootIdleScale.z);
+                if (hasKnifeDeathSprite)
+                {
+                    visualRoot.localScale = new Vector3(visualRootIdleScale.x * sign, visualRootIdleScale.y, visualRootIdleScale.z);
+                }
+                else
+                {
+                    visualRoot.localScale = new Vector3(visualRootIdleScale.x * 1.1f * sign, visualRootIdleScale.y * 0.9f, visualRootIdleScale.z);
+                }
+            }
+
+            if (hasKnifeDeathSprite)
+            {
+                // Brief crimson hit-flash on F1 HitImpact, then play full 6-frame death collapse & vanish cleanly.
+                float flashTime = Mathf.Min(0.08f, deathFlashDuration);
+                yield return CROW.Combat.WaitCache.ForSeconds(flashTime);
+                if (spriteRenderer != null && enemyBase != null && enemyBase.CurrentState == EnemyState.Dead)
+                {
+                    spriteRenderer.color = Color.white;
+                    spriteRenderer.sortingOrder = spriteIdleSortingOrder - 1;
+                }
+
+                float clipWait = Mathf.Max(0.1f, 0.50f + 0.12f - flashTime);
+                yield return CROW.Combat.WaitCache.ForSeconds(clipWait);
+
+                if (enemyBase == null || enemyBase.CurrentState == EnemyState.Dead)
+                {
+                    if (visualRoot != null)
+                    {
+                        ApplyFacingFlip(enemyBase != null ? enemyBase.FacingDirection : -1f);
+                        visualRoot.gameObject.SetActive(false);
+                    }
+                    OnDeathVisualCompleted?.Invoke(transform.position + Vector3.up * 0.7f);
+                }
+
+                deathRoutine = null;
+                yield break;
             }
 
             yield return CROW.Combat.WaitCache.ForSeconds(deathFlashDuration);

@@ -1,10 +1,10 @@
 fileFormatVersion: 2
-guid: dba595673d24631438e97124ac010a08
+guid: 234f8bef54c84e542868f0dd0a7b9edb
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: -1308700475062951719
-    second: preview_knife_run_v3_0
+      213: -8721126613503527866
+    second: preview_knife_jump_v1_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -46,7 +46,7 @@ TextureImporter:
   nPOTScale: 0
   lightmap: 0
   compressionQuality: 50
-  spriteMode: 2
+  spriteMode: 1
   spriteExtrude: 1
   spriteMeshType: 1
   alignment: 0
@@ -178,12 +178,12 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: preview_knife_run_v3_0
+      name: preview_knife_jump_v1_0
       rect:
         serializedVersion: 2
         x: 0
         y: 0
-        width: 1536
+        width: 1024
         height: 256
       alignment: 0
       pivot: {x: 0, y: 0}
@@ -193,8 +193,8 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 9d0ec7a0adf86dde0800000000000000
-      internalID: -1308700475062951719
+      spriteID: 644bae03d8558f680800000000000000
+      internalID: -8721126613503527866
       vertices: []
       indices: 
       edges: []
@@ -203,7 +203,7 @@ TextureImporter:
     customData: 
     physicsShape: []
     bones: []
-    spriteID: 
+    spriteID: 5e97eb03825dee720800000000000000
     internalID: 0
     vertices: []
     indices: 
@@ -213,7 +213,7 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      preview_knife_run_v3_0: -1308700475062951719
+      preview_knife_jump_v1_0: -8721126613503527866
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 
