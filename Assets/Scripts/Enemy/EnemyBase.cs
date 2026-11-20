@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using CROW.Combat;
@@ -2370,6 +2371,7 @@ namespace CROW.Enemy
         {
             EnsureComponents();
             StopAllCoroutines();
+            CombatBloodVfx.DespawnCorpsePool(transform);
 
             if (knockbackReceiver != null)
             {
@@ -2441,6 +2443,209 @@ namespace CROW.Enemy
             {
                 vf.ResetVisualState();
             }
+        }
+
+        public float LastDeathImpactDirX { get; private set; } = -1f;
+
+        /// <summary>
+        /// 인간형 적 사망 공통 처리: 판정 콜라이더 비활성화 후 타격 방향을 바라보며 뒤로 날아가는 넉백 비행,
+        /// 방향성 유혈 분출, 바닥 착지 시 혈웅덩이 생성을 수행합니다.
+        /// </summary>
+        protected void ExecuteDeathImpact(HitInfo hitInfo)
+        {
+            EnsureComponents();
+
+            float footBottomOffset = bodyCollider != null
+                ? Mathf.Max(0f, transform.position.y - bodyCollider.bounds.min.y)
+                : 0f;
+            float halfWidth = bodyCollider != null ? bodyCollider.size.x * 0.5f : 0.32f;
+
+            if (hurtboxObject != null) hurtboxObject.SetActive(false);
+            if (bodyCollider != null) bodyCollider.enabled = false;
+            if (knockbackReceiver != null) knockbackReceiver.ClearKnockback();
+
+            if (rb != null)
+            {
+                rb.linearVelocity = Vector2.zero;
+                rb.simulated = false;
+            }
+
+            float dirX = Mathf.Abs(hitInfo.HitDirection.x) > 0.05f
+                ? Mathf.Sign(hitInfo.HitDirection.x)
+                : -facingDirection;
+            LastDeathImpactDirX = dirX;
+
+            // 사망 애니메이션이 공격자 반대 방향(날아가는 방향)으로 자연스럽게 쓰러지도록 피격 방향을 마주봄
+            SetFacing(-dirX);
+            SetState(EnemyState.Dead);
+
+            Vector2 burstOrigin = hitInfo.HitPoint != Vector2.zero
+                ? hitInfo.HitPoint
+                : (Vector2)transform.position + Vector2.up * 0.65f;
+
+            CombatBloodVfx.SpawnBloodBurst(burstOrigin, new Vector2(dirX, 0.25f), GetWallLayer(), count: 34);
+
+            StartCoroutine(DeathFlightRoutine(dirX, hitInfo, footBottomOffset, halfWidth));
+        }
+
+        private IEnumerator DeathFlightRoutine(float dirX, HitInfo hitInfo, float footBottomOffset, float halfWidth)
+        {
+            float baseSpeed = hitInfo.AttackType == AttackType.Projectile ? 7.4f : 9.4f;
+            float launchSpeed = Mathf.Max(baseSpeed, hitInfo.KnockbackForce * 1.45f);
+            float vx = dirX * launchSpeed;
+            float vy = 2.85f;
+            const float Gravity = 24f;
+            const float GroundSlideDecel = 23f;
+
+            Vector3 pos = transform.position;
+            LayerMask wallMask = GetWallLayer();
+            LayerMask floorMask = GetGroundLayer();
+            bool poolSpawned = false;
+            bool wallSplattered = false;
+            float nextTrailBloodTime = 0.07f;
+            int trailBurstsLeft = 3;
+            float elapsed = 0f;
+
+            while (IsDead && elapsed < 1.5f)
+            {
+                float dt = Mathf.Min(Time.deltaTime, 0.033f);
+                if (dt <= 0.0001f)
+                {
+                    yield return null;
+                    continue;
+                }
+                elapsed += dt;
+
+                vy -= Gravity * dt;
+                float dx = vx * dt;
+
+                // 수평 벽면 충돌 검사 (문/벽 통과 방지 + 벽 혈흔)
+                if (Mathf.Abs(dx) > 0.0001f)
+                {
+                    float stepDirX = Mathf.Sign(dx);
+                    Vector2 wallOrigin = new Vector2(pos.x, pos.y + 0.55f);
+                    float castDist = halfWidth + Mathf.Abs(dx) + 0.06f;
+                    int wCount = Physics2D.RaycastNonAlloc(wallOrigin, new Vector2(stepDirX, 0f), s_WallHitBuffer, castDist, wallMask);
+
+                    bool blocked = false;
+                    float nearestWallDist = float.MaxValue;
+                    RaycastHit2D wallHit = default;
+                    for (int i = 0; i < wCount; i++)
+                    {
+                        var h = s_WallHitBuffer[i];
+                        if (h.collider == null || h.collider.isTrigger) continue;
+                        if (h.collider.usedByEffector || CROW.Environment.StairPlatform.IsStairCollider(h.collider)) continue;
+                        if (h.distance < nearestWallDist)
+                        {
+                            nearestWallDist = h.distance;
+                            wallHit = h;
+                            blocked = true;
+                        }
+                    }
+
+                    if (blocked)
+                    {
+                        pos.x = wallHit.point.x - stepDirX * halfWidth;
+                        vx = -vx * 0.16f;
+                        if (!wallSplattered)
+                        {
+                            wallSplattered = true;
+                            CombatBloodVfx.SpawnBloodBurst(wallHit.point, new Vector2(-stepDirX * 0.45f, 0.2f), wallMask, count: 14);
+                        }
+                    }
+                    else
+                    {
+                        pos.x += dx;
+                    }
+                }
+
+                float prevFootY = pos.y - footBottomOffset;
+                float dy = vy * dt;
+                pos.y += dy;
+                float nextFootY = pos.y - footBottomOffset;
+
+                bool grounded = false;
+                if (vy <= 0f)
+                {
+                    float sweepTopY = Mathf.Max(prevFootY, nextFootY) + 0.28f;
+                    float sweepLen = Mathf.Max(0.45f, sweepTopY - nextFootY + 0.25f);
+                    if (TryFindDeathFloorY(pos.x, prevFootY, sweepTopY, sweepLen, floorMask, out float floorY) && nextFootY <= floorY + 0.04f)
+                    {
+                        pos.y = floorY + footBottomOffset;
+                        grounded = true;
+
+                        if (!poolSpawned && elapsed >= 0.12f)
+                        {
+                            poolSpawned = true;
+                            CombatBloodVfx.SpawnCorpseBloodPool(transform, dirX, floorY);
+                        }
+
+                        if (vy < -3.8f)
+                        {
+                            vy = -vy * 0.14f;
+                        }
+                        else
+                        {
+                            vy = 0f;
+                        }
+
+                        vx = Mathf.MoveTowards(vx, 0f, GroundSlideDecel * dt);
+                    }
+                }
+
+                transform.position = pos;
+                if (rb != null) rb.position = pos;
+
+                if (trailBurstsLeft > 0 && elapsed >= nextTrailBloodTime && Mathf.Abs(vx) > 2.0f)
+                {
+                    trailBurstsLeft--;
+                    nextTrailBloodTime += 0.09f;
+                    CombatBloodVfx.SpawnFlightTrailDrops(new Vector2(pos.x, pos.y + 0.45f), dirX, wallMask, count: 5);
+                }
+
+                if (grounded && Mathf.Abs(vx) <= 0.05f && elapsed >= 0.32f)
+                {
+                    if (!poolSpawned)
+                    {
+                        poolSpawned = true;
+                        CombatBloodVfx.SpawnCorpseBloodPool(transform, dirX, pos.y - footBottomOffset);
+                    }
+                    break;
+                }
+
+                yield return null;
+            }
+
+            if (!poolSpawned && IsDead)
+            {
+                float curFootY = transform.position.y - footBottomOffset;
+                float finalFloorY = TryFindDeathFloorY(transform.position.x, curFootY, curFootY + 0.35f, 1.5f, floorMask, out float fy)
+                    ? fy
+                    : curFootY;
+                CombatBloodVfx.SpawnCorpseBloodPool(transform, dirX, finalFloorY);
+            }
+        }
+
+        private static bool TryFindDeathFloorY(float posX, float prevFootY, float sweepTopY, float sweepLen, LayerMask floorMask, out float floorY)
+        {
+            floorY = float.MinValue;
+            Vector2 rayStart = new Vector2(posX, sweepTopY);
+            int hitCount = Physics2D.RaycastNonAlloc(rayStart, Vector2.down, s_GroundHitBuffer, sweepLen, floorMask);
+            bool found = false;
+
+            for (int i = 0; i < hitCount; i++)
+            {
+                var hit = s_GroundHitBuffer[i];
+                if (hit.collider == null || hit.collider.isTrigger) continue;
+                if (hit.point.y > prevFootY + 0.24f) continue;
+
+                if (!found || hit.point.y > floorY)
+                {
+                    floorY = hit.point.y;
+                    found = true;
+                }
+            }
+            return found;
         }
 
         public abstract void ResetEnemy();

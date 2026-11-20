@@ -399,23 +399,13 @@ namespace CROW.Enemy
                 activeFireRoutine = null;
             }
 
-            if (hurtboxObject != null) hurtboxObject.SetActive(false);
-            if (bodyCollider != null) bodyCollider.enabled = false;
-            if (knockbackReceiver != null) knockbackReceiver.ClearKnockback();
-
-            if (rb != null)
-            {
-                rb.linearVelocity = Vector2.zero;
-                rb.simulated = false;
-            }
-
-            SetState(EnemyState.Dead);
+            ExecuteDeathImpact(hitInfo);
 
             Color sparkColor = hitInfo.AttackType == AttackType.Projectile
                 ? new Color(0f, 1f, 1f, 1f)
-                : new Color(0.68f, 0.28f, 0.95f, 1f);
+                : new Color(0.95f, 0.2f, 0.25f, 1f);
 
-            Hitbox.SpawnSparkEffect((Vector2)transform.position + Vector2.up * 0.68f, sparkColor, 0.95f, 0.2f);
+            Hitbox.SpawnSparkEffect((Vector2)transform.position + Vector2.up * 0.2f, sparkColor, 0.95f, 0.2f);
             Debug.Log($"[Enemy] {gameObject.name} 처치됨 ({hitInfo.AttackType})");
 
             BroadcastAlert(transform.position, 12f);

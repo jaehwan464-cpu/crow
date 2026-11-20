@@ -712,23 +712,13 @@ namespace CROW.Enemy
             {
                 frontShield.ShieldCollider.enabled = false;
             }
-            if (hurtboxObject != null) hurtboxObject.SetActive(false);
-            if (bodyCollider != null) bodyCollider.enabled = false;
-            if (knockbackReceiver != null) knockbackReceiver.ClearKnockback();
-
-            if (rb != null)
-            {
-                rb.linearVelocity = Vector2.zero;
-                rb.simulated = false;
-            }
-
-            SetState(EnemyState.Dead);
+            ExecuteDeathImpact(hitInfo);
 
             Color sparkColor = hitInfo.AttackType == AttackType.Projectile
                 ? new Color(0f, 1f, 1f, 1f)
                 : new Color(1f, 0.2f, 0.2f, 1f);
 
-            Hitbox.SpawnSparkEffect((Vector2)transform.position + Vector2.up * 0.7f, sparkColor, 0.95f, 0.2f);
+            Hitbox.SpawnSparkEffect((Vector2)transform.position + Vector2.up * 0.2f, sparkColor, 0.95f, 0.2f);
             Debug.Log($"[EnemyShield] {gameObject.name} 후방/사각지대 피격으로 처치됨 (1-Hit Kill)");
 
             BroadcastAlert(transform.position, 12f);

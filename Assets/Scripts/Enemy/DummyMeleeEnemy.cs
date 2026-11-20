@@ -335,19 +335,9 @@ namespace CROW.Enemy
             }
 
             if (meleeHitboxObject != null) meleeHitboxObject.SetActive(false);
-            if (hurtboxObject != null) hurtboxObject.SetActive(false);
-            if (bodyCollider != null) bodyCollider.enabled = false;
-            if (knockbackReceiver != null) knockbackReceiver.ClearKnockback();
+            ExecuteDeathImpact(hitInfo);
 
-            if (rb != null)
-            {
-                rb.linearVelocity = Vector2.zero;
-                rb.simulated = false;
-            }
-
-            SetState(EnemyState.Dead);
-
-            Hitbox.SpawnSparkEffect((Vector2)transform.position + Vector2.up * 0.65f, new Color(0.95f, 0.2f, 0.25f, 1f), 0.9f, 0.2f);
+            Hitbox.SpawnSparkEffect((Vector2)transform.position + Vector2.up * 0.2f, new Color(0.95f, 0.2f, 0.25f, 1f), 0.9f, 0.2f);
             Debug.Log($"[Enemy] {gameObject.name} 처치됨 ({hitInfo.AttackType})");
 
             BroadcastAlert(transform.position, 12f);

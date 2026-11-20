@@ -59,6 +59,7 @@ namespace CROW.Enemy
         private Vector3 weaponIdleLocalScale;
         private Vector3 spriteIdleLocalPos = new Vector3(0f, -0.65f, 0f);
         private int spriteIdleSortingOrder = 25;
+        private Vector3 visualRootIdleLocalPos = Vector3.zero;
         private Vector3 visualRootIdleScale = Vector3.one;
         private int lastAppliedMoveState = -1;
 
@@ -199,6 +200,7 @@ namespace CROW.Enemy
         {
             if (visualRoot != null)
             {
+                visualRootIdleLocalPos = visualRoot.localPosition;
                 visualRootIdleScale = new Vector3(
                     Mathf.Abs(visualRoot.localScale.x) > 0.001f ? Mathf.Abs(visualRoot.localScale.x) : 1f,
                     visualRoot.localScale.y,
@@ -938,7 +940,7 @@ namespace CROW.Enemy
 
             if (hasKnifeDeathSprite)
             {
-                // Brief crimson hit-flash on F1 HitImpact, then play full 6-frame death collapse & vanish cleanly.
+                // Brief crimson hit-flash on F1 HitImpact, then play full 6-frame collapse and leave corpse lying on ground.
                 float flashTime = Mathf.Min(0.08f, deathFlashDuration);
                 yield return CROW.Combat.WaitCache.ForSeconds(flashTime);
                 if (spriteRenderer != null && enemyBase != null && enemyBase.CurrentState == EnemyState.Dead)
@@ -947,32 +949,63 @@ namespace CROW.Enemy
                     spriteRenderer.sortingOrder = spriteIdleSortingOrder - 1;
                 }
 
-                float clipWait = Mathf.Max(0.1f, 0.50f + 0.12f - flashTime);
-                yield return CROW.Combat.WaitCache.ForSeconds(clipWait);
+                float clipRemaining = Mathf.Max(0.1f, 0.50f - flashTime);
+                yield return CROW.Combat.WaitCache.ForSeconds(clipRemaining);
 
                 if (enemyBase == null || enemyBase.CurrentState == EnemyState.Dead)
                 {
-                    if (visualRoot != null)
-                    {
-                        ApplyFacingFlip(enemyBase != null ? enemyBase.FacingDirection : -1f);
-                        visualRoot.gameObject.SetActive(false);
-                    }
-                    OnDeathVisualCompleted?.Invoke(transform.position + Vector3.up * 0.7f);
+                    EnsureVisualVisible();
+                    OnDeathVisualCompleted?.Invoke(transform.position + Vector3.up * 0.25f);
                 }
 
                 deathRoutine = null;
                 yield break;
             }
 
-            yield return CROW.Combat.WaitCache.ForSeconds(deathFlashDuration);
+            // Modular humanoid fallback (Baton / Pistol / Shield): brief crimson flash, then collapse backward onto ground & remain as corpse.
+            float modularFlash = Mathf.Min(0.08f, deathFlashDuration);
+            yield return CROW.Combat.WaitCache.ForSeconds(modularFlash);
 
-            if (visualRoot != null)
+            if (enemyBase == null || enemyBase.CurrentState == EnemyState.Dead)
             {
-                ApplyFacingFlip(enemyBase != null ? enemyBase.FacingDirection : -1f);
-                visualRoot.gameObject.SetActive(false);
+                SetRendererColor(bodyRenderer, bodyBaseColor * 0.72f);
+                SetRendererColor(visorRenderer, GroggyGraySub);
+                SetRendererColor(weaponRenderer, weaponBaseColor * 0.75f);
+
+                if (visualRoot != null)
+                {
+                    float impactDir = enemyBase != null ? enemyBase.LastDeathImpactDirX : -1f;
+                    float fallZDeg = impactDir >= 0f ? 86f : -86f;
+                    Quaternion startRot = visualRoot.localRotation;
+                    Quaternion endRot = Quaternion.Euler(0f, 0f, fallZDeg);
+                    Vector3 startPos = visualRootIdleLocalPos;
+                    Vector3 endPos = visualRootIdleLocalPos + new Vector3(0f, -0.44f, 0.03f);
+                    float sign = enemyBase != null && enemyBase.FacingDirection >= 0f ? 1f : -1f;
+                    visualRoot.localScale = new Vector3(visualRootIdleScale.x * sign, visualRootIdleScale.y, visualRootIdleScale.z);
+
+                    const float collapseDur = 0.24f;
+                    float tElapsed = 0f;
+                    while (tElapsed < collapseDur && (enemyBase == null || enemyBase.CurrentState == EnemyState.Dead))
+                    {
+                        tElapsed += Time.deltaTime;
+                        float t = Mathf.Clamp01(tElapsed / collapseDur);
+                        float ease = t * t;
+                        visualRoot.localRotation = Quaternion.Slerp(startRot, endRot, ease);
+                        visualRoot.localPosition = Vector3.Lerp(startPos, endPos, ease);
+                        yield return null;
+                    }
+
+                    if (enemyBase == null || enemyBase.CurrentState == EnemyState.Dead)
+                    {
+                        visualRoot.localRotation = endRot;
+                        visualRoot.localPosition = endPos;
+                    }
+                }
+
+                EnsureVisualVisible();
+                OnDeathVisualCompleted?.Invoke(transform.position + Vector3.up * 0.25f);
             }
 
-            OnDeathVisualCompleted?.Invoke(transform.position + Vector3.up * 0.7f);
             deathRoutine = null;
         }
 
@@ -989,6 +1022,7 @@ namespace CROW.Enemy
             if (visualRoot != null)
             {
                 visualRoot.localRotation = Quaternion.identity;
+                visualRoot.localPosition = visualRootIdleLocalPos;
             }
         }
 
