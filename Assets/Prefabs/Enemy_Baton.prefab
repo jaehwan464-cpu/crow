@@ -631,7 +631,7 @@ MonoBehaviour:
   batonKnockbackForce: 16
   swingOffset: {x: 1.1, y: 0.7}
   patrolSpeed: 1.5
-  chaseSpeed: 3.5
+  chaseSpeed: 4.8
   cautiousSpeed: 1.6
   patrolRadius: 2.2
   detectRangeFront: 8

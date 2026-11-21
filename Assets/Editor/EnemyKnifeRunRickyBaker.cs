@@ -47,6 +47,7 @@ namespace Crow.Editor
             public string Label;
             public int CrownY;
             public bool Grounded;
+            public float TorsoPitchDeg;
 
             public bool FrontRoleIsBackLeg;
             public float FrontRoleThighDeg;
@@ -171,125 +172,128 @@ namespace Crow.Editor
         {
             return new[]
             {
-                // F1: Right Contact (Crown Y=48)
+                // F1: Right Contact Absorb (Grounded Y=0, knee cushions landing under 20-deg sprint lean, rear heel whips up)
                 new FramePose
                 {
                     Label = "F1",
                     CrownY = 48,
                     Grounded = true,
+                    TorsoPitchDeg = 20f,
                     FrontRoleIsBackLeg = false,
-                    FrontRoleThighDeg = 38f,
-                    FrontRoleCalfDeg = 14f,
-                    BackRoleThighDeg = -38f,
-                    BackRoleCalfDeg = -55f,
-                    LeftUpperDeg = 52f,
-                    LeftLowerDeg = 132f,
-                    RightUpperDeg = -34f,
-                    RightLowerDeg = 24f,
-                    KnifeDeg = 42f
+                    FrontRoleThighDeg = 42f,
+                    FrontRoleCalfDeg = -2f,
+                    BackRoleThighDeg = -34f,
+                    BackRoleCalfDeg = -84f,
+                    LeftUpperDeg = 60f,
+                    LeftLowerDeg = 136f,
+                    RightUpperDeg = -46f,
+                    RightLowerDeg = 14f,
+                    KnifeDeg = 32f
                 },
-                // F2: Right Passing (Crown Y=49)
+                // F2: Right Down Coil / Passing Drive (Grounded Y=0, LOWEST compressed point, stance knee flexed + rear heel tucked tight)
                 new FramePose
                 {
                     Label = "F2",
-                    CrownY = 49,
+                    CrownY = 46,
                     Grounded = true,
+                    TorsoPitchDeg = 21f,
                     FrontRoleIsBackLeg = false,
-                    FrontRoleThighDeg = 5f,
-                    FrontRoleCalfDeg = -5f,
-                    BackRoleThighDeg = 22f,
-                    BackRoleCalfDeg = -75f,
-                    LeftUpperDeg = -15f,
-                    LeftLowerDeg = 65f,
-                    RightUpperDeg = -10f,
-                    RightLowerDeg = 46f,
+                    FrontRoleThighDeg = 26f,
+                    FrontRoleCalfDeg = -26f,
+                    BackRoleThighDeg = 38f,
+                    BackRoleCalfDeg = -92f,
+                    LeftUpperDeg = 2f,
+                    LeftLowerDeg = 76f,
+                    RightUpperDeg = -8f,
+                    RightLowerDeg = 50f,
                     KnifeDeg = 52f
                 },
-                // F3: Right Push-off / Low Flight (Crown Y=49)
+                // F3: Right Push-off Explosive FLIGHT PEAK (Airborne minY=5, HIGHEST bound, lead knee rockets high + back leg extends)
                 new FramePose
                 {
                     Label = "F3",
-                    CrownY = 49,
+                    CrownY = 50,
                     Grounded = false,
+                    TorsoPitchDeg = 19f,
                     FrontRoleIsBackLeg = false,
-                    FrontRoleThighDeg = -45f,
-                    FrontRoleCalfDeg = -52f,
-                    BackRoleThighDeg = 58f,
-                    BackRoleCalfDeg = -18f,
-                    LeftUpperDeg = -58f,
-                    LeftLowerDeg = 22f,
-                    RightUpperDeg = 14f,
-                    RightLowerDeg = 72f,
-                    KnifeDeg = 62f
+                    FrontRoleThighDeg = -50f,
+                    FrontRoleCalfDeg = -66f,
+                    BackRoleThighDeg = 68f,
+                    BackRoleCalfDeg = -26f,
+                    LeftUpperDeg = -64f,
+                    LeftLowerDeg = 12f,
+                    RightUpperDeg = 32f,
+                    RightLowerDeg = 92f,
+                    KnifeDeg = 76f
                 },
-                // F4: Left Contact (Crown Y=48) - identical leg pose & coords, swapped parts & front/back layers
+                // F4: Left Contact Absorb (Grounded Y=0)
                 new FramePose
                 {
                     Label = "F4",
                     CrownY = 48,
                     Grounded = true,
+                    TorsoPitchDeg = 20f,
                     FrontRoleIsBackLeg = true,
-                    FrontRoleThighDeg = 38f,
-                    FrontRoleCalfDeg = 14f,
-                    BackRoleThighDeg = -38f,
-                    BackRoleCalfDeg = -55f,
-                    LeftUpperDeg = -58f,
-                    LeftLowerDeg = 22f,
-                    RightUpperDeg = 16f,
-                    RightLowerDeg = 74f,
-                    KnifeDeg = 64f
+                    FrontRoleThighDeg = 42f,
+                    FrontRoleCalfDeg = -2f,
+                    BackRoleThighDeg = -34f,
+                    BackRoleCalfDeg = -84f,
+                    LeftUpperDeg = -60f,
+                    LeftLowerDeg = 16f,
+                    RightUpperDeg = 34f,
+                    RightLowerDeg = 94f,
+                    KnifeDeg = 78f
                 },
-                // F5: Left Passing (Crown Y=49) - identical leg pose & coords, swapped parts & passing leg on front layer
+                // F5: Left Down Coil / Passing Drive (Grounded Y=0, LOWEST compressed point)
                 new FramePose
                 {
                     Label = "F5",
-                    CrownY = 49,
+                    CrownY = 46,
                     Grounded = true,
+                    TorsoPitchDeg = 21f,
                     FrontRoleIsBackLeg = true,
-                    FrontRoleThighDeg = 5f,
-                    FrontRoleCalfDeg = -5f,
-                    BackRoleThighDeg = 22f,
-                    BackRoleCalfDeg = -75f,
-                    LeftUpperDeg = -15f,
-                    LeftLowerDeg = 65f,
-                    RightUpperDeg = -8f,
-                    RightLowerDeg = 46f,
+                    FrontRoleThighDeg = 26f,
+                    FrontRoleCalfDeg = -26f,
+                    BackRoleThighDeg = 38f,
+                    BackRoleCalfDeg = -92f,
+                    LeftUpperDeg = 4f,
+                    LeftLowerDeg = 76f,
+                    RightUpperDeg = -6f,
+                    RightLowerDeg = 50f,
                     KnifeDeg = 52f
                 },
-                // F6: Left Push-off / Low Flight (Crown Y=49) - identical leg pose & coords, swapped parts
+                // F6: Left Explosive FLIGHT PEAK (Airborne minY=5, HIGHEST bound)
                 new FramePose
                 {
                     Label = "F6",
-                    CrownY = 49,
+                    CrownY = 50,
                     Grounded = false,
+                    TorsoPitchDeg = 19f,
                     FrontRoleIsBackLeg = true,
-                    FrontRoleThighDeg = -45f,
-                    FrontRoleCalfDeg = -52f,
-                    BackRoleThighDeg = 58f,
-                    BackRoleCalfDeg = -18f,
-                    LeftUpperDeg = 52f,
-                    LeftLowerDeg = 132f,
-                    RightUpperDeg = -32f,
-                    RightLowerDeg = 26f,
-                    KnifeDeg = 44f
+                    FrontRoleThighDeg = -50f,
+                    FrontRoleCalfDeg = -66f,
+                    BackRoleThighDeg = 68f,
+                    BackRoleCalfDeg = -26f,
+                    LeftUpperDeg = 60f,
+                    LeftLowerDeg = 136f,
+                    RightUpperDeg = -44f,
+                    RightLowerDeg = 16f,
+                    KnifeDeg = 34f
                 }
             };
         }
 
         private static Color32[] RenderFrame(Texture2D[] parts, FramePose pose, out Color32[] legMaskOut)
         {
-            // Pelvis at X=29.5; Torso tilt restricted to 14 deg forward (+X) to eliminate vertical line breakage & back stairstepping
             const float pelvisCenterX = 29.5f;
-            const float torsoCCWDeg = -14f;
+            float torsoCCWDeg = -pose.TorsoPitchDeg;
 
-            // Low-slung crouch bounce (CrownY = 48~49px)
-            int hemY = pose.CrownY - 24;          // F1/F4: 24, F2/F3/F5/F6: 25 (closed 1px dark blouson hem row)
-            int beltY = hemY - 1;                 // F1/F4: 23, F2/F3/F5/F6: 24 (pelvis belt + front-center 2px silver buckle row)
+            // Spring-mass crouch compression on F1/F2/F4/F5, high bound on F3/F6
+            int hemY = pose.CrownY - 23;
+            int beltY = hemY - 1;
             float waistY = hemY;
             float pelvisBeltY = beltY;
-            float hipY = pose.Grounded
-                ? (pose.FrontRoleThighDeg > 20f ? 22.3f : 24.4f)
-                : 23.3f;
+            float hipY = pelvisBeltY - 0.5f;
             float hipX = pelvisCenterX;
 
             Vector2 waistWorld = new Vector2(pelvisCenterX, waistY);
@@ -300,10 +304,10 @@ namespace Crow.Editor
                 : (pose.LeftUpperDeg < -40f ? TorsoLocalLeftShoulderBack : TorsoLocalLeftShoulderMid);
             Vector2 backShoulderWorld = TransformLocalToWorld(leftShoulderLocal, TorsoLocalWaist, torsoCCWDeg, waistWorld);
 
-            // Head strictly 0 deg (100% original unrotated pixels), placed 1px overlapping right in front of tilted stand-up collar
+            // Head strictly 0 deg (100% original unrotated pixels), nested over ~20-deg forward-leaning collar
             Color32[] headBuf = new Color32[FrameSize * FrameSize];
             GetOpaqueBounds(parts[0], out _, out int headMinY, out _, out int headMaxY);
-            int headOx = Mathf.RoundToInt(pelvisCenterX + 3.5f - HeadLocalBottomCenter.x);
+            int headOx = Mathf.RoundToInt(pelvisCenterX + 4.8f - HeadLocalBottomCenter.x);
             int headOy = pose.CrownY - headMaxY;
             StampUnrotatedPartExact(headBuf, parts[0], headOx, headOy);
 
@@ -313,7 +317,7 @@ namespace Crow.Editor
             Texture2D backRoleThigh = pose.FrontRoleIsBackLeg ? parts[8] : parts[10];
             Texture2D backRoleCalf = pose.FrontRoleIsBackLeg ? parts[9] : parts[11];
 
-            // Render legs +4px higher first so sole rotation never clips at y<0, then clamp/snap cleanly to Y >= 0
+            // Render legs +4px padded so rotated sole never clips before whole-body ground alignment
             const int padY = 4;
             Vector2 hipPadded = new Vector2(hipX, hipY + padY);
             Color32[] frontRoleLegBuf = RenderTwoSegmentLimb(
@@ -323,10 +327,8 @@ namespace Crow.Editor
                 backRoleThigh, ThighLocalHip, ThighLocalKnee, pose.BackRoleThighDeg,
                 backRoleCalf, CalfLocalKnee, pose.BackRoleCalfDeg, hipPadded);
 
-            int minSolePaddedY = Mathf.Min(GetMinOpaqueY(frontRoleLegBuf), GetMinOpaqueY(backRoleLegBuf));
-            int legShiftY = pose.Grounded ? -minSolePaddedY : Mathf.Max(-padY, -minSolePaddedY);
-            ShiftBufferY(frontRoleLegBuf, legShiftY);
-            ShiftBufferY(backRoleLegBuf, legShiftY);
+            ShiftBufferY(frontRoleLegBuf, -padY);
+            ShiftBufferY(backRoleLegBuf, -padY);
 
             legMaskOut = new Color32[FrameSize * FrameSize];
             AlphaComposite(legMaskOut, backRoleLegBuf);
@@ -402,9 +404,9 @@ namespace Crow.Editor
             BlitRightFistOverGrip(finalFrame, rightArmBuf, rightHandWorld);
             EnsureFrontBeltBuckleVisible(finalFrame, beltY, torsoBuf, hemY);
 
-            // Final whole-frame ground clearance alignment: Grounded (F1, F2, F4, F5) -> minY = 0; Flight (F3, F6) -> minY = 3
+            // Final whole-frame ground clearance alignment: Grounded (F1, F2, F4, F5) -> minY = 0; Airborne Flight (F3, F6) -> minY = 5
             int finalMinY = GetMinOpaqueY(finalFrame);
-            int targetMinY = pose.Grounded ? 0 : 3;
+            int targetMinY = pose.Grounded ? 0 : 5;
             if (finalMinY < FrameSize && finalMinY != targetMinY)
             {
                 int alignDeltaY = targetMinY - finalMinY;
@@ -1148,13 +1150,15 @@ namespace Crow.Editor
             if (dataProvider != null)
             {
                 dataProvider.InitSpriteEditorDataProvider();
+                var existing = dataProvider.GetSpriteRects();
                 var rects = new SpriteRect[FrameCount];
                 for (int i = 0; i < FrameCount; i++)
                 {
+                    GUID preservedId = (existing != null && i < existing.Length) ? existing[i].spriteID : GUID.Generate();
                     rects[i] = new SpriteRect
                     {
                         name = $"Enemy_Knife_Run_{i}",
-                        spriteID = GUID.Generate(),
+                        spriteID = preservedId,
                         rect = new Rect(i * FrameSize, 0, FrameSize, FrameSize),
                         alignment = SpriteAlignment.BottomCenter,
                         pivot = new Vector2(0.5f, 0f)

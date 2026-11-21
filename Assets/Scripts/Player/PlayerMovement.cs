@@ -790,6 +790,12 @@ namespace CROW.Player
                 }
 
                 SetCrouchState(false);
+                if (activeStair != null)
+                {
+                    activeStair = null;
+                    stairEngageGraceTimer = 0f;
+                    UpdateStairsAndPlatforms();
+                }
                 rb.gravityScale = defaultGravityScale;
                 rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce);
                 jumpBufferCounter = 0f;
@@ -868,9 +874,9 @@ namespace CROW.Player
             }
 
             // 방향키를 계속 누르고 있지 않아도 공중에서 벽에 닿아 있으면 붙은 상태 유지
-            // 단, 점프(Space) 외의 다른 조작키(벽 반대 방향키, 아래 S, 위 W)를 누르면 즉시 벽에서 떨어짐
+            // 단, 점프(Space/W) 외의 다른 조작키(벽 반대 방향키, 아래 S)를 누르면 즉시 벽에서 떨어짐
             bool pressingAwayFromWall = horizontalInput * wallContactDir < -0.1f;
-            bool pressingVerticalDetach = Mathf.Abs(verticalInput) > 0.5f;
+            bool pressingVerticalDetach = verticalInput < -0.5f;
             if (pressingAwayFromWall || pressingVerticalDetach)
             {
                 DetachFromWall(0.22f);
@@ -1153,8 +1159,8 @@ namespace CROW.Player
                         float ascendDir = stair.AscendDirectionX;
                         bool inStairHorizontal = (feetPos.x >= sBounds.min.x - 0.8f && feetPos.x <= sBounds.max.x + 0.8f);
 
-                        // 1. 하단 진입부에서 W키 입력 시 계단 탑승 활성화
-                        if (verticalInput > 0.35f && stair.IsNearBottomEntry(feetPos, horizontalInput))
+                        // 1. 하단 진입부에서 W키 입력 시 계단 탑승 활성화 (단, 점프 도약 직후 상승 중에는 제외)
+                        if (!isJumping && jumpBufferCounter <= 0f && verticalInput > 0.35f && stair.IsNearBottomEntry(feetPos, horizontalInput))
                         {
                             activeStair = stair;
                             stairEngageGraceTimer = 0.5f;
@@ -1444,9 +1450,8 @@ namespace CROW.Player
                 if (bodyCollider != null && Physics2D.GetIgnoreCollision(bodyCollider, hit)) continue;
                 if (IsOneWayAboveFeet(hit)) continue;
 
-                // 점프하여 아래에서 위로 One-Way 발판을 뚫고 통과할 때만 일시 유예
-                bool isStair = StairPlatform.IsStairCollider(hit);
-                if (hit.usedByEffector && !isStair && isJumping && rb.linearVelocity.y > 0.25f) continue;
+                // 점프하여 아래에서 위로 One-Way 발판/계단을 뚫고 상승할 때만 일시 유예
+                if (hit.usedByEffector && isJumping && rb.linearVelocity.y > 0.25f) continue;
 
                 foundGround = true;
                 break;

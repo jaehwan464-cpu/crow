@@ -11,6 +11,13 @@ namespace CROW.Combat
     public class Projectile : MonoBehaviour
 
     {
+        public enum BulletVisualStyle
+        {
+            Pistol = 0,
+            SMG = 1,
+            BossLaserBolt = 2,
+            BossBerserkOverdrive = 3
+        }
 
         [Header("Projectile Settings")]
 
@@ -29,6 +36,23 @@ namespace CROW.Combat
         [SerializeField] private MeshRenderer visualRenderer;
 
         [SerializeField] private TrailRenderer trailRenderer;
+
+        [SerializeField] private SpriteRenderer spriteRenderer;
+
+        [SerializeField] private float spriteAnimFps = 18f;
+
+        [SerializeField] private Sprite[] pistolEnemyFrames;
+        [SerializeField] private Sprite[] pistolDeflectedFrames;
+        [SerializeField] private Sprite[] smgEnemyFrames;
+        [SerializeField] private Sprite[] smgDeflectedFrames;
+        [SerializeField] private Sprite[] laserEnemyFrames;
+        [SerializeField] private Sprite[] laserDeflectedFrames;
+        [SerializeField] private Sprite[] berserkEnemyFrames;
+        [SerializeField] private Sprite[] berserkDeflectedFrames;
+
+        private BulletVisualStyle currentVisualStyle = BulletVisualStyle.Pistol;
+        private float animTimer;
+        private int animFrameIndex;
 
 
 
@@ -55,7 +79,7 @@ namespace CROW.Combat
         private static readonly System.Collections.Generic.List<Projectile> s_ActiveProjectiles = new System.Collections.Generic.List<Projectile>(32);
         private static readonly System.Collections.Generic.List<Projectile> s_Pool = new System.Collections.Generic.List<Projectile>(32);
 
-        public static Projectile Spawn(Projectile prefab, Vector2 position, Vector2 moveDir, OwnerType initialOwner, float customSpeed = -1f, Transform shooterRoot = null)
+        public static Projectile Spawn(Projectile prefab, Vector2 position, Vector2 moveDir, OwnerType initialOwner, float customSpeed = -1f, Transform shooterRoot = null, BulletVisualStyle? styleOverride = null)
         {
             Projectile proj = null;
             for (int i = 0; i < s_Pool.Count; i++)
@@ -81,7 +105,7 @@ namespace CROW.Combat
                 proj.transform.position = position;
                 proj.gameObject.SetActive(true);
                 if (proj.trailRenderer != null) proj.trailRenderer.Clear();
-                proj.Initialize(moveDir, initialOwner, customSpeed, shooterRoot);
+                proj.Initialize(moveDir, initialOwner, customSpeed, shooterRoot, styleOverride);
                 if (!s_ActiveProjectiles.Contains(proj)) s_ActiveProjectiles.Add(proj);
             }
 
@@ -166,6 +190,13 @@ namespace CROW.Combat
 
             }
 
+            if (spriteRenderer == null)
+            {
+                Transform childSpr = transform.Find("BulletSprite");
+                if (childSpr != null) spriteRenderer = childSpr.GetComponent<SpriteRenderer>();
+                if (spriteRenderer == null) spriteRenderer = GetComponentInChildren<SpriteRenderer>();
+            }
+
 
 
             lifetimeTimer = maxLifetime;
@@ -206,7 +237,7 @@ namespace CROW.Combat
 
 
 
-        public void Initialize(Vector2 moveDir, OwnerType initialOwner, float customSpeed = -1f, Transform shooterRoot = null)
+        public void Initialize(Vector2 moveDir, OwnerType initialOwner, float customSpeed = -1f, Transform shooterRoot = null, BulletVisualStyle? styleOverride = null)
 
         {
 
@@ -223,6 +254,30 @@ namespace CROW.Combat
             direction = moveDir.sqrMagnitude > 0.0001f ? moveDir.normalized : Vector2.left;
 
             lifetimeTimer = maxLifetime;
+
+            if (styleOverride.HasValue)
+            {
+                currentVisualStyle = styleOverride.Value;
+            }
+            else if (shooterRoot != null)
+            {
+                if (shooterRoot.GetComponent<CROW.Enemy.EnemySMG>() != null ||
+                    shooterRoot.GetComponent<CROW.Boss.BossSecurityRobot>() != null)
+                {
+                    currentVisualStyle = BulletVisualStyle.SMG;
+                }
+                else
+                {
+                    currentVisualStyle = BulletVisualStyle.Pistol;
+                }
+            }
+            else
+            {
+                currentVisualStyle = BulletVisualStyle.Pistol;
+            }
+
+            animTimer = 0f;
+            animFrameIndex = 0;
 
 
 
@@ -241,6 +296,7 @@ namespace CROW.Combat
             ApplyVelocityAndRotation();
 
             ApplyVisualColor(initialOwner == OwnerType.Enemy ? enemyColor : deflectedColor);
+            RefreshBulletSpriteFrame();
 
         }
 
@@ -301,6 +357,7 @@ namespace CROW.Combat
             ApplyVelocityAndRotation();
 
             ApplyVisualColor(deflectedColor);
+            RefreshBulletSpriteFrame();
 
         }
 
@@ -327,9 +384,53 @@ namespace CROW.Combat
             {
 
                 Despawn();
+                return;
 
             }
 
+            Sprite[] activeFrames = GetActiveSpriteFrames();
+            if (spriteRenderer != null && activeFrames != null && activeFrames.Length > 0)
+            {
+                animTimer += Time.deltaTime;
+                float frameDur = 1f / Mathf.Max(1f, spriteAnimFps);
+                if (animTimer >= frameDur)
+                {
+                    animTimer -= frameDur;
+                    animFrameIndex = (animFrameIndex + 1) % activeFrames.Length;
+                    spriteRenderer.sprite = activeFrames[animFrameIndex];
+                }
+            }
+
+        }
+
+        private Sprite[] GetActiveSpriteFrames()
+        {
+            bool deflected = (Owner == OwnerType.Player);
+            switch (currentVisualStyle)
+            {
+                case BulletVisualStyle.SMG:
+                    return deflected ? smgDeflectedFrames : smgEnemyFrames;
+                case BulletVisualStyle.BossLaserBolt:
+                    return deflected ? laserDeflectedFrames : laserEnemyFrames;
+                case BulletVisualStyle.BossBerserkOverdrive:
+                    return deflected ? berserkDeflectedFrames : berserkEnemyFrames;
+                case BulletVisualStyle.Pistol:
+                default:
+                    return deflected ? pistolDeflectedFrames : pistolEnemyFrames;
+            }
+        }
+
+        private void RefreshBulletSpriteFrame()
+        {
+            Sprite[] activeFrames = GetActiveSpriteFrames();
+            if (spriteRenderer != null && activeFrames != null && activeFrames.Length > 0)
+            {
+                if (visualRenderer != null) visualRenderer.enabled = false;
+                spriteRenderer.enabled = true;
+                spriteRenderer.color = Color.white;
+                animFrameIndex = Mathf.Clamp(animFrameIndex, 0, activeFrames.Length - 1);
+                spriteRenderer.sprite = activeFrames[animFrameIndex];
+            }
         }
 
 
@@ -415,10 +516,11 @@ namespace CROW.Combat
             if (trailRenderer != null)
 
             {
+                bool hasCustomSprite = (spriteRenderer != null && GetActiveSpriteFrames() != null && GetActiveSpriteFrames().Length > 0);
 
-                trailRenderer.time = 0.18f;
+                trailRenderer.time = hasCustomSprite ? 0.06f : 0.18f;
 
-                trailRenderer.startWidth = 0.22f;
+                trailRenderer.startWidth = hasCustomSprite ? 0.06f : 0.22f;
 
                 trailRenderer.endWidth = 0.0f;
 
@@ -432,7 +534,7 @@ namespace CROW.Combat
 
                     new GradientColorKey[] { new GradientColorKey(color, 0f), new GradientColorKey(color, 1f) },
 
-                    new GradientAlphaKey[] { new GradientAlphaKey(0.9f, 0f), new GradientAlphaKey(0f, 1f) }
+                    new GradientAlphaKey[] { new GradientAlphaKey(hasCustomSprite ? 0.45f : 0.9f, 0f), new GradientAlphaKey(0f, 1f) }
 
                 );
 

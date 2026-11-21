@@ -64,11 +64,14 @@ namespace CROW.Boss
         public SpriteRenderer bodyRenderer;
         public GameObject meleeHitboxObject;
         public SpriteRenderer visorEyeRenderer;
+        public Animator bossAnimator;
+        public Sprite[] thrownBatonFrames;
+        public float visualBaseScale = 1.55f;
 
         [Header("Phase Visual Settings")]
-        private static readonly Color ColorBodyPhase1 = new Color(0.22f, 0.24f, 0.28f, 1f); // Dark Charcoal
-        private static readonly Color ColorBodyPhase2 = new Color(0.33f, 0.36f, 0.41f, 1f); // Battle-damaged Gunmetal
-        private static readonly Color ColorBodyPhase3 = new Color(0.65f, 0.22f, 0.18f, 1f); // Overheat Red/Orange Heat tint
+        private static readonly Color ColorBodyPhase1 = Color.white;
+        private static readonly Color ColorBodyPhase2 = new Color(0.95f, 0.97f, 1.0f, 1f);
+        private static readonly Color ColorBodyPhase3 = new Color(1.0f, 0.78f, 0.72f, 1f);
 
         private static readonly Color ColorVisorPhase1 = new Color(0.0f, 0.90f, 1.0f, 1f);  // Cyan/Blue Eye
         private static readonly Color ColorVisorPhase2 = new Color(1.0f, 0.58f, 0.0f, 1f);  // Warning Amber
@@ -79,6 +82,8 @@ namespace CROW.Boss
         private float phase2GlitchTimer = 0f;
         private float phase3ExhaustTimer = 0f;
         private int currentVisualPhase = 1;
+        private string currentAnimName = "";
+        private float currentMoveVx = 0f;
 
         [Header("Prefab & Scene References")]
         public Projectile bulletPrefab;
@@ -209,14 +214,24 @@ namespace CROW.Boss
 
         private void BindChildReferences()
         {
+            Transform bodyVis = transform.Find("BodyVisual");
+            if (bodyVis != null)
+            {
+                SpriteRenderer childBodySr = bodyVis.GetComponent<SpriteRenderer>();
+                if (childBodySr != null) bodyRenderer = childBodySr;
+                if (bossAnimator == null) bossAnimator = bodyVis.GetComponent<Animator>();
+
+                // Disable legacy root SpriteRenderer if BodyVisual child is present
+                SpriteRenderer rootSr = GetComponent<SpriteRenderer>();
+                if (rootSr != null && rootSr != bodyRenderer) rootSr.enabled = false;
+            }
             if (bodyRenderer == null)
             {
                 bodyRenderer = GetComponent<SpriteRenderer>();
-                if (bodyRenderer == null)
-                {
-                    Transform bodyVis = transform.Find("BodyVisual");
-                    if (bodyVis != null) bodyRenderer = bodyVis.GetComponent<SpriteRenderer>();
-                }
+            }
+            if (bossAnimator == null)
+            {
+                bossAnimator = GetComponentInChildren<Animator>(true);
             }
 
             if (frontShield == null)
@@ -241,16 +256,32 @@ namespace CROW.Boss
                 }
             }
 
+            if (frontShieldVisual != null)
+            {
+                SpriteRenderer fsSr = frontShieldVisual.GetComponent<SpriteRenderer>();
+                if (fsSr != null) fsSr.enabled = false;
+            }
+
             if (batonVisual == null)
             {
                 Transform bv = transform.Find("BatonVisual");
                 if (bv != null) batonVisual = bv.gameObject;
+            }
+            if (batonVisual != null)
+            {
+                SpriteRenderer bvSr = batonVisual.GetComponent<SpriteRenderer>();
+                if (bvSr != null) bvSr.enabled = false;
             }
 
             if (smgVisual == null)
             {
                 Transform sv = transform.Find("SMGVisual");
                 if (sv != null) smgVisual = sv.gameObject;
+            }
+            if (smgVisual != null)
+            {
+                SpriteRenderer svSr = smgVisual.GetComponent<SpriteRenderer>();
+                if (svSr != null) svSr.enabled = false;
             }
 
             if (firePoint == null)
@@ -295,6 +326,20 @@ namespace CROW.Boss
                 hurtbox = hbObj.AddComponent<Hurtbox>();
             }
 
+            if (bodyVis != null)
+            {
+                Transform childVe = bodyVis.Find("VisorEye");
+                if (childVe != null)
+                {
+                    SpriteRenderer childVeSr = childVe.GetComponent<SpriteRenderer>();
+                    if (childVeSr != null) visorEyeRenderer = childVeSr;
+                }
+                Transform legacyRootVe = transform.Find("VisorEye");
+                if (legacyRootVe != null && legacyRootVe != childVe)
+                {
+                    legacyRootVe.gameObject.SetActive(false);
+                }
+            }
             if (visorEyeRenderer == null)
             {
                 Transform ve = transform.Find("VisorEye");
@@ -312,10 +357,15 @@ namespace CROW.Boss
         {
             allSpriteRenderers.Clear();
             initialSpriteColors.Clear();
-            GetComponentsInChildren(true, allSpriteRenderers);
-            for (int i = 0; i < allSpriteRenderers.Count; i++)
+            if (bodyRenderer != null)
             {
-                initialSpriteColors.Add(allSpriteRenderers[i] != null ? allSpriteRenderers[i].color : Color.white);
+                allSpriteRenderers.Add(bodyRenderer);
+                initialSpriteColors.Add(bodyRenderer.color);
+            }
+            if (visorEyeRenderer != null && visorEyeRenderer != bodyRenderer)
+            {
+                allSpriteRenderers.Add(visorEyeRenderer);
+                initialSpriteColors.Add(visorEyeRenderer.color);
             }
         }
 
@@ -406,7 +456,7 @@ namespace CROW.Boss
                 if (bodyRenderer != null && !isInvulnerable)
                 {
                     float pulse = (Mathf.Sin(Time.time * 8f) + 1f) * 0.5f;
-                    bodyRenderer.color = Color.Lerp(ColorBodyPhase3, new Color(0.85f, 0.35f, 0.15f, 1f), pulse);
+                    bodyRenderer.color = Color.Lerp(ColorBodyPhase3, new Color(1.0f, 0.58f, 0.48f, 1f), pulse);
                 }
 
                 if (visorEyeRenderer != null && !isInvulnerable)
@@ -509,6 +559,7 @@ namespace CROW.Boss
             if (!isBossActive)
             {
                 MoveHorizontal(0f);
+                UpdateLocomotionAnimation();
                 return;
             }
 
@@ -516,6 +567,7 @@ namespace CROW.Boss
             if (playerTransform == null || (playerHealth != null && playerHealth.IsDead))
             {
                 MoveHorizontal(0f);
+                UpdateLocomotionAnimation();
                 return;
             }
 
@@ -531,6 +583,7 @@ namespace CROW.Boss
             if (horizontalDist > aggroRange)
             {
                 MoveHorizontal(0f);
+                UpdateLocomotionAnimation();
                 return;
             }
 
@@ -604,6 +657,11 @@ namespace CROW.Boss
                 {
                     UpdateRangedStanceAI(horizontalDist);
                 }
+
+                if (!isActing)
+                {
+                    UpdateLocomotionAnimation();
+                }
             }
         }
 
@@ -643,14 +701,33 @@ namespace CROW.Boss
 
             ApplyStanceState(currentStance, false);
 
+            string switchAnim = (newStance == Stance.RangedSMG)
+                ? (isShieldBroken ? "Boss_Switch_NoShield_ToRanged" : "Boss_Switch_ToRanged")
+                : (isShieldBroken ? "Boss_Switch_NoShield_ToMelee" : "Boss_Switch_ToMelee");
+            PlayBossAnim(switchAnim, true);
+
             // 진압봉 -> 기관단총 전환 시: 등 뒤 부스터로 2.8m 신속 백스텝하여 사격 거리 확보
             if (newStance == Stance.RangedSMG && !isActing)
             {
                 StartAction(TacticalRepositionRoutine());
                 patternsExecutedInCurrentStance = 0; // 백스텝은 전환 기동이므로 공격 패턴 횟수에서 제외
             }
+            else if (!isActing)
+            {
+                StartAction(StanceSwitchVisualPauseRoutine(0.24f));
+                patternsExecutedInCurrentStance = 0;
+            }
 
             Debug.Log($"<color=#33CCFF>[BossSecurityRobot] ★ 실시간 태세 전환 -> {currentStance} (HP: {currentHP}/{maxHP}, 방패파괴: {isShieldBroken}) ★</color>");
+        }
+
+        private IEnumerator StanceSwitchVisualPauseRoutine(float duration)
+        {
+            isActing = true;
+            MoveHorizontal(0f);
+            yield return WaitCache.ForSeconds(duration);
+            isActing = false;
+            activeActionRoutine = null;
         }
 
         /// <summary>
@@ -698,20 +775,14 @@ namespace CROW.Boss
             isActing = true;
             MoveHorizontal(0f);
             FacePlayer();
+            PlayBossAnim(GetJumpAnimName(), true);
 
             // 도약 전조 (0.14초 웅크리기 + 발밑 부스터 스파크 분출)
             Vector2 feetPos = (Vector2)transform.position + Vector2.up * 0.1f;
             Hitbox.SpawnSparkEffect(feetPos, new Color(0.2f, 0.85f, 1f, 1f), 1.2f, 0.22f);
-            if (bodyRenderer != null)
-            {
-                bodyRenderer.color = new Color(0.45f, 0.9f, 1f, 1f);
-            }
             yield return WaitCache.ForSeconds(0.14f);
 
-            if (bodyRenderer != null)
-            {
-                bodyRenderer.color = Color.white;
-            }
+            ApplyPhaseVisuals(true);
 
             // 탄도학적 도약 속도 계산 (플레이어 Y 좌표 + 0.65m 여유고까지 도약)
             float g = Mathf.Abs(Physics2D.gravity.y * (rb != null ? rb.gravityScale : 3.5f));
@@ -764,6 +835,7 @@ namespace CROW.Boss
             isActing = true;
             MoveHorizontal(0f);
             FacePlayer();
+            PlayBossAnim(GetFallAnimName(), true);
 
             // 하강 전조 (0.12초)
             Vector2 feetPos = (Vector2)transform.position + Vector2.up * 0.1f;
@@ -850,18 +922,24 @@ namespace CROW.Boss
             {
                 batonVisual.SetActive(stance == Stance.MeleeBaton && !isDead);
                 batonVisual.transform.localRotation = Quaternion.identity;
+                SpriteRenderer bvSr = batonVisual.GetComponent<SpriteRenderer>();
+                if (bvSr != null) bvSr.enabled = false;
             }
 
             if (smgVisual != null)
             {
                 smgVisual.SetActive(stance == Stance.RangedSMG && !isDead);
                 smgVisual.transform.localRotation = Quaternion.identity;
+                SpriteRenderer svSr = smgVisual.GetComponent<SpriteRenderer>();
+                if (svSr != null) svSr.enabled = false;
             }
 
             bool shieldActive = (stance == Stance.MeleeBaton) && !isShieldBroken && !isGroggy && !isDown && !isBerserk && !isDead;
             if (frontShieldVisual != null)
             {
                 frontShieldVisual.SetActive(shieldActive);
+                SpriteRenderer fsSr = frontShieldVisual.GetComponent<SpriteRenderer>();
+                if (fsSr != null) fsSr.enabled = false;
             }
             if (frontShieldCollider != null)
             {
@@ -874,6 +952,45 @@ namespace CROW.Boss
             {
                 Hitbox.SpawnSparkEffect(GetCenterPosition(), stance == Stance.MeleeBaton ? new Color(0.3f, 0.8f, 1f, 1f) : new Color(1f, 0.45f, 0.2f, 1f), 0.65f, 0.14f);
             }
+        }
+
+        private void PlayBossAnim(string animName, bool forceRestart = false)
+        {
+            if (string.IsNullOrEmpty(animName)) return;
+            if (!forceRestart && currentAnimName == animName) return;
+            currentAnimName = animName;
+            if (bossAnimator != null && bossAnimator.runtimeAnimatorController != null && bossAnimator.gameObject.activeInHierarchy)
+            {
+                bossAnimator.Play(animName, 0, 0f);
+            }
+        }
+
+        private void UpdateLocomotionAnimation()
+        {
+            if (isDead || isDown || isBerserk || isGroggy || isActing) return;
+            bool moving = Mathf.Abs(currentMoveVx) > 0.15f;
+            if (currentStance == Stance.MeleeBaton)
+            {
+                if (moving) PlayBossAnim(isShieldBroken ? "Boss_Melee_NoShield_Walk" : "Boss_Melee_Walk");
+                else PlayBossAnim(isShieldBroken ? "Boss_Melee_NoShield_Idle" : "Boss_Melee_Idle");
+            }
+            else
+            {
+                if (moving) PlayBossAnim(isShieldBroken ? "Boss_Ranged_NoShield_Walk" : "Boss_Ranged_Walk");
+                else PlayBossAnim(isShieldBroken ? "Boss_Ranged_NoShield_Idle" : "Boss_Ranged_Idle");
+            }
+        }
+
+        private string GetJumpAnimName()
+        {
+            if (currentStance == Stance.MeleeBaton) return isShieldBroken ? "Boss_Melee_NoShield_Jump" : "Boss_Melee_Jump";
+            return isShieldBroken ? "Boss_Ranged_NoShield_Jump" : "Boss_Ranged_Jump";
+        }
+
+        private string GetFallAnimName()
+        {
+            if (currentStance == Stance.MeleeBaton) return isShieldBroken ? "Boss_Melee_NoShield_Fall" : "Boss_Melee_Fall";
+            return isShieldBroken ? "Boss_Ranged_NoShield_Fall" : "Boss_Ranged_Fall";
         }
 
         private void FacePlayer()
@@ -896,9 +1013,26 @@ namespace CROW.Boss
         {
             float sign = facingDirection >= 0f ? 1f : -1f;
 
+            if (bodyRenderer != null && bodyRenderer.transform != transform)
+            {
+                bodyRenderer.transform.localScale = new Vector3(sign * visualBaseScale, visualBaseScale, 1f);
+            }
+            else if (bodyRenderer != null)
+            {
+                bodyRenderer.flipX = (sign < 0f);
+            }
+
             if (visorEyeRenderer != null)
             {
-                visorEyeRenderer.transform.localPosition = new Vector3(sign * 0.32f, 1.70f, -0.05f);
+                if (bodyRenderer != null && visorEyeRenderer.transform.parent == bodyRenderer.transform)
+                {
+                    visorEyeRenderer.transform.localPosition = new Vector3(0f, 0f, -0.01f);
+                    visorEyeRenderer.transform.localScale = Vector3.one;
+                }
+                else
+                {
+                    visorEyeRenderer.transform.localPosition = new Vector3(sign * 0.32f, 1.70f, -0.05f);
+                }
             }
 
             if (frontShieldVisual != null)
@@ -1015,6 +1149,7 @@ namespace CROW.Boss
             MoveHorizontal(0f);
             FacePlayer();
             float chargeDir = facingDirection;
+            PlayBossAnim(isShieldBroken ? "Boss_ShoulderTackleCharge" : "Boss_ShieldChargeAndSlam", true);
 
             // 전조 (0.24초)
             FlashBossColor(new Color(0.35f, 0.75f, 1f, 1f));
@@ -1071,6 +1206,7 @@ namespace CROW.Boss
             MoveHorizontal(0f);
             FacePlayer();
             float pushDir = facingDirection;
+            PlayBossAnim(isShieldBroken ? "Boss_ShoulderTacklePush" : "Boss_ShieldPush", true);
 
             // 전조 0.22초
             FlashBossColor(new Color(1f, 0.88f, 0.2f, 1f));
@@ -1108,6 +1244,7 @@ namespace CROW.Boss
             MoveHorizontal(0f);
             FacePlayer();
             float swingDir = facingDirection;
+            PlayBossAnim("Boss_BatonSwing", true);
 
             // 선딜레이
             if (batonVisual != null)
@@ -1174,6 +1311,7 @@ namespace CROW.Boss
             MoveHorizontal(0f);
             FacePlayer();
             float slashDir = facingDirection;
+            PlayBossAnim("Boss_DoubleHorizontalSlash", true);
 
             // 선딜
             if (batonVisual != null) batonVisual.transform.localRotation = Quaternion.Euler(0f, 0f, slashDir * 55f);
@@ -1219,6 +1357,7 @@ namespace CROW.Boss
             isActing = true;
             MoveHorizontal(0f);
             FacePlayer();
+            PlayBossAnim("Boss_GroundSlamShockwave", true);
 
             // 제자리 점프
             if (rb != null)
@@ -1319,6 +1458,7 @@ namespace CROW.Boss
             isActing = true;
             FacePlayer();
             float retreatDir = -facingDirection;
+            PlayBossAnim("Boss_BackjumpSpreadShot", true);
 
             // 등 뒤 부스터 점화 이펙트
             Vector2 boosterPos = GetCenterPosition() + new Vector2(-facingDirection * 0.55f, 0.1f);
@@ -1365,6 +1505,7 @@ namespace CROW.Boss
             isActing = true;
             MoveHorizontal(0f);
             FacePlayer();
+            PlayBossAnim("Boss_ThreeBurstLaserShot", true);
 
             // 0.28초간 붉은색 조준 레이저 표시
             SetLaserSightActive(true);
@@ -1383,11 +1524,12 @@ namespace CROW.Boss
 
             SetLaserSightActive(false);
 
-            // 0.08초 간격으로 탄환 3발 직선 발사 (플레이어 평타로 반사 가능)
+            // 0.08초 간격으로 좌(상단)/우(하단)/좌(상단) 양손 SMG 교차 3발 직선 발사 (플레이어 평타로 반사 가능)
+            float[] barrelOffsetsY = { 0.11f, -0.09f, 0.11f };
             for (int i = 0; i < 3; i++)
             {
-                Vector2 origin = GetFireOrigin();
-                FireBullet(origin, lockedAimDir, 11.0f);
+                Vector2 origin = GetFireOrigin() + new Vector2(0f, barrelOffsetsY[i]);
+                FireBullet(origin, lockedAimDir, 11.0f, Projectile.BulletVisualStyle.BossLaserBolt);
                 yield return WaitCache.ForSeconds(0.08f);
             }
 
@@ -1398,26 +1540,40 @@ namespace CROW.Boss
         }
 
         /// <summary>
-        /// [HP 4~2 원거리 거리 유지 실패] 2.0m 이내 근접 시 백점프 시도하나 부스터 스파크와 함께 제자리에서 0.5초간 기우뚱 비틀거림
+        /// [HP 4~2 원거리 거리 유지 실패] 2.0m 이내 근접 시 백점프 시도하나 부스터 스파크와 함께 제자리에서 기우뚱 비틀거리며 패닉 오발 사격
         /// </summary>
         private IEnumerator Pattern_FailedBackjumpStumbleRoutine()
         {
             isActing = true;
             MoveHorizontal(0f);
             FacePlayer();
+            PlayBossAnim("Boss_FailedBackjumpStumble", true);
 
             // 부스터 오작동 스파크
             Vector2 boosterPos = GetCenterPosition() + new Vector2(-facingDirection * 0.55f, 0.1f);
             Hitbox.SpawnSparkEffect(boosterPos, new Color(1f, 0.65f, 0.15f, 1f), 0.9f, 0.2f);
 
-            // 제자리에서 0.5초간 기우뚱 비틀거림 (후퇴 불가)
+            // 제자리에서 0.5초간 기우뚱 비틀거리며 양손 SMG 패닉 오발 사격 3발 발사!
             float stumbleDuration = 0.5f;
             float elapsed = 0f;
+            int panicShotsFired = 0;
+            float[] panicShotTimes = { 0.09f, 0.22f, 0.35f };
+            float[] panicAnglesDeg = { 12f, -15f, 18f };
+
             while (elapsed < stumbleDuration)
             {
                 MoveHorizontal(0f);
-                float tilt = Mathf.Sin(elapsed * 32f) * 14f;
-                transform.rotation = Quaternion.Euler(0f, 0f, tilt);
+                if (panicShotsFired < panicShotTimes.Length && elapsed >= panicShotTimes[panicShotsFired])
+                {
+                    float barrelDy = (panicShotsFired % 2 == 0) ? 0.10f : -0.09f;
+                    Vector2 origin = GetFireOrigin() + new Vector2(0f, barrelDy);
+                    Vector2 baseDir = GetAimDirectionToPlayer(origin);
+                    float baseAng = Mathf.Atan2(baseDir.y, baseDir.x) * Mathf.Rad2Deg;
+                    float rad = (baseAng + panicAnglesDeg[panicShotsFired]) * Mathf.Deg2Rad;
+                    Vector2 panicDir = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)).normalized;
+                    FireBullet(origin, panicDir, 10.2f, Projectile.BulletVisualStyle.SMG);
+                    panicShotsFired++;
+                }
                 elapsed += Time.deltaTime;
                 yield return null;
             }
@@ -1429,42 +1585,43 @@ namespace CROW.Boss
         }
 
         /// <summary>
-        /// [HP 4~2 원거리 패턴 1] 6연발 과열 난사 & 강제 냉각: 총열 붉은 점멸 후 0.05초 간격 초고속 6발 발사 -> 증기/연기와 함께 1.0초 완전 정지
+        /// [HP 4~2 원거리 패턴 1] 6연발 과열 난사 & 강제 냉각: 양손 총열 동시 6연속 발사 -> 증기/연기와 함께 1.0초 완전 정지
         /// </summary>
         private IEnumerator Pattern_OverheatSixBurstAndCoolRoutine()
         {
             isActing = true;
             MoveHorizontal(0f);
             FacePlayer();
+            PlayBossAnim("Boss_OverheatSixBurstAndCool", true);
 
             // 총열 붉은 점멸 (0.24초)
-            SpriteRenderer smgSr = smgVisual != null ? smgVisual.GetComponent<SpriteRenderer>() : null;
-            Color origSmgColor = smgSr != null ? smgSr.color : Color.white;
             for (int i = 0; i < 3; i++)
             {
-                if (smgSr != null) smgSr.color = new Color(1f, 0.15f, 0.15f, 1f);
-                yield return WaitCache.ForSeconds(0.04f);
-                if (smgSr != null) smgSr.color = origSmgColor;
-                yield return WaitCache.ForSeconds(0.04f);
+                yield return WaitCache.ForSeconds(0.08f);
             }
 
             FacePlayer();
             Vector2 baseAimDir = GetAimDirectionToPlayer(GetFireOrigin());
 
-            // 0.05초 간격 초고속 6발 연속 발사
+            // 0.055초 간격 초고속 6연발: 매 연사마다 양쪽(상/하단) 총열에서 동시에 사격!
             for (int i = 0; i < 6; i++)
             {
-                Vector2 origin = GetFireOrigin();
-                float jitterDeg = Random.Range(-3.5f, 3.5f);
-                float angleRad = (Mathf.Atan2(baseAimDir.y, baseAimDir.x) * Mathf.Rad2Deg + jitterDeg) * Mathf.Deg2Rad;
-                Vector2 shotDir = new Vector2(Mathf.Cos(angleRad), Mathf.Sin(angleRad)).normalized;
-                FireBullet(origin, shotDir, 12.0f);
-                yield return WaitCache.ForSeconds(0.05f);
+                Vector2 baseOrigin = GetFireOrigin();
+                float baseDeg = Mathf.Atan2(baseAimDir.y, baseAimDir.x) * Mathf.Rad2Deg;
+
+                // 상단(왼팔) & 하단(오른팔) 총구 동시 발사
+                float upperRad = (baseDeg + Random.Range(-2.5f, 3.5f)) * Mathf.Deg2Rad;
+                float lowerRad = (baseDeg + Random.Range(-3.5f, 2.5f)) * Mathf.Deg2Rad;
+                Vector2 upperDir = new Vector2(Mathf.Cos(upperRad), Mathf.Sin(upperRad)).normalized;
+                Vector2 lowerDir = new Vector2(Mathf.Cos(lowerRad), Mathf.Sin(lowerRad)).normalized;
+
+                FireBullet(baseOrigin + new Vector2(0f, 0.11f), upperDir, 12.0f, Projectile.BulletVisualStyle.BossLaserBolt);
+                FireBullet(baseOrigin + new Vector2(0f, -0.09f), lowerDir, 12.0f, Projectile.BulletVisualStyle.BossLaserBolt);
+                yield return WaitCache.ForSeconds(0.055f);
             }
 
             // 발사 직후 증기/연기 파티클과 함께 제자리에 1.0초간 완전 정지 (냉각 무방비 딜타임)
             MoveHorizontal(0f);
-            if (smgSr != null) smgSr.color = new Color(1f, 0.35f, 0.2f, 1f);
 
             float coolDuration = 1.0f;
             float coolElapsed = 0f;
@@ -1483,7 +1640,6 @@ namespace CROW.Boss
                 yield return null;
             }
 
-            if (smgSr != null) smgSr.color = origSmgColor;
             attackCooldownTimer = 0.25f;
             isActing = false;
             activeActionRoutine = null;
@@ -1648,6 +1804,7 @@ namespace CROW.Boss
             isGroggy = true;
             isActing = false;
             MoveHorizontal(0f);
+            PlayBossAnim("Boss_ShieldBreakGroggy", true);
 
             float elapsed = 0f;
             while (elapsed < duration)
@@ -1741,14 +1898,9 @@ namespace CROW.Boss
             SetBerserkPlatformsIgnored(false);
             if (rb != null) rb.gravityScale = DefaultBossGravityScale;
             MoveHorizontal(0f);
-            if (batonVisual != null && batonVisual.activeSelf)
-            {
-                batonVisual.transform.localRotation = Quaternion.Euler(0f, 0f, -70f * facingDirection);
-            }
-            if (smgVisual != null)
-            {
-                smgVisual.transform.localRotation = Quaternion.Euler(0f, 0f, -70f * facingDirection);
-            }
+            transform.rotation = Quaternion.identity;
+            PlayBossAnim(currentStance == Stance.RangedSMG ? "Boss_Ranged_Down" : "Boss_Down", true);
+
             if (visorEyeRenderer != null)
             {
                 visorEyeRenderer.color = ColorVisorOffline;
@@ -1808,6 +1960,7 @@ namespace CROW.Boss
             // 1) 플레이어 위치를 향한 3회 돌진 (대각선 상단 돌진 포함, 돌진 간 텀 존재)
             for (int chargeIdx = 0; chargeIdx < 3; chargeIdx++)
             {
+                PlayBossAnim("Boss_Berserk_MeleeRush", true);
                 if (rb != null)
                 {
                     rb.gravityScale = 0f;
@@ -1944,6 +2097,7 @@ namespace CROW.Boss
                 FacePlayer();
                 float swingDir = facingDirection;
                 MoveHorizontal(0f);
+                PlayBossAnim("Boss_Berserk_MeleeSwing", true);
 
                 if (batonVisual != null)
                 {
@@ -1987,6 +2141,7 @@ namespace CROW.Boss
             if (batonVisual != null) batonVisual.transform.localRotation = Quaternion.identity;
 
             // 3) 마무리: 위로 움직인 플레이어까지 정확히 조준해 진압봉 투척
+            PlayBossAnim("Boss_Berserk_MeleeThrow", true);
             float aimTrackDuration = 0.3f;
             float aimLockDuration = 0.07f;
             float aimElapsed = 0f;
@@ -2022,7 +2177,7 @@ namespace CROW.Boss
             yield return StartCoroutine(SpawnAndFlyThrownBatonRoutine(lockedThrowOrigin, throwDir, 21.0f));
 
             // 무기를 던진 후 바닥에 털썩 쓰러지며 다운 상태 돌입
-            transform.rotation = Quaternion.Euler(0f, 0f, 90f * facingDirection);
+            transform.rotation = Quaternion.identity;
             Hitbox.SpawnSparkEffect(transform.position, new Color(0.8f, 0.8f, 0.8f, 1f), 0.9f, 0.2f);
             if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.26f, 0.16f);
         }
@@ -2030,6 +2185,7 @@ namespace CROW.Boss
         private IEnumerator Berserk_RangedSMGRoutine()
         {
             if (smgVisual != null) smgVisual.SetActive(true);
+            PlayBossAnim("Boss_Berserk_RangedBarrage", true);
 
             float barrageDuration = 3.4f;
             float fireInterval = 0.14f;
@@ -2113,9 +2269,10 @@ namespace CROW.Boss
                     if (hasLOS)
                     {
                         Vector2 aimDir = GetAimDirectionToPlayer(fireOrigin);
-                        float spreadDeg = Random.Range(-2.5f, 2.5f);
+                        float spreadDeg = Random.Range(-3.0f, 3.0f);
                         Vector2 firedDir = Quaternion.Euler(0f, 0f, spreadDeg) * aimDir;
-                        FireBullet(fireOrigin, firedDir.normalized, bulletSpeed);
+                        FireBullet(fireOrigin + new Vector2(0f, 0.10f), firedDir.normalized, bulletSpeed, Projectile.BulletVisualStyle.BossBerserkOverdrive);
+                        FireBullet(fireOrigin + new Vector2(0f, -0.09f), firedDir.normalized, bulletSpeed, Projectile.BulletVisualStyle.BossBerserkOverdrive);
                         fireCooldown = fireInterval;
                     }
                     else
@@ -2130,16 +2287,12 @@ namespace CROW.Boss
             SetLaserSightActive(false);
             MoveHorizontal(0f);
 
-            // 양팔 어깨 관절 폭발 스파크 연출과 함께 무기 탈락
-            Hitbox.SpawnSparkEffect(GetCenterPosition() + new Vector2(-0.55f, 0.45f), new Color(1f, 0.65f, 0.1f, 1f), 1.0f, 0.24f);
-            Hitbox.SpawnSparkEffect(GetCenterPosition() + new Vector2(0.55f, 0.45f), new Color(1f, 0.65f, 0.1f, 1f), 1.0f, 0.24f);
+            // 정면 쪽 어깨 관절 폭발 스파크와 함께 양팔이 실제로 떨어져 나가는 애니메이션 재생!
+            PlayBossAnim("Boss_Berserk_RangedArmBlowout", true);
+            Hitbox.SpawnSparkEffect(GetCenterPosition() + new Vector2(-facingDirection * 0.25f, 0.45f), new Color(1f, 0.65f, 0.1f, 1f), 1.15f, 0.24f);
             if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.32f, 0.18f);
 
-            if (smgVisual != null)
-            {
-                smgVisual.transform.localPosition = new Vector3(facingDirection * 0.45f, 0.35f, -0.06f);
-                smgVisual.transform.localRotation = Quaternion.Euler(0f, 0f, -90f);
-            }
+            yield return WaitCache.ForSeconds(0.55f);
         }
 
         private Vector2 GetPlayerCenterPosition()
@@ -2262,7 +2415,6 @@ namespace CROW.Boss
             {
                 thrownObj = Instantiate(batonVisual, origin, Quaternion.identity);
                 thrownObj.name = "BossThrownBaton";
-                thrownObj.transform.localScale = batonVisual.transform.lossyScale;
                 thrownObj.SetActive(true);
                 batonVisual.SetActive(false);
             }
@@ -2272,6 +2424,21 @@ namespace CROW.Boss
                 thrownObj.transform.position = origin;
             }
 
+            SpriteRenderer thrownSr = thrownObj.GetComponent<SpriteRenderer>();
+            if (thrownSr == null) thrownSr = thrownObj.AddComponent<SpriteRenderer>();
+            thrownSr.enabled = true;
+            thrownSr.color = Color.white;
+            thrownSr.sortingOrder = 26;
+            if (bodyRenderer != null && bodyRenderer.sharedMaterial != null)
+            {
+                thrownSr.sharedMaterial = bodyRenderer.sharedMaterial;
+            }
+            if (thrownBatonFrames != null && thrownBatonFrames.Length > 0)
+            {
+                thrownSr.sprite = thrownBatonFrames[0];
+                thrownObj.transform.localScale = new Vector3(visualBaseScale, visualBaseScale, 1f);
+            }
+
             activeThrownBaton = thrownObj;
             spawnedRuntimeEffects.Add(thrownObj);
 
@@ -2279,6 +2446,8 @@ namespace CROW.Boss
             float maxFlightTime = 0.9f;
             float elapsed = 0f;
             float sparkTimer = 0f;
+            float frameTimer = 0f;
+            int frameIdx = 0;
             bool collided = false;
             float arenaCeilingY = spawnPosition.y + 10.8f;
 
@@ -2287,6 +2456,14 @@ namespace CROW.Boss
                 float dt = Time.deltaTime;
                 elapsed += dt;
                 sparkTimer += dt;
+                frameTimer += dt;
+
+                if (thrownSr != null && thrownBatonFrames != null && thrownBatonFrames.Length > 0 && frameTimer >= 0.0625f)
+                {
+                    frameTimer -= 0.0625f;
+                    frameIdx = (frameIdx + 1) % thrownBatonFrames.Length;
+                    thrownSr.sprite = thrownBatonFrames[frameIdx];
+                }
 
                 Vector2 pos = (Vector2)thrownObj.transform.position + dir * (speed * dt);
                 thrownObj.transform.position = new Vector3(pos.x, pos.y, -0.06f);
@@ -2389,7 +2566,7 @@ namespace CROW.Boss
             // 글로벌 보스 처치 이벤트 발송 (인카운터/문 개방 연동)
             OnBossDiedGlobal?.Invoke();
 
-            // 보스 본체 비활성화 처리
+            // 보스 본체 충돌 비활성화 및 대폭발 산산조각 애니메이션(Boss_Dead / Boss_Ranged_Dead) 재생 유지!
             if (rb != null)
             {
                 rb.linearVelocity = Vector2.zero;
@@ -2398,11 +2575,17 @@ namespace CROW.Boss
             if (bodyCollider != null) bodyCollider.enabled = false;
             if (hurtbox != null) hurtbox.gameObject.SetActive(false);
 
-            for (int i = 0; i < allSpriteRenderers.Count; i++)
+            if (bodyRenderer != null)
             {
-                if (allSpriteRenderers[i] != null) allSpriteRenderers[i].enabled = false;
+                bodyRenderer.enabled = true;
+                bodyRenderer.color = Color.white;
             }
-            if (visorEyeRenderer != null) visorEyeRenderer.enabled = false;
+            if (visorEyeRenderer != null)
+            {
+                visorEyeRenderer.enabled = true;
+                visorEyeRenderer.color = ColorVisorPhase3;
+            }
+            PlayBossAnim(currentStance == Stance.RangedSMG ? "Boss_Ranged_Dead" : "Boss_Dead", true);
         }
 
         // =====================================================================
@@ -2450,12 +2633,14 @@ namespace CROW.Boss
 
         private void MoveHorizontal(float vx)
         {
+            currentMoveVx = vx;
             if (rb == null || !rb.simulated) return;
 
             float nextX = transform.position.x + vx * Time.fixedDeltaTime;
             if ((vx < 0f && nextX < arenaMinX) || (vx > 0f && nextX > arenaMaxX))
             {
                 vx = 0f;
+                currentMoveVx = 0f;
             }
 
             rb.linearVelocity = new Vector2(vx, rb.linearVelocity.y);
@@ -2535,11 +2720,11 @@ namespace CROW.Boss
             return false;
         }
 
-        private void FireBullet(Vector2 origin, Vector2 dir, float speed)
+        private void FireBullet(Vector2 origin, Vector2 dir, float speed, Projectile.BulletVisualStyle style = Projectile.BulletVisualStyle.SMG)
         {
             if (bulletPrefab != null)
             {
-                Projectile.Spawn(bulletPrefab, origin, dir, OwnerType.Enemy, speed, transform);
+                Projectile.Spawn(bulletPrefab, origin, dir, OwnerType.Enemy, speed, transform, style);
             }
             Hitbox.SpawnSparkEffect(origin, new Color(1f, 0.5f, 0.2f, 1f), 0.4f, 0.08f);
         }
@@ -2619,6 +2804,21 @@ namespace CROW.Boss
             Hitbox.SpawnSparkEffect(pos + new Vector2(Random.Range(-0.25f, 0.25f), Random.Range(0f, 0.3f)), new Color(0.85f, 0.9f, 0.95f, 0.85f), 0.55f, 0.24f);
         }
 
+        private static Sprite s_CachedShardSprite;
+
+        private static Sprite GetShardSprite()
+        {
+            if (s_CachedShardSprite != null) return s_CachedShardSprite;
+            Texture2D tex = new Texture2D(8, 8, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Point;
+            Color32[] px = new Color32[64];
+            for (int i = 0; i < 64; i++) px[i] = new Color32(255, 255, 255, 255);
+            tex.SetPixels32(px);
+            tex.Apply();
+            s_CachedShardSprite = Sprite.Create(tex, new Rect(0, 0, 8, 8), new Vector2(0.5f, 0.5f), 16f);
+            return s_CachedShardSprite;
+        }
+
         private void SpawnPhysicsShard(Vector2 pos, Color color, Vector2 velocity, float scale, float life)
         {
             if (!Application.isPlaying) return;
@@ -2629,14 +2829,7 @@ namespace CROW.Boss
             shard.transform.localScale = new Vector3(scale, scale * 0.65f, 1f);
 
             SpriteRenderer sr = shard.AddComponent<SpriteRenderer>();
-            Sprite sqSprite = bodyRenderer != null ? bodyRenderer.sprite : null;
-#if UNITY_EDITOR
-            if (sqSprite == null)
-            {
-                sqSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Textures/WhiteSquare16.png");
-            }
-#endif
-            if (sqSprite != null) sr.sprite = sqSprite;
+            sr.sprite = GetShardSprite();
             sr.color = color;
             sr.sortingOrder = 32;
 
@@ -2713,8 +2906,10 @@ namespace CROW.Boss
             if (visorEyeRenderer != null) visorEyeRenderer.enabled = true;
 
             CleanupActionStates();
+            currentAnimName = "";
             ApplyStanceState(Stance.MeleeBaton, true);
             ApplyPhaseVisuals(true);
+            UpdateLocomotionAnimation();
 
             if (doorBossExit != null)
             {

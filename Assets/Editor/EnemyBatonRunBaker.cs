@@ -131,119 +131,119 @@ namespace Crow.Editor
         {
             return new[]
             {
-                // F1: Right Contact (Grounded, wide crouch-sprint lunging right leg ahead, left arm pumped high forward, baton swung back)
+                // F1: Right Contact Absorb (Grounded Y=0, knee cushions under 20-deg sprint lean, rear heel whips high behind, left arm pumps fwd-up)
                 new RunFramePose
                 {
                     Label = "F1",
                     Grounded = true,
                     FlightLiftY = 0f,
-                    BodyDy = -1.0f,
-                    TorsoPitchDeg = 14f,
+                    BodyDy = -1.5f,
+                    TorsoPitchDeg = 20f,
                     LeadIsBackLeg = false,
-                    LeadThighDeg = 36f,
-                    LeadCalfDeg = 12f,
-                    TrailThighDeg = -36f,
-                    TrailCalfDeg = -55f,
-                    LeftUpperDeg = 50f,
-                    LeftLowerDeg = 128f,
-                    RightUpperDeg = -32f,
-                    RightLowerDeg = 22f,
-                    BatonDeg = 42f
+                    LeadThighDeg = 42f,
+                    LeadCalfDeg = -2f,
+                    TrailThighDeg = -34f,
+                    TrailCalfDeg = -84f,
+                    LeftUpperDeg = 60f,
+                    LeftLowerDeg = 136f,
+                    RightUpperDeg = -46f,
+                    RightLowerDeg = 14f,
+                    BatonDeg = 32f
                 },
-                // F2: Right Passing (Grounded, wide athletic split: rear stance push -22/-28 + high forward knee drive +42/-42)
+                // F2: Right Coil / Low Passing Drive (Grounded Y=0, LOWEST compressed spring, bent stance knee + tight rear heel tuck)
                 new RunFramePose
                 {
                     Label = "F2",
                     Grounded = true,
                     FlightLiftY = 0f,
-                    BodyDy = -1.0f,
-                    TorsoPitchDeg = 14f,
+                    BodyDy = -1.5f,
+                    TorsoPitchDeg = 21f,
                     LeadIsBackLeg = false,
-                    LeadThighDeg = -22f,
-                    LeadCalfDeg = -28f,
-                    TrailThighDeg = 42f,
-                    TrailCalfDeg = -42f,
-                    LeftUpperDeg = -14f,
-                    LeftLowerDeg = 52f,
-                    RightUpperDeg = -6f,
-                    RightLowerDeg = 44f,
-                    BatonDeg = 50f
+                    LeadThighDeg = 26f,
+                    LeadCalfDeg = -26f,
+                    TrailThighDeg = 38f,
+                    TrailCalfDeg = -92f,
+                    LeftUpperDeg = 2f,
+                    LeftLowerDeg = 76f,
+                    RightUpperDeg = -8f,
+                    RightLowerDeg = 50f,
+                    BatonDeg = 52f
                 },
-                // F3: Right Push-off / Low Flight (Airborne +1px, front leg stretched far back, left knee driven forward high, left arm back)
+                // F3: Right Push-off Explosive FLIGHT PEAK (Airborne Y=5, HIGHEST bound, left knee rocketed high, baton forward)
                 new RunFramePose
                 {
                     Label = "F3",
                     Grounded = false,
-                    FlightLiftY = 1.0f,
+                    FlightLiftY = 5.0f,
                     BodyDy = 0.0f,
-                    TorsoPitchDeg = 14f,
+                    TorsoPitchDeg = 19f,
                     LeadIsBackLeg = false,
-                    LeadThighDeg = -42f,
-                    LeadCalfDeg = -50f,
-                    TrailThighDeg = 56f,
-                    TrailCalfDeg = -18f,
-                    LeftUpperDeg = -48f,
-                    LeftLowerDeg = 18f,
-                    RightUpperDeg = 14f,
-                    RightLowerDeg = 72f,
-                    BatonDeg = 62f
+                    LeadThighDeg = -50f,
+                    LeadCalfDeg = -66f,
+                    TrailThighDeg = 68f,
+                    TrailCalfDeg = -26f,
+                    LeftUpperDeg = -62f,
+                    LeftLowerDeg = 12f,
+                    RightUpperDeg = 32f,
+                    RightLowerDeg = 92f,
+                    BatonDeg = 76f
                 },
-                // F4: Left Contact (Grounded, exact mirrored legs from F1, right arm & baton pumped forward peak, left arm behind)
+                // F4: Left Contact Absorb (Grounded Y=0, mirrored contact legs, right arm & baton forward apex)
                 new RunFramePose
                 {
                     Label = "F4",
                     Grounded = true,
                     FlightLiftY = 0f,
-                    BodyDy = -1.0f,
-                    TorsoPitchDeg = 14f,
+                    BodyDy = -1.5f,
+                    TorsoPitchDeg = 20f,
                     LeadIsBackLeg = true,
-                    LeadThighDeg = 36f,
-                    LeadCalfDeg = 12f,
-                    TrailThighDeg = -36f,
-                    TrailCalfDeg = -55f,
-                    LeftUpperDeg = -48f,
-                    LeftLowerDeg = 18f,
-                    RightUpperDeg = 16f,
-                    RightLowerDeg = 74f,
-                    BatonDeg = 64f
+                    LeadThighDeg = 42f,
+                    LeadCalfDeg = -2f,
+                    TrailThighDeg = -34f,
+                    TrailCalfDeg = -84f,
+                    LeftUpperDeg = -60f,
+                    LeftLowerDeg = 16f,
+                    RightUpperDeg = 34f,
+                    RightLowerDeg = 94f,
+                    BatonDeg = 78f
                 },
-                // F5: Left Passing (Grounded, exact mirrored legs from F2, wide stance-knee split balancing torso)
+                // F5: Left Coil / Low Passing Drive (Grounded Y=0, LOWEST compressed spring)
                 new RunFramePose
                 {
                     Label = "F5",
                     Grounded = true,
                     FlightLiftY = 0f,
-                    BodyDy = -1.0f,
-                    TorsoPitchDeg = 14f,
+                    BodyDy = -1.5f,
+                    TorsoPitchDeg = 21f,
                     LeadIsBackLeg = true,
-                    LeadThighDeg = -22f,
-                    LeadCalfDeg = -28f,
-                    TrailThighDeg = 42f,
-                    TrailCalfDeg = -42f,
-                    LeftUpperDeg = -14f,
-                    LeftLowerDeg = 52f,
-                    RightUpperDeg = -4f,
-                    RightLowerDeg = 44f,
-                    BatonDeg = 50f
+                    LeadThighDeg = 26f,
+                    LeadCalfDeg = -26f,
+                    TrailThighDeg = 38f,
+                    TrailCalfDeg = -92f,
+                    LeftUpperDeg = 4f,
+                    LeftLowerDeg = 76f,
+                    RightUpperDeg = -6f,
+                    RightLowerDeg = 50f,
+                    BatonDeg = 52f
                 },
-                // F6: Left Push-off / Low Flight (Airborne +1px, exact mirrored legs from F3, left arm pumped high forward, baton back)
+                // F6: Left Explosive FLIGHT PEAK (Airborne Y=5, HIGHEST bound)
                 new RunFramePose
                 {
                     Label = "F6",
                     Grounded = false,
-                    FlightLiftY = 1.0f,
+                    FlightLiftY = 5.0f,
                     BodyDy = 0.0f,
-                    TorsoPitchDeg = 14f,
+                    TorsoPitchDeg = 19f,
                     LeadIsBackLeg = true,
-                    LeadThighDeg = -42f,
-                    LeadCalfDeg = -50f,
-                    TrailThighDeg = 56f,
-                    TrailCalfDeg = -18f,
-                    LeftUpperDeg = 50f,
-                    LeftLowerDeg = 128f,
-                    RightUpperDeg = -30f,
-                    RightLowerDeg = 24f,
-                    BatonDeg = 44f
+                    LeadThighDeg = -50f,
+                    LeadCalfDeg = -66f,
+                    TrailThighDeg = 68f,
+                    TrailCalfDeg = -26f,
+                    LeftUpperDeg = 60f,
+                    LeftLowerDeg = 136f,
+                    RightUpperDeg = -44f,
+                    RightLowerDeg = 16f,
+                    BatonDeg = 34f
                 }
             };
         }
@@ -274,8 +274,7 @@ namespace Crow.Editor
             ShiftBufferY(trailLegBuf, shiftY);
 
             // Shift upper-body anchors cleanly by identical shiftY so legs stay connected seamlessly
-            float passingCrouchDy = (pose.Label == "F2" || pose.Label == "F5") ? -1.0f : 0f;
-            Vector2 waistWorld = new Vector2(baseWaist.x, baseWaist.y + shiftY + passingCrouchDy);
+            Vector2 waistWorld = new Vector2(baseWaist.x, baseWaist.y + shiftY);
             Vector2 pelvisWorld = new Vector2(waistWorld.x + 0.6f, waistWorld.y + 1.0f);
             Vector2 torsoPos = waistWorld;
 

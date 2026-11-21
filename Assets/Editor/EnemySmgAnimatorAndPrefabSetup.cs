@@ -77,8 +77,8 @@ namespace Crow.EditorTools
             // 2. Walk clip (Patrol): 6 frames @ 10 FPS (0.60s loop)
             AnimationClip walkClip = CreateUniformSpriteClip(WalkClipPath, 10f, true, walkSprites);
 
-            // 3. Run clip (Chase): 6 frames @ 12 FPS (0.50s loop)
-            AnimationClip runClip = CreateUniformSpriteClip(RunClipPath, 12f, true, runSprites);
+            // 3. Run clip (Chase): 6 frames @ 15 FPS (0.40s sprint cycle)
+            AnimationClip runClip = CreateUniformSpriteClip(RunClipPath, 15f, true, runSprites);
 
             // 4. Windup clip (EnemySMG.aimDuration = 0.24s):
             //    F1(0.00s: Raise SMG to Shoulder) -> F2(0.10s..0.24s: Shouldered Level Aim Hold)
@@ -231,17 +231,24 @@ namespace Crow.EditorTools
             AnimationClip fallClip,
             AnimationClip deathClip)
         {
-            if (AssetDatabase.LoadAssetAtPath<AnimatorController>(path) != null)
+            AnimatorController controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(path);
+            if (controller == null)
             {
-                AssetDatabase.DeleteAsset(path);
+                controller = AnimatorController.CreateAnimatorControllerAtPath(path);
             }
-
-            AnimatorController controller = AnimatorController.CreateAnimatorControllerAtPath(path);
+            for (int i = controller.parameters.Length - 1; i >= 0; i--)
+            {
+                controller.RemoveParameter(i);
+            }
             // MoveState: 0 = Idle, 1 = Walk(Patrol), 2 = Run(Chase), 3 = Windup, 4 = Attack(Burst Loop), 6 = Jump, 7 = Fall, 8 = Death
             controller.AddParameter("MoveState", AnimatorControllerParameterType.Int);
             controller.AddParameter("CancelAttack", AnimatorControllerParameterType.Trigger);
 
             AnimatorStateMachine sm = controller.layers[0].stateMachine;
+            foreach (var tr in sm.anyStateTransitions.ToArray()) sm.RemoveAnyStateTransition(tr);
+            foreach (var et in sm.entryTransitions.ToArray()) sm.RemoveEntryTransition(et);
+            foreach (var child in sm.states.ToArray()) sm.RemoveState(child.state);
+            foreach (var childSm in sm.stateMachines.ToArray()) sm.RemoveStateMachine(childSm.stateMachine);
 
             AnimatorState idleState = sm.AddState("Enemy_SMG_Idle", new Vector3(260, 40, 0));
             idleState.motion = idleClip;
@@ -327,7 +334,9 @@ namespace Crow.EditorTools
             AddInstantMoveStateTransition(deathState, idleState, 0);
 
             EditorUtility.SetDirty(controller);
-            return controller;
+            AssetDatabase.SaveAssets();
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            return AssetDatabase.LoadAssetAtPath<AnimatorController>(path);
         }
 
         private static void AddInstantMoveStateTransition(AnimatorState from, AnimatorState to, int stateValue)

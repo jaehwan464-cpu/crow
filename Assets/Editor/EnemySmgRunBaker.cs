@@ -128,95 +128,95 @@ namespace Crow.Editor
         {
             return new[]
             {
-                // F1: Right Contact
+                // F1: Right Contact Absorb (Grounded Y=0, deep 20-deg sprint lean, rear heel whips up)
                 new RunFramePose
                 {
                     Label = "F1",
                     TargetMinY = 0,
-                    BodyDy = -1.0f,
-                    TorsoPitchDeg = 13.0f,
-                    FrontThighDeg = 36f,
-                    FrontCalfDeg = 12f,
-                    BackThighDeg = -38f,
-                    BackCalfDeg = -52f,
+                    BodyDy = -1.5f,
+                    TorsoPitchDeg = 20.0f,
+                    FrontThighDeg = 42f,
+                    FrontCalfDeg = -2f,
+                    BackThighDeg = -34f,
+                    BackCalfDeg = -84f,
                     PassingFrontOnTop = true,
-                    SmgGripOffset = new Vector2(1.0f, 5.2f),
-                    SmgAngleCCW = -21.0f
+                    SmgGripOffset = new Vector2(1.4f, 4.8f),
+                    SmgAngleCCW = -26.0f
                 },
-                // F2: Right Passing
+                // F2: Right Coil / Low Passing Drive (Grounded Y=0, LOWEST spring coil, tucked rear heel)
                 new RunFramePose
                 {
                     Label = "F2",
                     TargetMinY = 0,
-                    BodyDy = 0.0f,
-                    TorsoPitchDeg = 12.5f,
-                    FrontThighDeg = 5f,
-                    FrontCalfDeg = -4f,
-                    BackThighDeg = 22f,
-                    BackCalfDeg = -74f,
+                    BodyDy = -1.5f,
+                    TorsoPitchDeg = 21.0f,
+                    FrontThighDeg = 26f,
+                    FrontCalfDeg = -26f,
+                    BackThighDeg = 38f,
+                    BackCalfDeg = -92f,
                     PassingFrontOnTop = true,
-                    SmgGripOffset = new Vector2(1.4f, 5.6f),
-                    SmgAngleCCW = -17.5f
+                    SmgGripOffset = new Vector2(1.6f, 4.6f),
+                    SmgAngleCCW = -28.0f
                 },
-                // F3: Right Push-off / Low Flight (minY=3 airborne)
+                // F3: Right Push-off Explosive FLIGHT PEAK (minY=5 airborne, HIGHEST sprint bound)
                 new RunFramePose
                 {
                     Label = "F3",
-                    TargetMinY = 3,
+                    TargetMinY = 5,
                     BodyDy = 0.0f,
-                    TorsoPitchDeg = 13.0f,
-                    FrontThighDeg = -42f,
-                    FrontCalfDeg = -50f,
-                    BackThighDeg = 54f,
-                    BackCalfDeg = -16f,
+                    TorsoPitchDeg = 19.0f,
+                    FrontThighDeg = -50f,
+                    FrontCalfDeg = -66f,
+                    BackThighDeg = 68f,
+                    BackCalfDeg = -26f,
                     PassingFrontOnTop = true,
-                    SmgGripOffset = new Vector2(1.6f, 5.8f),
-                    SmgAngleCCW = -15.5f
+                    SmgGripOffset = new Vector2(1.8f, 5.4f),
+                    SmgAngleCCW = -22.0f
                 },
-                // F4: Left Contact
+                // F4: Left Contact Absorb (Grounded Y=0)
                 new RunFramePose
                 {
                     Label = "F4",
                     TargetMinY = 0,
-                    BodyDy = -1.0f,
-                    TorsoPitchDeg = 13.0f,
-                    FrontThighDeg = -38f,
-                    FrontCalfDeg = -52f,
-                    BackThighDeg = 36f,
-                    BackCalfDeg = 12f,
+                    BodyDy = -1.5f,
+                    TorsoPitchDeg = 20.0f,
+                    FrontThighDeg = -34f,
+                    FrontCalfDeg = -84f,
+                    BackThighDeg = 42f,
+                    BackCalfDeg = -2f,
                     PassingFrontOnTop = true,
-                    SmgGripOffset = new Vector2(1.0f, 5.2f),
-                    SmgAngleCCW = -21.0f
+                    SmgGripOffset = new Vector2(1.4f, 4.8f),
+                    SmgAngleCCW = -26.0f
                 },
-                // F5: Left Passing
+                // F5: Left Coil / Low Passing Drive (Grounded Y=0, LOWEST spring coil)
                 new RunFramePose
                 {
                     Label = "F5",
                     TargetMinY = 0,
-                    BodyDy = 0.0f,
-                    TorsoPitchDeg = 12.5f,
-                    FrontThighDeg = 22f,
-                    FrontCalfDeg = -74f,
-                    BackThighDeg = 5f,
-                    BackCalfDeg = -4f,
+                    BodyDy = -1.5f,
+                    TorsoPitchDeg = 21.0f,
+                    FrontThighDeg = 38f,
+                    FrontCalfDeg = -92f,
+                    BackThighDeg = 26f,
+                    BackCalfDeg = -26f,
                     PassingFrontOnTop = true,
-                    SmgGripOffset = new Vector2(1.4f, 5.6f),
-                    SmgAngleCCW = -17.5f
+                    SmgGripOffset = new Vector2(1.6f, 4.6f),
+                    SmgAngleCCW = -28.0f
                 },
-                // F6: Left Push-off / Low Flight (minY=3 airborne)
+                // F6: Left Explosive FLIGHT PEAK (minY=5 airborne, HIGHEST sprint bound)
                 new RunFramePose
                 {
                     Label = "F6",
-                    TargetMinY = 3,
+                    TargetMinY = 5,
                     BodyDy = 0.0f,
-                    TorsoPitchDeg = 13.0f,
-                    FrontThighDeg = 54f,
-                    FrontCalfDeg = -16f,
-                    BackThighDeg = -42f,
-                    BackCalfDeg = -50f,
+                    TorsoPitchDeg = 19.0f,
+                    FrontThighDeg = 68f,
+                    FrontCalfDeg = -26f,
+                    BackThighDeg = -50f,
+                    BackCalfDeg = -66f,
                     PassingFrontOnTop = false,
-                    SmgGripOffset = new Vector2(1.6f, 5.8f),
-                    SmgAngleCCW = -15.5f
+                    SmgGripOffset = new Vector2(1.8f, 5.4f),
+                    SmgAngleCCW = -22.0f
                 }
             };
         }

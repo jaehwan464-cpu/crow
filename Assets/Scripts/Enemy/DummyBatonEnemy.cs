@@ -15,7 +15,7 @@ namespace CROW.Enemy
 
         [Header("Movement & Sensing Settings")]
         [SerializeField] private float patrolSpeed = 1.5f;
-        [SerializeField] private float chaseSpeed = 3.5f;
+        [SerializeField] private float chaseSpeed = 4.8f;
         [SerializeField] private float cautiousSpeed = 1.6f;
         [SerializeField] private float patrolRadius = 2.2f;
         [SerializeField] private float detectRangeFront = 8.0f;
@@ -249,7 +249,7 @@ namespace CROW.Enemy
                             {
                                 targetVelocityX = 0f;
                             }
-                            SetState(EnemyState.Chase);
+                            SetState(EnemyState.Patrol);
                         }
                         else
                         {

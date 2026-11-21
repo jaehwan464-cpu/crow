@@ -209,6 +209,17 @@ public partial class @CROW_Controls: IInputActionCollection2, IDisposable
                 },
                 {
                     ""name"": """",
+                    ""id"": ""8e41c7d9-5b12-4a8e-9c31-6f4a82d1b90e"",
+                    ""path"": ""<Keyboard>/w"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": """",
+                    ""action"": ""Jump"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
                     ""id"": ""ae3be44b-c0d2-41d7-8613-c5c09f760661"",
                     ""path"": ""<Keyboard>/leftShift"",
                     ""interactions"": """",

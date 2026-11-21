@@ -131,124 +131,124 @@ namespace Crow.Editor
 
         private static RunFramePose[] BuildKnifeMatchedRunPoses()
         {
-            // Mirrors Enemy_Knife_Run 6-frame sprint mechanics:
-            // Forward torso sprint lean (+13 deg), low crouch stance, athletic runner arm pump,
-            // symmetrical opposite-leg contact/passing/flight cycles.
+            // Spring-mass sprint biomechanics:
+            // Deep 20-deg forward sprint lean, cushioned contact (F1/F4), lowest spring coil (F2/F5),
+            // explosive Y=5 airborne flight bound (F3/F6) with high knee drive and back heel whip.
             return new[]
             {
-                // F1: Right Contact (R lunges forward +36/+12 grounded Y=0; L kicked up behind -38/-52; L arm pumps fwd-up, R pistol arm back)
+                // F1: Right Contact Absorb (Grounded Y=0; L heel whips up behind -34/-84; L arm pumps fwd-up, R pistol arm back)
                 new RunFramePose
                 {
                     Label = "F1",
                     Grounded = true,
                     TargetMinY = 0,
-                    BodyDy = -1.0f,
-                    TorsoPitchDeg = 13.0f,
-                    FrontThighDeg = 36f,
-                    FrontCalfDeg = 12f,
-                    BackThighDeg = -38f,
-                    BackCalfDeg = -52f,
+                    BodyDy = -1.5f,
+                    TorsoPitchDeg = 20.0f,
+                    FrontThighDeg = 42f,
+                    FrontCalfDeg = -2f,
+                    BackThighDeg = -34f,
+                    BackCalfDeg = -84f,
                     PassingFrontOnTop = true,
-                    LeftUpperDeg = 42f,
-                    LeftLowerDeg = 108f,
-                    RightUpperDeg = -28f,
-                    RightLowerDeg = 22f,
-                    PistolDeg = 40f
+                    LeftUpperDeg = 58f,
+                    LeftLowerDeg = 132f,
+                    RightUpperDeg = -44f,
+                    RightLowerDeg = 14f,
+                    PistolDeg = 32f
                 },
-                // F2: Right Passing (R plant +5/-4 Y=0; L knee drives & tucks heel +22/-74; L forearm clearly visible swinging across front)
+                // F2: Right Coil / Low Passing Drive (Grounded Y=0, LOWEST compressed spring; stance knee flexed +26/-26, L heel tucked +38/-92)
                 new RunFramePose
                 {
                     Label = "F2",
                     Grounded = true,
                     TargetMinY = 0,
-                    BodyDy = 0.0f,
-                    TorsoPitchDeg = 12.5f,
-                    FrontThighDeg = 5f,
-                    FrontCalfDeg = -4f,
-                    BackThighDeg = 22f,
-                    BackCalfDeg = -74f,
+                    BodyDy = -1.5f,
+                    TorsoPitchDeg = 21.0f,
+                    FrontThighDeg = 26f,
+                    FrontCalfDeg = -26f,
+                    BackThighDeg = 38f,
+                    BackCalfDeg = -92f,
                     PassingFrontOnTop = true,
-                    LeftUpperDeg = 6f,
-                    LeftLowerDeg = 70f,
+                    LeftUpperDeg = 4f,
+                    LeftLowerDeg = 76f,
                     RightUpperDeg = -8f,
-                    RightLowerDeg = 42f,
+                    RightLowerDeg = 48f,
                     PistolDeg = 52f
                 },
-                // F3: Right Push-off / Low Flight (minY=3 airborne; L knee drives high +54/-16; L '<' elbow clearly visible pumping back)
+                // F3: Right Push-off Explosive FLIGHT PEAK (minY=5 airborne, HIGHEST bound; L knee rocketed high +68/-26, L '<' elbow snapped back)
                 new RunFramePose
                 {
                     Label = "F3",
                     Grounded = false,
-                    TargetMinY = 3,
+                    TargetMinY = 5,
                     BodyDy = 0.0f,
-                    TorsoPitchDeg = 13.0f,
-                    FrontThighDeg = -42f,
-                    FrontCalfDeg = -50f,
-                    BackThighDeg = 54f,
-                    BackCalfDeg = -16f,
+                    TorsoPitchDeg = 19.0f,
+                    FrontThighDeg = -50f,
+                    FrontCalfDeg = -66f,
+                    BackThighDeg = 68f,
+                    BackCalfDeg = -26f,
                     PassingFrontOnTop = true,
-                    LeftUpperDeg = -56f,
-                    LeftLowerDeg = 18f,
-                    RightUpperDeg = 14f,
-                    RightLowerDeg = 64f,
-                    PistolDeg = 64f
+                    LeftUpperDeg = -62f,
+                    LeftLowerDeg = 12f,
+                    RightUpperDeg = 30f,
+                    RightLowerDeg = 88f,
+                    PistolDeg = 76f
                 },
-                // F4: Left Contact (L lunges forward +36/+12 grounded Y=0; R kicked up behind -38/-52; L '<' elbow clearly visible behind back)
+                // F4: Left Contact Absorb (Grounded Y=0; R heel whips up behind -34/-84; L '<' elbow behind back, R pistol fwd apex)
                 new RunFramePose
                 {
                     Label = "F4",
                     Grounded = true,
                     TargetMinY = 0,
-                    BodyDy = -1.0f,
-                    TorsoPitchDeg = 13.0f,
-                    FrontThighDeg = -38f,
-                    FrontCalfDeg = -52f,
-                    BackThighDeg = 36f,
-                    BackCalfDeg = 12f,
+                    BodyDy = -1.5f,
+                    TorsoPitchDeg = 20.0f,
+                    FrontThighDeg = -34f,
+                    FrontCalfDeg = -84f,
+                    BackThighDeg = 42f,
+                    BackCalfDeg = -2f,
                     PassingFrontOnTop = true,
-                    LeftUpperDeg = -54f,
-                    LeftLowerDeg = 20f,
-                    RightUpperDeg = 16f,
-                    RightLowerDeg = 66f,
-                    PistolDeg = 66f
+                    LeftUpperDeg = -58f,
+                    LeftLowerDeg = 16f,
+                    RightUpperDeg = 32f,
+                    RightLowerDeg = 90f,
+                    PistolDeg = 78f
                 },
-                // F5: Left Passing (L plant +5/-4 Y=0; R knee tucks & passes in front +22/-74; L forearm visibly swinging forward)
+                // F5: Left Coil / Low Passing Drive (Grounded Y=0, LOWEST compressed spring; L flexed +26/-26, R heel tucked +38/-92)
                 new RunFramePose
                 {
                     Label = "F5",
                     Grounded = true,
                     TargetMinY = 0,
-                    BodyDy = 0.0f,
-                    TorsoPitchDeg = 12.5f,
-                    FrontThighDeg = 22f,
-                    FrontCalfDeg = -74f,
-                    BackThighDeg = 5f,
-                    BackCalfDeg = -4f,
+                    BodyDy = -1.5f,
+                    TorsoPitchDeg = 21.0f,
+                    FrontThighDeg = 38f,
+                    FrontCalfDeg = -92f,
+                    BackThighDeg = 26f,
+                    BackCalfDeg = -26f,
                     PassingFrontOnTop = true,
-                    LeftUpperDeg = 8f,
-                    LeftLowerDeg = 74f,
+                    LeftUpperDeg = 6f,
+                    LeftLowerDeg = 76f,
                     RightUpperDeg = -6f,
-                    RightLowerDeg = 42f,
+                    RightLowerDeg = 48f,
                     PistolDeg = 52f
                 },
-                // F6: Left Push-off / Low Flight (minY=3 airborne; R knee drives high +54/-16; L arm pumps fwd-up)
+                // F6: Left Explosive FLIGHT PEAK (minY=5 airborne, HIGHEST bound; R knee rocketed high +68/-26, L arm pumped fwd-up)
                 new RunFramePose
                 {
                     Label = "F6",
                     Grounded = false,
-                    TargetMinY = 3,
+                    TargetMinY = 5,
                     BodyDy = 0.0f,
-                    TorsoPitchDeg = 13.0f,
-                    FrontThighDeg = 54f,
-                    FrontCalfDeg = -16f,
-                    BackThighDeg = -42f,
-                    BackCalfDeg = -50f,
+                    TorsoPitchDeg = 19.0f,
+                    FrontThighDeg = 68f,
+                    FrontCalfDeg = -26f,
+                    BackThighDeg = -50f,
+                    BackCalfDeg = -66f,
                     PassingFrontOnTop = false,
-                    LeftUpperDeg = 42f,
-                    LeftLowerDeg = 108f,
-                    RightUpperDeg = -26f,
-                    RightLowerDeg = 24f,
-                    PistolDeg = 42f
+                    LeftUpperDeg = 58f,
+                    LeftLowerDeg = 132f,
+                    RightUpperDeg = -42f,
+                    RightLowerDeg = 16f,
+                    PistolDeg = 34f
                 }
             };
         }

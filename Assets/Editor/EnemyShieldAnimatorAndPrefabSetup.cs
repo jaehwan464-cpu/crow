@@ -60,14 +60,14 @@ namespace Crow.Editor
                 (0.50f, walkSprites[5])
             });
 
-            AnimationClip runClip = CreateOrUpdateClip(AnimDir + "/Enemy_Shield_Run.anim", "Enemy_Shield_Run", 12f, true, new[]
+            AnimationClip runClip = CreateOrUpdateClip(AnimDir + "/Enemy_Shield_Run.anim", "Enemy_Shield_Run", 15f, true, new[]
             {
                 (0.00f, runSprites[0]),
-                (1f / 12f, runSprites[1]),
-                (2f / 12f, runSprites[2]),
-                (3f / 12f, runSprites[3]),
-                (4f / 12f, runSprites[4]),
-                (5f / 12f, runSprites[5])
+                (1f / 15f, runSprites[1]),
+                (2f / 15f, runSprites[2]),
+                (3f / 15f, runSprites[3]),
+                (4f / 15f, runSprites[4]),
+                (5f / 15f, runSprites[5])
             });
 
             // Matches EnemyShield bashWindupDuration = 0.18f (F0..F1 windup coil)

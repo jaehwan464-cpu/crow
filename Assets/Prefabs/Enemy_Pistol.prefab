@@ -1033,8 +1033,8 @@ MonoBehaviour:
   projectilePrefab: {fileID: 2525852923244993967, guid: dcca760a26f4cff49abfabdfe94b5f6b, type: 3}
   muzzleTransform: {fileID: 4197172773364084667}
   patrolSpeed: 1.6
-  advanceSpeed: 2.8
-  retreatSpeed: 3.2
+  advanceSpeed: 4.6
+  retreatSpeed: 4.8
   patrolRadius: 2
   detectRangeFront: 11
   detectRangeBack: 3

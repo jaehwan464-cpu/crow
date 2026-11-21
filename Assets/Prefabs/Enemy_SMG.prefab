@@ -1072,7 +1072,7 @@ MonoBehaviour:
   muzzleTransform: {fileID: 4712427266817008425}
   aimLaser: {fileID: 6150087782818054188}
   patrolSpeed: 1.5
-  advanceSpeed: 2.6
+  advanceSpeed: 4.5
   patrolRadius: 2
   detectRangeBack: 3
   laserColor: {r: 1, g: 0.2, b: 0.2, a: 0.95}

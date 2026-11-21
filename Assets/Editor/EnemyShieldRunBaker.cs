@@ -122,98 +122,99 @@ namespace Crow.Editor
 
         private static RunFramePose[] BuildRunPoses()
         {
-            // Heavy riot shield charge/chase cycle: forward lean behind tilted 3/4 tower shield
+            // Heavy riot shield full sprint-charge cycle: aggressive 15~16.5 deg forward lean,
+            // compressed passing coil (F2/F5 lowest), airborne Y=4 drive bound (F3/F6 highest), high shield clearance.
             return new[]
             {
-                // F1: Right Contact (shield held high so charging stride legs clear clearly below)
+                // F1: Right Contact Absorb (Grounded Y=0, knee cushioned under shield charge, rear heel kicks high)
                 new RunFramePose
                 {
                     Label = "F1",
                     TargetMinY = 0,
-                    BodyDy = -0.8f,
-                    TorsoPitchDeg = 10.5f,
-                    FrontThighDeg = 36f,
-                    FrontCalfDeg = 10f,
+                    BodyDy = -1.5f,
+                    TorsoPitchDeg = 15.5f,
+                    FrontThighDeg = 42f,
+                    FrontCalfDeg = -4f,
                     BackThighDeg = -34f,
-                    BackCalfDeg = -46f,
+                    BackCalfDeg = -78f,
                     PassingFrontOnTop = true,
-                    ShieldOffset = new Vector2(6.8f, 2.6f),
-                    ShieldAngleCCW = -7.5f
+                    ShieldOffset = new Vector2(7.2f, 3.2f),
+                    ShieldAngleCCW = -11.5f
                 },
-                // F2: Right Passing
+                // F2: Right Coil / Low Passing Drive (Grounded Y=0, LOWEST spring coil under weight)
                 new RunFramePose
                 {
                     Label = "F2",
                     TargetMinY = 0,
-                    BodyDy = 0.0f,
-                    TorsoPitchDeg = 10.0f,
-                    FrontThighDeg = 4f,
-                    FrontCalfDeg = -4f,
-                    BackThighDeg = 20f,
-                    BackCalfDeg = -68f,
+                    BodyDy = -1.5f,
+                    TorsoPitchDeg = 16.5f,
+                    FrontThighDeg = 26f,
+                    FrontCalfDeg = -26f,
+                    BackThighDeg = 36f,
+                    BackCalfDeg = -88f,
                     PassingFrontOnTop = true,
-                    ShieldOffset = new Vector2(7.0f, 2.2f),
-                    ShieldAngleCCW = -6.5f
+                    ShieldOffset = new Vector2(7.4f, 3.2f),
+                    ShieldAngleCCW = -12.5f
                 },
-                // F3: Right Push-off / Low Flight
+                // F3: Right Push-off Airborne Charge Bound (Airborne Y=4, HIGHEST bound, high knee drive)
                 new RunFramePose
                 {
                     Label = "F3",
-                    TargetMinY = 2,
+                    TargetMinY = 4,
                     BodyDy = 0.0f,
-                    TorsoPitchDeg = 10.5f,
-                    FrontThighDeg = -36f,
-                    FrontCalfDeg = -44f,
-                    BackThighDeg = 50f,
-                    BackCalfDeg = -12f,
+                    TorsoPitchDeg = 15.0f,
+                    FrontThighDeg = -46f,
+                    FrontCalfDeg = -64f,
+                    BackThighDeg = 62f,
+                    BackCalfDeg = -24f,
                     PassingFrontOnTop = true,
-                    ShieldOffset = new Vector2(7.2f, 3.0f),
-                    ShieldAngleCCW = -7.0f
+                    ShieldOffset = new Vector2(7.8f, 3.8f),
+                    ShieldAngleCCW = -11.0f
                 },
-                // F4: Left Contact
+                // F4: Left Contact Absorb (Grounded Y=0)
                 new RunFramePose
                 {
                     Label = "F4",
                     TargetMinY = 0,
-                    BodyDy = -0.8f,
-                    TorsoPitchDeg = 10.5f,
+                    BodyDy = -1.5f,
+                    TorsoPitchDeg = 15.5f,
                     FrontThighDeg = -34f,
-                    FrontCalfDeg = -46f,
-                    BackThighDeg = 36f,
-                    BackCalfDeg = 10f,
+                    FrontCalfDeg = -78f,
+                    BackThighDeg = 42f,
+                    BackCalfDeg = -4f,
                     PassingFrontOnTop = true,
-                    ShieldOffset = new Vector2(6.8f, 2.6f),
-                    ShieldAngleCCW = -7.5f
+                    ShieldOffset = new Vector2(7.2f, 3.2f),
+                    ShieldAngleCCW = -11.5f
                 },
-                // F5: Left Passing
+                // F5: Left Coil / Low Passing Drive (Grounded Y=0, LOWEST spring coil)
                 new RunFramePose
                 {
                     Label = "F5",
                     TargetMinY = 0,
-                    BodyDy = 0.0f,
-                    TorsoPitchDeg = 10.0f,
-                    FrontThighDeg = 20f,
-                    FrontCalfDeg = -68f,
-                    BackThighDeg = 4f,
-                    BackCalfDeg = -4f,
+                    BodyDy = -1.5f,
+                    TorsoPitchDeg = 16.5f,
+                    FrontThighDeg = 36f,
+                    FrontCalfDeg = -88f,
+                    BackThighDeg = 26f,
+                    BackCalfDeg = -26f,
                     PassingFrontOnTop = true,
-                    ShieldOffset = new Vector2(7.0f, 2.2f),
-                    ShieldAngleCCW = -6.5f
+                    ShieldOffset = new Vector2(7.4f, 3.2f),
+                    ShieldAngleCCW = -12.5f
                 },
-                // F6: Left Push-off / Low Flight
+                // F6: Left Airborne Charge Bound (Airborne Y=4, HIGHEST bound)
                 new RunFramePose
                 {
                     Label = "F6",
-                    TargetMinY = 2,
+                    TargetMinY = 4,
                     BodyDy = 0.0f,
-                    TorsoPitchDeg = 10.5f,
-                    FrontThighDeg = 50f,
-                    FrontCalfDeg = -12f,
-                    BackThighDeg = -36f,
-                    BackCalfDeg = -44f,
+                    TorsoPitchDeg = 15.0f,
+                    FrontThighDeg = 62f,
+                    FrontCalfDeg = -24f,
+                    BackThighDeg = -46f,
+                    BackCalfDeg = -64f,
                     PassingFrontOnTop = false,
-                    ShieldOffset = new Vector2(7.2f, 3.0f),
-                    ShieldAngleCCW = -7.0f
+                    ShieldOffset = new Vector2(7.8f, 3.8f),
+                    ShieldAngleCCW = -11.0f
                 }
             };
         }

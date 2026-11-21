@@ -16,8 +16,8 @@ namespace CROW.Enemy
 
         [Header("Movement & Sensing Settings")]
         [SerializeField] private float patrolSpeed = 1.6f;
-        [SerializeField] private float advanceSpeed = 2.8f;
-        [SerializeField] private float retreatSpeed = 3.2f;
+        [SerializeField] private float advanceSpeed = 4.6f;
+        [SerializeField] private float retreatSpeed = 4.8f;
         [SerializeField] private float patrolRadius = 2.0f;
         [SerializeField] private float detectRangeFront = 11.0f;
         [SerializeField] private float detectRangeBack = 3.0f;

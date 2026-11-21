@@ -16,11 +16,16 @@ namespace CROW.Boss
         public float lifetime = 1.0f;
         public float knockbackForce = 2.0f;
         public int damage = 1;
+        public SpriteRenderer shockwaveRenderer;
+        public Sprite[] shockwaveFrames;
+        public float animFps = 16f;
 
         private Rigidbody2D rb;
         private BoxCollider2D boxCollider;
         private float moveDirX = 1f;
         private float lifeTimer;
+        private float animTimer;
+        private int animFrameIndex;
         private bool hasHitPlayer;
         private int groundLayer = -1;
         private int playerLayer = -1;
@@ -145,6 +150,19 @@ namespace CROW.Boss
             if (lifeTimer <= 0f)
             {
                 Destroy(gameObject);
+                return;
+            }
+
+            if (shockwaveRenderer != null && shockwaveFrames != null && shockwaveFrames.Length > 0)
+            {
+                animTimer += Time.deltaTime;
+                float frameDur = 1f / Mathf.Max(1f, animFps);
+                if (animTimer >= frameDur)
+                {
+                    animTimer -= frameDur;
+                    animFrameIndex = (animFrameIndex + 1) % shockwaveFrames.Length;
+                    shockwaveRenderer.sprite = shockwaveFrames[animFrameIndex];
+                }
             }
         }
 
@@ -211,6 +229,20 @@ namespace CROW.Boss
 
         private void EnsureVisuals()
         {
+            if (shockwaveRenderer == null)
+            {
+                shockwaveRenderer = GetComponentInChildren<SpriteRenderer>();
+            }
+            if (shockwaveRenderer != null && shockwaveFrames != null && shockwaveFrames.Length > 0)
+            {
+                shockwaveRenderer.enabled = true;
+                shockwaveRenderer.color = Color.white;
+                animFrameIndex = 0;
+                animTimer = 0f;
+                shockwaveRenderer.sprite = shockwaveFrames[0];
+                return;
+            }
+
             if (GetComponentInChildren<Renderer>() != null) return;
 
             GameObject waveVis = GameObject.CreatePrimitive(PrimitiveType.Quad);
