@@ -188,7 +188,7 @@ namespace Crow.Editor
         {
             return new[]
             {
-                // F1: Right Contact (Right planted flat ahead X=36..41 Y=0; Left lifts off behind X=20..25 Y=2)
+                // F1: Right Contact (Right planted flat ahead X=36..41 Y=0; Left trailing toe grounded X=20..25 Y=0 w/ heel lift)
                 new WalkPose
                 {
                     BodyDy = -1,
@@ -196,14 +196,14 @@ namespace Crow.Editor
                     HairTailFlutter = 1,
                     ArmSwingDx = -2,
                     BladeForwardDx = 4,
-                    LeftKnee = new Vector2(25.5f, 15.5f),
-                    LeftAnkle = new Vector2(22.5f, 6.2f),
-                    LeftBootMinX = 20, LeftBootMaxX = 25, LeftBootY = 2, LeftHeelLift = false,
+                    LeftKnee = new Vector2(25.5f, 14.5f),
+                    LeftAnkle = new Vector2(22.5f, 4.5f),
+                    LeftBootMinX = 20, LeftBootMaxX = 25, LeftBootY = 0, LeftHeelLift = true,
                     RightKnee = new Vector2(35.0f, 14.5f),
                     RightAnkle = new Vector2(37.2f, 4.0f),
                     RightBootMinX = 36, RightBootMaxX = 41, RightBootY = 0, RightHeelLift = false,
                 },
-                // F2: Right Passing (Right planted flat at center X=30..35 Y=0; Left knee bends forward & boot lifts high X=25..30 Y=4)
+                // F2: Right Passing (Right planted flat at center X=30..35 Y=0; Left knee bends forward & boot glides low X=25..30 Y=2)
                 new WalkPose
                 {
                     BodyDy = 0,
@@ -211,14 +211,14 @@ namespace Crow.Editor
                     HairTailFlutter = 0,
                     ArmSwingDx = 0,
                     BladeForwardDx = 6,
-                    LeftKnee = new Vector2(33.5f, 16.5f),
-                    LeftAnkle = new Vector2(27.2f, 8.2f),
-                    LeftBootMinX = 25, LeftBootMaxX = 30, LeftBootY = 4, LeftHeelLift = false,
+                    LeftKnee = new Vector2(33.2f, 15.5f),
+                    LeftAnkle = new Vector2(27.2f, 6.2f),
+                    LeftBootMinX = 25, LeftBootMaxX = 30, LeftBootY = 2, LeftHeelLift = false,
                     RightKnee = new Vector2(31.5f, 15.2f),
                     RightAnkle = new Vector2(31.5f, 4.0f),
                     RightBootMinX = 30, RightBootMaxX = 35, RightBootY = 0, RightHeelLift = false,
                 },
-                // F3: Left Reach / Right Push-off (Right planted behind X=24..29 Y=0; Left swings forward in air X=35..40 Y=3)
+                // F3: Left Reach / Right Push-off (Right toe grounded behind X=24..29 Y=0; Left lands cleanly ahead X=35..40 Y=0)
                 new WalkPose
                 {
                     BodyDy = 0,
@@ -226,14 +226,14 @@ namespace Crow.Editor
                     HairTailFlutter = 0,
                     ArmSwingDx = 2,
                     BladeForwardDx = 7,
-                    LeftKnee = new Vector2(34.8f, 15.8f),
-                    LeftAnkle = new Vector2(36.5f, 7.2f),
-                    LeftBootMinX = 35, LeftBootMaxX = 40, LeftBootY = 3, LeftHeelLift = false,
+                    LeftKnee = new Vector2(34.8f, 14.5f),
+                    LeftAnkle = new Vector2(36.5f, 4.2f),
+                    LeftBootMinX = 35, LeftBootMaxX = 40, LeftBootY = 0, LeftHeelLift = false,
                     RightKnee = new Vector2(28.0f, 14.8f),
                     RightAnkle = new Vector2(26.0f, 4.5f),
                     RightBootMinX = 24, RightBootMaxX = 29, RightBootY = 0, RightHeelLift = true,
                 },
-                // F4: Left Contact (Left planted flat ahead X=36..41 Y=0; Right lifts off behind X=20..25 Y=2)
+                // F4: Left Contact (Left planted flat ahead X=36..41 Y=0; Right trailing toe grounded X=20..25 Y=0 w/ heel lift)
                 new WalkPose
                 {
                     BodyDy = -1,
@@ -244,11 +244,11 @@ namespace Crow.Editor
                     LeftKnee = new Vector2(35.0f, 14.5f),
                     LeftAnkle = new Vector2(37.2f, 4.0f),
                     LeftBootMinX = 36, LeftBootMaxX = 41, LeftBootY = 0, LeftHeelLift = false,
-                    RightKnee = new Vector2(25.5f, 15.5f),
-                    RightAnkle = new Vector2(22.5f, 6.2f),
-                    RightBootMinX = 20, RightBootMaxX = 25, RightBootY = 2, RightHeelLift = false,
+                    RightKnee = new Vector2(25.5f, 14.5f),
+                    RightAnkle = new Vector2(22.5f, 4.5f),
+                    RightBootMinX = 20, RightBootMaxX = 25, RightBootY = 0, RightHeelLift = true,
                 },
-                // F5: Left Passing (Left planted flat at center X=30..35 Y=0; Right knee bends forward & boot lifts high X=26..31 Y=4)
+                // F5: Left Passing (Left planted flat at center X=30..35 Y=0; Right knee bends forward & boot glides low X=26..31 Y=2)
                 new WalkPose
                 {
                     BodyDy = 0,
@@ -259,11 +259,11 @@ namespace Crow.Editor
                     LeftKnee = new Vector2(31.5f, 15.2f),
                     LeftAnkle = new Vector2(31.5f, 4.0f),
                     LeftBootMinX = 30, LeftBootMaxX = 35, LeftBootY = 0, LeftHeelLift = false,
-                    RightKnee = new Vector2(34.2f, 16.5f),
-                    RightAnkle = new Vector2(28.2f, 8.2f),
-                    RightBootMinX = 26, RightBootMaxX = 31, RightBootY = 4, RightHeelLift = false,
+                    RightKnee = new Vector2(34.0f, 15.5f),
+                    RightAnkle = new Vector2(28.2f, 6.2f),
+                    RightBootMinX = 26, RightBootMaxX = 31, RightBootY = 2, RightHeelLift = false,
                 },
-                // F6: Right Reach / Left Push-off (Left planted behind X=24..29 Y=0; Right swings forward in air X=35..40 Y=3)
+                // F6: Right Reach / Left Push-off (Left toe grounded behind X=24..29 Y=0; Right lands cleanly ahead X=35..40 Y=0)
                 new WalkPose
                 {
                     BodyDy = 0,
@@ -274,9 +274,9 @@ namespace Crow.Editor
                     LeftKnee = new Vector2(28.0f, 14.8f),
                     LeftAnkle = new Vector2(26.0f, 4.5f),
                     LeftBootMinX = 24, LeftBootMaxX = 29, LeftBootY = 0, LeftHeelLift = true,
-                    RightKnee = new Vector2(34.8f, 15.8f),
-                    RightAnkle = new Vector2(36.5f, 7.2f),
-                    RightBootMinX = 35, RightBootMaxX = 40, RightBootY = 3, RightHeelLift = false,
+                    RightKnee = new Vector2(34.8f, 14.5f),
+                    RightAnkle = new Vector2(36.5f, 4.2f),
+                    RightBootMinX = 35, RightBootMaxX = 40, RightBootY = 0, RightHeelLift = false,
                 }
             };
         }

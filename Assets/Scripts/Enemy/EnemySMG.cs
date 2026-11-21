@@ -246,6 +246,11 @@ namespace CROW.Enemy
         private IEnumerator FireBurstSequenceRoutine()
         {
             isAttacking = true;
+            targetVelocityX = 0f;
+            if (rb != null && IsGrounded)
+            {
+                rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+            }
             FaceTowardsPlayer();
 
             // 1) [조준 전조 - 0.5초]:
@@ -274,6 +279,7 @@ namespace CROW.Enemy
             // 조준선 제거 후 기준 조준 방향(baseAimDir)을 고정하고,
             // 0.08초 간격으로 ±spreadAngle 탄퍼짐을 적용하여 탄환 연속 발사
             SetLaserSight(false);
+            FaceTowardsPlayer();
             SetState(EnemyState.Attack);
 
             FindPlayerIfNeeded();

@@ -599,7 +599,7 @@ namespace CROW.Enemy
 
             if (visualFeedback != null)
             {
-                visualFeedback.TriggerGuardBlockFlash();
+                visualFeedback.TriggerShieldRepel();
             }
 
             Debug.Log($"[EnemyShield] {gameObject.name} 정면 회피(구르기) 진입 차단! 플레이어에게 1.0초 경직 부여.");

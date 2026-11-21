@@ -50,6 +50,7 @@ namespace Crow.Editor
         // Enemy_Knife locked palette (#141215 outlines, crimson jacket, charcoal tee, steel blade, crimson sparks).
         private static readonly Color32 ColOutline = new Color32(0x14, 0x12, 0x15, 0xFF);
         private static readonly Color32 ColSkin = new Color32(0xD9, 0xA0, 0x77, 0xFF);
+        private static readonly Color32 ColSkinShadow = new Color32(0x96, 0x68, 0x50, 0xFF);
         private static readonly Color32 ColInnerTee = new Color32(0x1E, 0x20, 0x26, 0xFF);
         private static readonly Color32 ColJacketHi = new Color32(0x85, 0x1A, 0x24, 0xFF);
         private static readonly Color32 ColJacketBase = new Color32(0x5E, 0x0F, 0x17, 0xFF);
@@ -517,7 +518,10 @@ namespace Crow.Editor
             {
                 float headCCWDeg = -pose.HeadDeg;
                 Color32[] headLayer = new Color32[PadW * PadH];
-                BlitRotatedPart(parts["01_Head"], headLayer, PadW, PadH, HeadLocalBottomCenter, neckAnchorWorld, headCCWDeg);
+                Texture2D closedEyeHead = BuildClosedEyeHeadTexture(parts["01_Head"]);
+                BlitRotatedPart(closedEyeHead, headLayer, PadW, PadH, HeadLocalBottomCenter, neckAnchorWorld, headCCWDeg);
+                UnityEngine.Object.DestroyImmediate(closedEyeHead);
+
                 FillInteriorOnePixelHoles(headLayer, PadW, PadH);
                 ExpandOutlineAroundColors(headLayer, PadW, PadH, expandSkin: true, expandTape: false, expandAll: false);
                 AlphaComposite(headLayer, charBuf);
@@ -621,6 +625,23 @@ namespace Crow.Editor
 
             metrics = $"X=[{fMinX}..{fMaxX}] Y=[{fMinY}..{fMaxY}] W={fMaxX - fMinX + 1} H={fMaxY - fMinY + 1}";
             return finalFrame;
+        }
+
+        private static Texture2D BuildClosedEyeHeadTexture(Texture2D headTex)
+        {
+            Texture2D copy = new Texture2D(headTex.width, headTex.height, TextureFormat.RGBA32, false);
+            copy.filterMode = FilterMode.Point;
+            Color32[] px = headTex.GetPixels32();
+            for (int i = 0; i < px.Length; i++)
+            {
+                if (px[i].a >= 128 && px[i].r >= 220 && px[i].g >= 220 && px[i].b >= 220)
+                {
+                    px[i] = ColSkinShadow;
+                }
+            }
+            copy.SetPixels32(px);
+            copy.Apply(false, false);
+            return copy;
         }
 
         private static Vector2 SelectShoulderLocal(ShoulderMode mode)

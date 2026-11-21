@@ -136,9 +136,9 @@ namespace CROW.Enemy
                 {
                     ClearNavigationIntent();
                     // 동일 층 근접: 장전 완료 상태면 즉시 사격, 쿨다운 중일 때만 뒤로 후퇴(Kiting)
-                    SetFacing(dirToPlayer);
                     if (fireTimer <= 0f)
                     {
+                        SetFacing(dirToPlayer);
                         targetVelocityX = 0f;
                         fireTimer = fireInterval;
                         activeFireRoutine = StartCoroutine(FireSequenceRoutine());
@@ -148,11 +148,13 @@ namespace CROW.Enemy
                         float retreatDir = -dirToPlayer;
                         if (HasGroundAhead(retreatDir) && !HasWallAhead(retreatDir))
                         {
+                            SetFacing(retreatDir);
                             targetVelocityX = retreatDir * retreatSpeed;
                             SetState(EnemyState.Chase);
                         }
                         else
                         {
+                            SetFacing(dirToPlayer);
                             targetVelocityX = 0f;
                             SetState(EnemyState.Idle);
                         }
@@ -236,6 +238,11 @@ namespace CROW.Enemy
         private IEnumerator FireSequenceRoutine()
         {
             isFiringSequence = true;
+            targetVelocityX = 0f;
+            if (rb != null && IsGrounded)
+            {
+                rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+            }
             FaceTowardsPlayer();
 
             // 1. 사격 전조 (레이저 & 바이저 점멸)
@@ -255,6 +262,7 @@ namespace CROW.Enemy
             }
 
             // 2. 발사 및 총기 반동 (Attack)
+            FaceTowardsPlayer();
             SetState(EnemyState.Attack);
             FireProjectileAtPlayer();
 
