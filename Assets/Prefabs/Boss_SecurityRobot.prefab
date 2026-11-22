@@ -26,7 +26,7 @@ Transform:
   m_GameObject: {fileID: 343888574310262474}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -0.72, y: 1.15, z: -0.06}
+  m_LocalPosition: {x: -1.35, y: 2.15, z: -0.06}
   m_LocalScale: {x: 0.9, y: 0.28, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -119,7 +119,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: -1.55, y: 1.55, z: 1}
+  m_LocalScale: {x: -3.1, y: 3.1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 3094369226081355558}
@@ -232,7 +232,7 @@ Transform:
   m_GameObject: {fileID: 1501913600357973095}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -0.65, y: 1.15, z: -0.06}
+  m_LocalPosition: {x: -1.25, y: 2.1, z: -0.06}
   m_LocalScale: {x: 0.22, y: 1.25, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -325,7 +325,7 @@ Transform:
   m_GameObject: {fileID: 2216052477632580514}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -1.05, y: 1.1, z: 0}
+  m_LocalPosition: {x: -1.9, y: 1.75, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -402,7 +402,7 @@ BoxCollider2D:
     drawMode: 0
     adaptiveTiling: 0
   m_AutoTiling: 0
-  m_Size: {x: 1.45, y: 1.55}
+  m_Size: {x: 2.4, y: 3.2}
   m_EdgeRadius: 0
 --- !u!114 &7162122990681966534
 MonoBehaviour:
@@ -598,7 +598,7 @@ Transform:
   m_GameObject: {fileID: 3721693545394035223}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 1.1, z: 0}
+  m_LocalPosition: {x: 0, y: 2.05, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -648,7 +648,7 @@ BoxCollider2D:
     drawMode: 0
     adaptiveTiling: 0
   m_AutoTiling: 0
-  m_Size: {x: 1.4, y: 2.2}
+  m_Size: {x: 2.4, y: 4.1}
   m_EdgeRadius: 0
 --- !u!114 &4914805672240627468
 MonoBehaviour:
@@ -779,7 +779,7 @@ Transform:
   m_GameObject: {fileID: 6117029997781886348}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -1.15, y: 1.18, z: 0}
+  m_LocalPosition: {x: -1.95, y: 2.42, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -949,7 +949,7 @@ BoxCollider2D:
   m_UsedByEffector: 0
   m_CompositeOperation: 0
   m_CompositeOrder: 0
-  m_Offset: {x: 0, y: 1.1}
+  m_Offset: {x: 0, y: 2.05}
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0}
@@ -959,7 +959,7 @@ BoxCollider2D:
     drawMode: 0
     adaptiveTiling: 0
   m_AutoTiling: 0
-  m_Size: {x: 1.4, y: 2.2}
+  m_Size: {x: 2.3, y: 4.1}
   m_EdgeRadius: 0
 --- !u!114 &7861079934280782694
 MonoBehaviour:
@@ -1007,10 +1007,11 @@ MonoBehaviour:
   - {fileID: 1025918466722849265, guid: ef7af6664268be8439ccc7521058f9a8, type: 3}
   - {fileID: 1881758006895667657, guid: ef7af6664268be8439ccc7521058f9a8, type: 3}
   - {fileID: -2292926217020215545, guid: ef7af6664268be8439ccc7521058f9a8, type: 3}
-  visualBaseScale: 1.55
+  visualBaseScale: 3.1
   bulletPrefab: {fileID: 2525852923244993967, guid: dcca760a26f4cff49abfabdfe94b5f6b, type: 3}
   shockwavePrefab: {fileID: 2958934097320913164, guid: f8b8f0405fea7dc4ea9c1753d1c513b4, type: 3}
   doorBossExit: {fileID: 0}
+  bossProjectileScale: 2
 --- !u!70 &8686336575115995690
 CapsuleCollider2D:
   m_ObjectHideFlags: 0
@@ -1045,8 +1046,8 @@ CapsuleCollider2D:
   m_UsedByEffector: 0
   m_CompositeOperation: 0
   m_CompositeOrder: 0
-  m_Offset: {x: 0, y: 1.1}
-  m_Size: {x: 1.36, y: 2.2}
+  m_Offset: {x: 0, y: 2.05}
+  m_Size: {x: 2.3, y: 4.1}
   m_Direction: 0
 --- !u!1 &8076515065388578067
 GameObject:
@@ -1076,8 +1077,8 @@ Transform:
   m_GameObject: {fileID: 8076515065388578067}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -0.78, y: 1.1, z: -0.05}
-  m_LocalScale: {x: 0.28, y: 1.9, z: 1}
+  m_LocalPosition: {x: -1.38, y: 1.95, z: -0.05}
+  m_LocalScale: {x: 0.5, y: 3.6, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 2466407586430694474}

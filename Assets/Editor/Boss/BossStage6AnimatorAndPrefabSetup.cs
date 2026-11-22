@@ -408,7 +408,13 @@ namespace Crow.Editor.Boss
 
                 sprTr.localPosition = new Vector3(0f, 0f, -0.05f);
                 sprTr.localRotation = Quaternion.identity;
-                sprTr.localScale = new Vector3(1.15f, 1.15f, 1f);
+                sprTr.localScale = new Vector3(2.30f, 2.30f, 1f);
+                BoxCollider2D swCol = root.GetComponent<BoxCollider2D>();
+                if (swCol != null)
+                {
+                    swCol.size = new Vector2(1.15f, 1.65f);
+                    swCol.offset = new Vector2(0f, 0.825f);
+                }
 
                 SpriteRenderer sr = sprGo.GetComponent<SpriteRenderer>();
                 if (sr == null) sr = sprGo.AddComponent<SpriteRenderer>();
@@ -537,7 +543,7 @@ namespace Crow.Editor.Boss
             bodyVisGo.layer = root.layer;
             bodyVisTr.localPosition = Vector3.zero;
             bodyVisTr.localRotation = Quaternion.identity;
-            bodyVisTr.localScale = new Vector3(-1.55f, 1.55f, 1f); // default facingDirection = -1 (Left)
+            bodyVisTr.localScale = new Vector3(-3.10f, 3.10f, 1f); // default facingDirection = -1 (Left)
 
             SpriteRenderer bodySr = bodyVisGo.GetComponent<SpriteRenderer>();
             if (bodySr == null) bodySr = bodyVisGo.AddComponent<SpriteRenderer>();
@@ -582,6 +588,62 @@ namespace Crow.Editor.Boss
             if (litMat != null) eyeSr.sharedMaterial = litMat;
 
             // 5. Wire BossSecurityRobot serialized references
+            CapsuleCollider2D rootCap = root.GetComponent<CapsuleCollider2D>();
+            if (rootCap != null)
+            {
+                rootCap.size = new Vector2(2.30f, 4.10f);
+                rootCap.offset = new Vector2(0f, 2.05f);
+            }
+            BoxCollider2D rootBox = root.GetComponent<BoxCollider2D>();
+            if (rootBox != null)
+            {
+                rootBox.size = new Vector2(2.30f, 4.10f);
+                rootBox.offset = new Vector2(0f, 2.05f);
+            }
+
+            Transform hurtboxTr = root.transform.Find("BossHurtbox");
+            if (hurtboxTr != null)
+            {
+                hurtboxTr.localPosition = new Vector3(0f, 2.05f, 0f);
+                BoxCollider2D hbCol = hurtboxTr.GetComponent<BoxCollider2D>();
+                if (hbCol != null)
+                {
+                    hbCol.size = new Vector2(2.40f, 4.10f);
+                    hbCol.offset = Vector2.zero;
+                }
+            }
+
+            Transform shieldTr = root.transform.Find("FrontShield");
+            if (shieldTr != null)
+            {
+                shieldTr.localPosition = new Vector3(-1.38f, 1.95f, -0.05f);
+                shieldTr.localScale = new Vector3(0.50f, 3.60f, 1f);
+            }
+
+            Transform meleeTr = root.transform.Find("MeleeHitbox");
+            if (meleeTr != null)
+            {
+                meleeTr.localPosition = new Vector3(-1.90f, 1.75f, 0f);
+                BoxCollider2D meleeCol = meleeTr.GetComponent<BoxCollider2D>();
+                if (meleeCol != null)
+                {
+                    meleeCol.size = new Vector2(2.40f, 3.20f);
+                    meleeCol.offset = Vector2.zero;
+                }
+            }
+
+            Transform firePointTr = root.transform.Find("FirePoint");
+            if (firePointTr != null)
+                firePointTr.localPosition = new Vector3(-1.95f, 2.42f, 0f);
+
+            Transform batonTr = root.transform.Find("BatonVisual");
+            if (batonTr != null)
+                batonTr.localPosition = new Vector3(-1.25f, 2.10f, -0.06f);
+
+            Transform smgTr = root.transform.Find("SMGVisual");
+            if (smgTr != null)
+                smgTr.localPosition = new Vector3(-1.35f, 2.15f, -0.06f);
+
             BossSecurityRobot bossComp = root.GetComponent<BossSecurityRobot>();
             if (bossComp != null)
             {
@@ -589,7 +651,8 @@ namespace Crow.Editor.Boss
                 so.FindProperty("bodyRenderer").objectReferenceValue = bodySr;
                 so.FindProperty("visorEyeRenderer").objectReferenceValue = eyeSr;
                 so.FindProperty("bossAnimator").objectReferenceValue = anim;
-                so.FindProperty("visualBaseScale").floatValue = 1.55f;
+                so.FindProperty("visualBaseScale").floatValue = 3.10f;
+                so.FindProperty("bossProjectileScale").floatValue = 2.0f;
                 SetSpriteArrayProp(so, "thrownBatonFrames", thrownBatonSprites);
                 so.ApplyModifiedPropertiesWithoutUndo();
             }

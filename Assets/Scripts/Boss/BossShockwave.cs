@@ -12,8 +12,8 @@ namespace CROW.Boss
         private static Material s_SharedShockwaveMaterial;
 
         [Header("Shockwave Settings")]
-        public float speed = 6.0f;
-        public float lifetime = 1.0f;
+        public float speed = 14.5f;
+        public float lifetime = 1.2f;
         public float knockbackForce = 2.0f;
         public int damage = 1;
         public SpriteRenderer shockwaveRenderer;
@@ -45,8 +45,8 @@ namespace CROW.Boss
                 r.bodyType = RigidbodyType2D.Kinematic;
                 r.gravityScale = 0f;
                 BoxCollider2D col = go.AddComponent<BoxCollider2D>();
-                col.size = new Vector2(0.55f, 0.8f);
-                col.offset = new Vector2(0f, 0.4f);
+                col.size = new Vector2(1.15f, 1.65f);
+                col.offset = new Vector2(0f, 0.825f);
                 col.isTrigger = true;
                 wave = go.AddComponent<BossShockwave>();
             }
@@ -187,7 +187,7 @@ namespace CROW.Boss
                 // 바닥 타일(상단이 충격파 하단 부근)은 무시하고, 벽면(높이가 충격파 중심 이상)만 충돌 처리
                 if (b.max.y > transform.position.y + 0.25f && b.size.y > 1.2f)
                 {
-                    Hitbox.SpawnSparkEffect((Vector2)transform.position + Vector2.up * 0.4f, new Color(0.3f, 0.85f, 1f, 1f), 0.55f, 0.14f);
+                    Hitbox.SpawnSparkEffect((Vector2)transform.position + Vector2.up * 0.8f, new Color(0.3f, 0.85f, 1f, 1f), 0.95f, 0.16f);
                     Destroy(gameObject);
                     return;
                 }
@@ -255,8 +255,8 @@ namespace CROW.Boss
             }
 
             waveVis.transform.SetParent(transform, false);
-            waveVis.transform.localPosition = new Vector3(0f, 0.4f, -0.1f);
-            waveVis.transform.localScale = new Vector3(0.55f, 0.8f, 1f);
+            waveVis.transform.localPosition = new Vector3(0f, 0.825f, -0.1f);
+            waveVis.transform.localScale = new Vector3(1.15f, 1.65f, 1f);
 
             MeshRenderer mr = waveVis.GetComponent<MeshRenderer>();
             if (mr != null)

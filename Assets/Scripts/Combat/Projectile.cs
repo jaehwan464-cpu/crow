@@ -79,7 +79,7 @@ namespace CROW.Combat
         private static readonly System.Collections.Generic.List<Projectile> s_ActiveProjectiles = new System.Collections.Generic.List<Projectile>(32);
         private static readonly System.Collections.Generic.List<Projectile> s_Pool = new System.Collections.Generic.List<Projectile>(32);
 
-        public static Projectile Spawn(Projectile prefab, Vector2 position, Vector2 moveDir, OwnerType initialOwner, float customSpeed = -1f, Transform shooterRoot = null, BulletVisualStyle? styleOverride = null)
+        public static Projectile Spawn(Projectile prefab, Vector2 position, Vector2 moveDir, OwnerType initialOwner, float customSpeed = -1f, Transform shooterRoot = null, BulletVisualStyle? styleOverride = null, float scaleMultiplier = 1f)
         {
             Projectile proj = null;
             for (int i = 0; i < s_Pool.Count; i++)
@@ -105,7 +105,7 @@ namespace CROW.Combat
                 proj.transform.position = position;
                 proj.gameObject.SetActive(true);
                 if (proj.trailRenderer != null) proj.trailRenderer.Clear();
-                proj.Initialize(moveDir, initialOwner, customSpeed, shooterRoot, styleOverride);
+                proj.Initialize(moveDir, initialOwner, customSpeed, shooterRoot, styleOverride, scaleMultiplier);
                 if (!s_ActiveProjectiles.Contains(proj)) s_ActiveProjectiles.Add(proj);
             }
 
@@ -237,9 +237,11 @@ namespace CROW.Combat
 
 
 
-        public void Initialize(Vector2 moveDir, OwnerType initialOwner, float customSpeed = -1f, Transform shooterRoot = null, BulletVisualStyle? styleOverride = null)
+        public void Initialize(Vector2 moveDir, OwnerType initialOwner, float customSpeed = -1f, Transform shooterRoot = null, BulletVisualStyle? styleOverride = null, float scaleMultiplier = 1f)
 
         {
+            float clampedScale = Mathf.Max(0.1f, scaleMultiplier);
+            transform.localScale = new Vector3(clampedScale, clampedScale, 1f);
 
             if (customSpeed > 0f)
 
@@ -447,7 +449,8 @@ namespace CROW.Combat
 
             {
 
-                Hitbox.SpawnSparkEffect(transform.position, Owner == OwnerType.Player ? deflectedColor : enemyColor, 0.35f, 0.12f);
+                float sparkScale = Mathf.Abs(transform.localScale.x);
+                Hitbox.SpawnSparkEffect(transform.position, Owner == OwnerType.Player ? deflectedColor : enemyColor, 0.35f * sparkScale, 0.12f);
 
                 Despawn();
 
@@ -461,7 +464,8 @@ namespace CROW.Combat
 
         {
 
-            Hitbox.SpawnSparkEffect(transform.position, Owner == OwnerType.Player ? deflectedColor : enemyColor, 0.5f, 0.14f);
+            float sparkScale = Mathf.Abs(transform.localScale.x);
+            Hitbox.SpawnSparkEffect(transform.position, Owner == OwnerType.Player ? deflectedColor : enemyColor, 0.5f * sparkScale, 0.14f);
 
             Despawn();
 
