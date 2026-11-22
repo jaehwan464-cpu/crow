@@ -21,6 +21,7 @@ namespace CROW.Combat
         public Vector2 HitDirection;
         public float KnockbackForce;
         public Vector2 HitPoint;
+        public bool IgnoresGuard;
     }
 
     public interface IDamageable

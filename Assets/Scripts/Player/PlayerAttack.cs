@@ -55,8 +55,10 @@ namespace CROW.Player
         private Coroutine activeVfxRoutine;
         private Coroutine staggerRoutine;
         private PlayerSkill_DashSlash dashSkill;
+        private PlayerSkill_Overload overloadSkill;
         private MeshRenderer slashMeshRenderer;
         private SpriteRenderer slashVfxRenderer;
+        private SpriteRenderer echoSlashVfxRenderer;
         private bool slashComboFlip;
 
         private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
@@ -78,6 +80,7 @@ namespace CROW.Player
             visualFeedback = GetComponent<PlayerVisualFeedback>();
             knockbackReceiver = GetComponent<KnockbackReceiver>();
             dashSkill = GetComponent<PlayerSkill_DashSlash>();
+            overloadSkill = GetComponent<PlayerSkill_Overload>();
             controls = new CROW_Controls();
             mainCamera = Camera.main;
 
@@ -321,10 +324,11 @@ namespace CROW.Player
 
                 float upwardRatio = Mathf.Clamp01(aimDirection.y);
                 float effectiveDashSpeed = dashSpeed * Mathf.Lerp(1f, upwardDashMultiplier, upwardRatio);
-                Vector2 dashVelocity = aimDirection * effectiveDashSpeed;
+                // 지상 공격 시 상단(보스 상체 등)을 조준하더라도 캐릭터가 허공으로 떠올라 접지(isGrounded)가 풀리지 않도록 수평 전진 유지
+                Vector2 dashVelocity = new Vector2(aimDirection.x * effectiveDashSpeed, 0f);
 
-                rb.gravityScale = 0f;
-                rb.linearVelocity = dashVelocity;
+                rb.gravityScale = defaultGravityScale;
+                rb.linearVelocity = new Vector2(dashVelocity.x, Mathf.Min(rb.linearVelocity.y, 0f));
 
                 if (trailRenderer != null)
                 {
@@ -410,7 +414,16 @@ namespace CROW.Player
                         }
                     }
 
-                    rb.linearVelocity = dashVelocity;
+                    if (attackStair != null)
+                    {
+                        rb.gravityScale = 0f;
+                        rb.linearVelocity = dashVelocity;
+                    }
+                    else
+                    {
+                        rb.gravityScale = defaultGravityScale;
+                        rb.linearVelocity = new Vector2(dashVelocity.x, Mathf.Min(rb.linearVelocity.y, 0f));
+                    }
 
                     if (!slashTurnedOff && attackSlashEffect != null && attackSlashEffect.activeSelf)
                     {
@@ -453,6 +466,7 @@ namespace CROW.Player
                 if (playerMovement != null)
                 {
                     playerMovement.IsDashing = false;
+                    playerMovement.RefreshGrounded();
                 }
             }
             else
@@ -665,30 +679,61 @@ namespace CROW.Player
             slashVfxRenderer.sortingOrder = 15;
             visualFeedback?.RegisterSlashVfxRenderer(slashVfxRenderer);
             vfxObj.SetActive(false);
+
+            Transform existingEcho = transform.Find("PlayerSlashVfx_OverloadEcho");
+            GameObject echoObj = existingEcho != null ? existingEcho.gameObject : new GameObject("PlayerSlashVfx_OverloadEcho");
+            if (echoObj.transform.parent != transform) echoObj.transform.SetParent(transform, false);
+            echoObj.transform.localScale = Vector3.one;
+            echoSlashVfxRenderer = echoObj.GetComponent<SpriteRenderer>() ?? echoObj.AddComponent<SpriteRenderer>();
+            if (bodySr != null && bodySr != echoSlashVfxRenderer && bodySr.sharedMaterial != null)
+            {
+                echoSlashVfxRenderer.sharedMaterial = bodySr.sharedMaterial;
+            }
+            echoSlashVfxRenderer.sortingOrder = 16;
+            visualFeedback?.RegisterEchoSlashVfxRenderer(echoSlashVfxRenderer);
+            echoObj.SetActive(false);
         }
 
         private void StartSlashVfx(Vector2 aimDir, float angleDeg)
         {
-            StartSlashVfxInternal(aimDir, angleDeg, 1f, useComboFlip: true);
+            bool overloaded = overloadSkill != null && overloadSkill.IsOverloaded;
+            float ratio = overloaded ? overloadSkill.NormalizedRemaining : 0f;
+            float slashScale = overloaded ? Mathf.Lerp(1.32f, 1.54f, ratio) : 1f;
+            StartSlashVfxInternal(aimDir, angleDeg, slashScale, useComboFlip: true, spawnOverloadEcho: overloaded);
+
+            if (overloaded)
+            {
+                Color accent = visualFeedback != null ? visualFeedback.ActiveAccentColor : new Color(0.15f, 0.90f, 1f, 1f);
+                Color hotAccent = Color.Lerp(accent, Color.white, 0.42f);
+                Vector2 chest = (Vector2)transform.position + Vector2.up * PlayerChestOffsetY;
+                Hitbox.SpawnSparkEffect(chest + aimDir * (slashRadius * 0.95f), hotAccent, Mathf.Lerp(0.58f, 0.82f, ratio), 0.13f);
+                Vector2 topDir = Quaternion.Euler(0f, 0f, 26f) * aimDir;
+                Vector2 botDir = Quaternion.Euler(0f, 0f, -26f) * aimDir;
+                Hitbox.SpawnSparkEffect(chest + topDir * (slashRadius * 0.85f), accent, 0.48f, 0.11f);
+                Hitbox.SpawnSparkEffect(chest + botDir * (slashRadius * 0.85f), accent, 0.48f, 0.11f);
+            }
         }
 
         public void PlayDashSlashVfx(Vector2 aimDir, float angleDeg, float scale = 1.28f)
         {
-            StartSlashVfxInternal(aimDir, angleDeg, scale, useComboFlip: false);
+            bool overloaded = overloadSkill != null && overloadSkill.IsOverloaded;
+            float effectiveScale = overloaded ? scale * Mathf.Lerp(1.20f, 1.38f, overloadSkill.NormalizedRemaining) : scale;
+            StartSlashVfxInternal(aimDir, angleDeg, effectiveScale, useComboFlip: false, spawnOverloadEcho: overloaded);
         }
 
-        private void StartSlashVfxInternal(Vector2 aimDir, float angleDeg, float scale, bool useComboFlip)
+        private void StartSlashVfxInternal(Vector2 aimDir, float angleDeg, float scale, bool useComboFlip, bool spawnOverloadEcho)
         {
             if (slashVfxFrames == null || slashVfxFrames.Length == 0) return;
             EnsureSlashVfxRenderer();
             if (slashVfxRenderer == null) return;
 
             visualFeedback?.RegisterSlashVfxRenderer(slashVfxRenderer);
+            if (echoSlashVfxRenderer != null) visualFeedback?.RegisterEchoSlashVfxRenderer(echoSlashVfxRenderer);
             if (activeVfxRoutine != null)
             {
                 StopCoroutine(activeVfxRoutine);
             }
-            activeVfxRoutine = StartCoroutine(PlaySlashVfxRoutine(aimDir, angleDeg, scale, useComboFlip));
+            activeVfxRoutine = StartCoroutine(PlaySlashVfxRoutine(aimDir, angleDeg, scale, useComboFlip, spawnOverloadEcho));
         }
 
         private void StopSlashVfx()
@@ -702,40 +747,97 @@ namespace CROW.Player
             {
                 slashVfxRenderer.gameObject.SetActive(false);
             }
+            if (echoSlashVfxRenderer != null)
+            {
+                echoSlashVfxRenderer.gameObject.SetActive(false);
+            }
         }
 
-        private IEnumerator PlaySlashVfxRoutine(Vector2 aimDir, float angleDeg, float scale, bool useComboFlip)
+        private IEnumerator PlaySlashVfxRoutine(Vector2 aimDir, float angleDeg, float scale, bool useComboFlip, bool spawnOverloadEcho)
         {
             GameObject vfxObj = slashVfxRenderer.gameObject;
             vfxObj.SetActive(true);
             vfxObj.transform.localScale = new Vector3(scale, scale, 1f);
+            bool flipState;
             if (useComboFlip)
             {
                 slashComboFlip = !slashComboFlip;
-                slashVfxRenderer.flipY = (aimDir.x < 0f) ^ slashComboFlip;
+                flipState = (aimDir.x < 0f) ^ slashComboFlip;
             }
             else
             {
-                slashVfxRenderer.flipY = aimDir.x < 0f;
+                flipState = aimDir.x < 0f;
             }
+            slashVfxRenderer.flipY = flipState;
             slashVfxRenderer.transform.rotation = Quaternion.Euler(0f, 0f, angleDeg);
+
+            bool hasEcho = spawnOverloadEcho && echoSlashVfxRenderer != null;
+            float echoScale = scale * 1.15f;
+            float echoDelay = 0.032f;
+            float echoAngle = angleDeg + (slashComboFlip ? -8f : 8f);
+            if (hasEcho)
+            {
+                echoSlashVfxRenderer.flipY = !flipState;
+                echoSlashVfxRenderer.transform.rotation = Quaternion.Euler(0f, 0f, echoAngle);
+                echoSlashVfxRenderer.transform.localScale = new Vector3(echoScale, echoScale, 1f);
+                echoSlashVfxRenderer.color = new Color(1f, 1f, 1f, 0.78f);
+                echoSlashVfxRenderer.gameObject.SetActive(false);
+            }
+            else if (echoSlashVfxRenderer != null)
+            {
+                echoSlashVfxRenderer.gameObject.SetActive(false);
+            }
 
             float frameTime = 1f / Mathf.Max(1f, slashVfxFps);
             float elapsed = 0f;
             int totalFrames = slashVfxFrames.Length;
             float totalDuration = totalFrames * frameTime;
+            float totalRoutineTime = hasEcho ? totalDuration + echoDelay : totalDuration;
 
-            while (elapsed < totalDuration)
+            while (elapsed < totalRoutineTime)
             {
-                int frameIdx = Mathf.Clamp(Mathf.FloorToInt(elapsed / frameTime), 0, totalFrames - 1);
-                slashVfxRenderer.sprite = slashVfxFrames[frameIdx];
-                slashVfxRenderer.transform.position = (Vector2)transform.position + Vector2.up * PlayerChestOffsetY + aimDir * (slashVfxOffset * scale);
+                if (elapsed < totalDuration)
+                {
+                    if (!vfxObj.activeSelf) vfxObj.SetActive(true);
+                    int frameIdx = Mathf.Clamp(Mathf.FloorToInt(elapsed / frameTime), 0, totalFrames - 1);
+                    slashVfxRenderer.sprite = slashVfxFrames[frameIdx];
+                    slashVfxRenderer.transform.position = (Vector2)transform.position + Vector2.up * PlayerChestOffsetY + aimDir * (slashVfxOffset * scale);
+                }
+                else if (vfxObj.activeSelf)
+                {
+                    vfxObj.transform.localScale = Vector3.one;
+                    vfxObj.SetActive(false);
+                }
+
+                if (hasEcho)
+                {
+                    float echoElapsed = elapsed - echoDelay;
+                    if (echoElapsed >= 0f && echoElapsed < totalDuration)
+                    {
+                        if (!echoSlashVfxRenderer.gameObject.activeSelf) echoSlashVfxRenderer.gameObject.SetActive(true);
+                        int echoIdx = Mathf.Clamp(Mathf.FloorToInt(echoElapsed / frameTime), 0, totalFrames - 1);
+                        echoSlashVfxRenderer.sprite = slashVfxFrames[echoIdx];
+                        echoSlashVfxRenderer.transform.position = (Vector2)transform.position + Vector2.up * PlayerChestOffsetY + aimDir * (slashVfxOffset * echoScale);
+                        float fade = 1f - (echoElapsed / totalDuration);
+                        echoSlashVfxRenderer.color = new Color(1f, 1f, 1f, 0.80f * fade);
+                    }
+                    else if (echoSlashVfxRenderer.gameObject.activeSelf)
+                    {
+                        echoSlashVfxRenderer.gameObject.SetActive(false);
+                    }
+                }
+
                 yield return null;
                 elapsed += Time.deltaTime;
             }
 
             vfxObj.transform.localScale = Vector3.one;
             vfxObj.SetActive(false);
+            if (echoSlashVfxRenderer != null)
+            {
+                echoSlashVfxRenderer.transform.localScale = Vector3.one;
+                echoSlashVfxRenderer.gameObject.SetActive(false);
+            }
             activeVfxRoutine = null;
         }
     }

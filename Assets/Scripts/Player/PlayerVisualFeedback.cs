@@ -52,6 +52,7 @@ namespace CROW.Player
         private Rigidbody2D rb;
         private MaterialPropertyBlock propBlock;
         private SpriteRenderer slashVfxSpriteRenderer;
+        private SpriteRenderer echoSlashVfxSpriteRenderer;
 
         private Vector3 katanaIdlePos = new Vector3(0.06f, -0.08f, -0.08f);
         private Quaternion katanaIdleRot = Quaternion.Euler(0f, 0f, -20f);
@@ -81,11 +82,16 @@ namespace CROW.Player
         private Color activeVisorColor = new Color(0.15f, 0.90f, 1f, 1f);
         private Color activeScarfColor = new Color(0.05f, 0.90f, 1f, 1f);
         private Color activeKatanaColor = new Color(0.88f, 0.95f, 1f, 1f);
+        private bool isOverloadVisualActive;
+        private float overloadNormalizedRemaining;
+        private float overloadRemainingTime;
+        private Color overloadAccentColor = new Color(0.15f, 0.90f, 1.0f, 1f);
 
         private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
         private static readonly int LegacyColorProp = Shader.PropertyToID("_Color");
         private static readonly int AccentColorProp = Shader.PropertyToID("_AccentColor");
         private static readonly int FlashColorProp = Shader.PropertyToID("_FlashColor");
+        private static readonly int OverloadGlowProp = Shader.PropertyToID("_OverloadGlow");
 
         public MeshRenderer BodyRenderer => bodyRenderer;
         public SpriteRenderer PlayerSpriteRenderer => playerSpriteRenderer;
@@ -453,6 +459,12 @@ namespace CROW.Player
             RefreshColors();
         }
 
+        public void RegisterEchoSlashVfxRenderer(SpriteRenderer echoVfxRenderer)
+        {
+            echoSlashVfxSpriteRenderer = echoVfxRenderer;
+            RefreshColors();
+        }
+
         public void TriggerColorFlash(Color flashColor, float duration)
         {
             overrideFlashColor = flashColor;
@@ -499,6 +511,26 @@ namespace CROW.Player
             TriggerColorFlash(new Color(0.35f, 0.95f, 1f, 1f), 0.12f);
         }
 
+        public void SetOverloadVisualActive(bool active, Color accentColor)
+        {
+            isOverloadVisualActive = active;
+            overloadNormalizedRemaining = active ? 1f : 0f;
+            overloadRemainingTime = active ? 5f : 0f;
+            if (active && accentColor.a > 0.01f)
+            {
+                overloadAccentColor = accentColor;
+            }
+            RefreshColors();
+        }
+
+        public void SetOverloadVisualProgress(bool active, float normalizedRemaining, float remainingTime)
+        {
+            isOverloadVisualActive = active;
+            overloadNormalizedRemaining = active ? Mathf.Clamp01(normalizedRemaining) : 0f;
+            overloadRemainingTime = active ? Mathf.Max(0f, remainingTime) : 0f;
+            RefreshColors();
+        }
+
         public void SetAlpha(float alpha)
         {
             currentAlpha = Mathf.Clamp01(alpha);
@@ -516,6 +548,10 @@ namespace CROW.Player
             wasGrounded = true;
             isAirSlash = false;
             attackComboIndex = 0;
+            isOverloadVisualActive = false;
+            overloadNormalizedRemaining = 0f;
+            overloadRemainingTime = 0f;
+            isOverloadVisualActive = false;
 
             if (bladeTrailRenderer != null)
             {
@@ -551,10 +587,16 @@ namespace CROW.Player
         {
             bool flashing = overrideFlashTimer > 0f && overrideFlashColor.a > 0.01f;
 
-            Color bCol = flashing ? Color.Lerp(activeBodyColor, overrideFlashColor, 0.75f) : activeBodyColor;
-            Color vCol = flashing ? Color.white : activeVisorColor;
-            Color sCol = flashing ? Color.white : activeScarfColor;
-            Color kCol = flashing || attackSwingTimer > 0f ? Color.white : activeKatanaColor;
+            Color baseB = activeBodyColor;
+            Color baseV = activeVisorColor;
+            Color baseS = activeScarfColor;
+            Color baseK = activeKatanaColor;
+
+            // 과부하 중에도 돌진 스택 색상(시안/보라/주황/빨강)을 유지하고 주변 기계적 오오라로만 상태를 표시
+            Color bCol = flashing ? Color.Lerp(baseB, overrideFlashColor, 0.75f) : baseB;
+            Color vCol = flashing ? Color.white : baseV;
+            Color sCol = flashing ? Color.white : baseS;
+            Color kCol = flashing || attackSwingTimer > 0f ? Color.white : baseK;
 
             bCol.a = currentAlpha;
             vCol.a = currentAlpha;
@@ -567,6 +609,20 @@ namespace CROW.Player
             ApplyRendererColor(katanaRenderer, kCol);
 
             ApplySpriteAccentColor(vCol, flashing ? overrideFlashColor : Color.clear);
+        }
+
+        private float GetEffectiveOverloadGlow()
+        {
+            if (!isOverloadVisualActive) return 0f;
+
+            float baseGlow = Mathf.Lerp(0.32f, 1.0f, overloadNormalizedRemaining);
+            // Final ~1.2s warning blink (diegetic expiration cue)
+            if (overloadRemainingTime <= 1.2f && Application.isPlaying)
+            {
+                float blink = Mathf.Sin(Time.unscaledTime * 36f) >= -0.1f ? 1f : 0.18f;
+                return baseGlow * blink;
+            }
+            return baseGlow;
         }
 
         private void ApplySpriteAccentColor(Color accentColor, Color flashColor)
@@ -582,23 +638,33 @@ namespace CROW.Player
                 linearFlash = new Color(linRgb.r, linRgb.g, linRgb.b, 0.70f);
             }
 
-            ApplyAccentToSpriteRenderer(playerSpriteRenderer, linearAccent, linearFlash);
-            ApplyAccentToSpriteRenderer(slashVfxSpriteRenderer, linearAccent, linearFlash);
+            float overloadGlow = GetEffectiveOverloadGlow();
+            ApplyAccentToSpriteRenderer(playerSpriteRenderer, linearAccent, linearFlash, overloadGlow);
+            ApplyAccentToSpriteRenderer(slashVfxSpriteRenderer, linearAccent, linearFlash, overloadGlow * 0.90f);
+            if (echoSlashVfxSpriteRenderer != null)
+            {
+                Color echoFlash = new Color(linearAccent.r, linearAccent.g, linearAccent.b, 0.35f * Mathf.Clamp01(overloadGlow));
+                ApplyAccentToSpriteRenderer(echoSlashVfxSpriteRenderer, linearAccent, echoFlash, overloadGlow, preserveAlpha: true);
+            }
         }
 
-        private void ApplyAccentToSpriteRenderer(SpriteRenderer target, Color linearAccent, Color linearFlash)
+        private void ApplyAccentToSpriteRenderer(SpriteRenderer target, Color linearAccent, Color linearFlash, float overloadGlow, bool preserveAlpha = false)
         {
             if (target == null) return;
 
-            Color c = target.color;
-            if (!Mathf.Approximately(c.a, currentAlpha))
+            if (!preserveAlpha)
             {
-                target.color = new Color(1f, 1f, 1f, currentAlpha);
+                Color c = target.color;
+                if (!Mathf.Approximately(c.a, currentAlpha))
+                {
+                    target.color = new Color(1f, 1f, 1f, currentAlpha);
+                }
             }
 
             target.GetPropertyBlock(propBlock);
             propBlock.SetColor(AccentColorProp, linearAccent);
             propBlock.SetColor(FlashColorProp, linearFlash);
+            propBlock.SetFloat(OverloadGlowProp, overloadGlow);
             target.SetPropertyBlock(propBlock);
         }
 

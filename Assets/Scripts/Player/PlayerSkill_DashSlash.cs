@@ -32,6 +32,16 @@ namespace CROW.Player
         [SerializeField] private float shieldBounceRecoilForce = 5.5f;
         [SerializeField] private float shieldBounceRecoilDuration = 0.22f;
 
+        [Header("Afterimage Settings")]
+        [SerializeField] private Material afterimageMaterial;
+        [SerializeField] private int maxAfterimageGhosts = 7;
+        [SerializeField] private float afterimageSpacing = 0.90f;
+        [SerializeField] private float afterimageMinAlpha = 0.16f;
+        [SerializeField] private float afterimageMaxAlpha = 0.44f;
+        [SerializeField] private float afterimageMinDuration = 0.28f;
+        [SerializeField] private float afterimageMaxDuration = 0.48f;
+        [SerializeField] private float afterimageHoldRatio = 0.0f;
+
         // State properties
         public int MaxCharges => maxCharges;
         public int CurrentCharges { get; private set; } = 3;
@@ -47,16 +57,21 @@ namespace CROW.Player
         private PlayerAttack playerAttack;
         private PlayerDodge playerDodge;
         private PlayerVisualFeedback playerVisualFeedback;
+        private PlayerSkill_Overload playerOverload;
         private KnockbackReceiver knockbackReceiver;
         private DashSlashIndicator dashIndicator;
         private Camera mainCamera;
         private static Material sharedSparkMaterial;
         private static Material sharedTrailMaterial;
+        private static Material sharedAfterimageMaterial;
         private Animator animator;
         private SpriteRenderer playerSpriteRenderer;
         private readonly List<DashPathFxBundle> fxPool = new List<DashPathFxBundle>(4);
         private static readonly int AccentColorProp = Shader.PropertyToID("_AccentColor");
         private static readonly int FlashColorProp = Shader.PropertyToID("_FlashColor");
+        private static readonly int BodyColorProp = Shader.PropertyToID("_BodyColor");
+        private static readonly int CoreColorProp = Shader.PropertyToID("_CoreColor");
+        private static readonly int GlowBoostProp = Shader.PropertyToID("_GlowBoost");
         private static readonly RaycastHit2D[] ShieldHitBuffer = new RaycastHit2D[16];
         private static int s_EnemyLayer = -1;
         private static int s_GroundLayer = -1;
@@ -86,6 +101,7 @@ namespace CROW.Player
             if (playerAttack == null) playerAttack = GetComponent<PlayerAttack>();
             if (playerDodge == null) playerDodge = GetComponent<PlayerDodge>();
             if (playerVisualFeedback == null) playerVisualFeedback = GetComponent<PlayerVisualFeedback>();
+            if (playerOverload == null) playerOverload = GetComponent<PlayerSkill_Overload>();
             if (knockbackReceiver == null) knockbackReceiver = GetComponent<KnockbackReceiver>();
             if (animator == null) animator = GetComponent<Animator>() ?? GetComponentInChildren<Animator>();
             if (playerSpriteRenderer == null)
@@ -377,9 +393,12 @@ namespace CROW.Player
             float aimAngle = Mathf.Atan2(aimDir.y, aimDir.x) * Mathf.Rad2Deg;
             Vector2 playerFeet = startPos - Vector2.up * PlayerCenterOffsetY;
 
-            // 1. Check for solid wall or FrontShield collision along trajectory
+            // 1. Check for solid wall or FrontShield collision along trajectory (과부하 상태에서는 정면 방패 무시 및 관통)
+            bool isOverloaded = playerOverload != null && playerOverload.IsOverloaded;
             bool hitSolidWall = DetectSolidWall(startPos, playerFeet, aimAngle, aimDir, dashDistance, out RaycastHit2D closestSolidWall);
-            bool hitFrontShield = DetectFrontShield(startPos, aimAngle, aimDir, dashDistance, out RaycastHit2D closestShieldHit, out FrontShield blockedShield);
+            RaycastHit2D closestShieldHit = default;
+            FrontShield blockedShield = null;
+            bool hitFrontShield = !isOverloaded && DetectFrontShield(startPos, aimAngle, aimDir, dashDistance, out closestShieldHit, out blockedShield);
             bool blockedByFrontShield = hitFrontShield && (!hitSolidWall || closestShieldHit.distance <= closestSolidWall.distance);
 
             // 2. Resolve trajectory and slice enemies prior to obstacle
@@ -554,7 +573,8 @@ namespace CROW.Player
                         AttackType = AttackType.Melee,
                         HitDirection = aimDir,
                         KnockbackForce = 6.0f,
-                        HitPoint = col.bounds.center
+                        HitPoint = col.bounds.center,
+                        IgnoresGuard = playerOverload != null && playerOverload.IsOverloaded
                     };
                     damageable.TakeDamage(hit);
                     hitCount++;
@@ -797,6 +817,18 @@ namespace CROW.Player
             CROW.Combat.Hitbox.SpawnSparkEffect(pos, new Color(1f, 0.9f, 0.3f, 1f), 0.5f, 0.12f);
         }
 
+        private Material ResolveAfterimageMaterial()
+        {
+            if (afterimageMaterial != null) return afterimageMaterial;
+            if (sharedAfterimageMaterial == null)
+            {
+                Shader sh = Shader.Find("Crow/2D/DashAfterimage");
+                if (sh != null) sharedAfterimageMaterial = new Material(sh);
+            }
+            if (sharedAfterimageMaterial != null) return sharedAfterimageMaterial;
+            return playerSpriteRenderer != null ? playerSpriteRenderer.sharedMaterial : null;
+        }
+
         private void SpawnDashPathAfterimages(Vector2 startFeet, Vector2 endFeet, Vector2 aimDir)
         {
             if (!Application.isPlaying) return;
@@ -837,26 +869,30 @@ namespace CROW.Player
             Quaternion ghostRot = Quaternion.Euler(0f, 0f, ghostAngle);
             Vector3 chestOffset = ghostRot * new Vector3(0f, PlayerCenterOffsetY, 0f);
 
-            // 1. Spaced Silhouette Afterimages (distinct readable phantoms rotated cleanly around chest center along aimDir)
+            // 1. Spaced Silhouette Afterimages (dense, high-contrast neon phantoms along aimDir)
             int activeGhostCount = 0;
             if (playerSpriteRenderer != null && playerSpriteRenderer.sprite != null)
             {
+                int ghostLimit = Mathf.Clamp(maxAfterimageGhosts, 1, MaxPathGhosts);
                 activeGhostCount = pathLength >= 0.25f
-                    ? Mathf.Clamp(Mathf.RoundToInt(pathLength / 1.05f), 3, MaxPathGhosts)
+                    ? Mathf.Clamp(Mathf.RoundToInt(pathLength / Mathf.Max(0.25f, afterimageSpacing)) + 1, 3, ghostLimit)
                     : 1;
                 Sprite ghostSprite = playerSpriteRenderer.sprite;
-                Material ghostMat = playerSpriteRenderer.sharedMaterial;
+                Material ghostMat = ResolveAfterimageMaterial();
+                bool usesCustomAfterimage = ghostMat != null && ghostMat.HasProperty(BodyColorProp);
+                Vector3 baseScale = playerSpriteRenderer.transform.lossyScale;
                 Color linAccent = accent.linear;
 
                 for (int i = 0; i < activeGhostCount; i++)
                 {
                     float t = activeGhostCount > 1 ? (float)i / (activeGhostCount - 1) : 1f;
-                    float pathU = activeGhostCount > 1 ? Mathf.Lerp(0.02f, 0.84f, t) : 0.35f;
+                    float pathU = activeGhostCount > 1 ? Mathf.Lerp(0.00f, 0.88f, t) : 0.35f;
                     Vector2 beamPos = Vector2.Lerp(beamStart, endCenter, pathU);
 
                     GhostSlot ghost = bundle.ghosts[i];
                     ghost.obj.SetActive(true);
                     ghost.obj.transform.rotation = ghostRot;
+                    ghost.obj.transform.localScale = baseScale;
                     ghost.obj.transform.position = new Vector3(
                         beamPos.x - chestOffset.x,
                         beamPos.y - chestOffset.y,
@@ -871,17 +907,29 @@ namespace CROW.Player
                     sr.sortingLayerID = sortLayerId;
                     sr.sortingOrder = baseSort - (activeGhostCount - i);
 
-                    float initialAlpha = Mathf.Lerp(0.10f, 0.78f, Mathf.Pow(t, 1.55f));
+                    float initialAlpha = Mathf.Lerp(afterimageMinAlpha, afterimageMaxAlpha, Mathf.Pow(t, 0.90f));
                     sr.color = new Color(1f, 1f, 1f, initialAlpha);
 
-                    Color ghostTint = Color.Lerp(accent * 0.75f, Color.Lerp(accent, Color.white, 0.38f), t);
-                    Color linTint = ghostTint.linear;
-                    ghost.pb.SetColor(AccentColorProp, linAccent);
-                    ghost.pb.SetColor(FlashColorProp, new Color(linTint.r, linTint.g, linTint.b, Mathf.Lerp(0.70f, 0.92f, t)));
+                    Color bodyTint = Color.Lerp(accent * 0.78f, accent * 1.05f, t);
+                    Color coreTint = Color.Lerp(accent, Color.white, 0.45f);
+                    ghost.pb.Clear();
+                    if (usesCustomAfterimage)
+                    {
+                        ghost.pb.SetColor(BodyColorProp, bodyTint.linear);
+                        ghost.pb.SetColor(CoreColorProp, coreTint.linear);
+                        ghost.pb.SetFloat(GlowBoostProp, Mathf.Lerp(0.85f, 1.10f, t));
+                    }
+                    else
+                    {
+                        Color linTint = bodyTint.linear;
+                        ghost.pb.SetColor(AccentColorProp, linAccent);
+                        ghost.pb.SetColor(FlashColorProp, new Color(linTint.r, linTint.g, linTint.b, Mathf.Lerp(0.75f, 0.92f, t)));
+                    }
                     sr.SetPropertyBlock(ghost.pb);
 
+                    ghost.baseScale = baseScale;
                     ghost.initialAlpha = initialAlpha;
-                    ghost.fadeDuration = Mathf.Lerp(0.24f, 0.46f, t);
+                    ghost.fadeDuration = Mathf.Lerp(afterimageMinDuration, afterimageMaxDuration, t);
                 }
             }
             for (int i = activeGhostCount; i < MaxPathGhosts; i++)
@@ -890,24 +938,26 @@ namespace CROW.Player
             }
             bundle.activeGhostCount = activeGhostCount;
 
-            // 2. Main Issen Neon Beam (index 0)
+            int ribbonBehindOrder = baseSort - activeGhostCount - 2;
+
+            // 2. Main Issen Neon Beam (index 0, layered behind silhouettes so ghosts stay unobstructed)
             RibbonSlot mainBeam = bundle.ribbons[0];
             mainBeam.lr.sortingLayerID = sortLayerId;
-            mainBeam.lr.sortingOrder = baseSort + 2;
+            mainBeam.lr.sortingOrder = ribbonBehindOrder;
             mainBeam.lr.widthMultiplier = 1f;
             mainBeam.lr.enabled = true;
-            FillPathGradient(mainBeam, accent, hotAccent, 0.04f, 0.36f, 0.92f, 0.98f, 0.22f);
+            FillPathGradient(mainBeam, accent, hotAccent, 0.04f, 0.32f, 0.78f, 0.85f, 0.18f);
             for (int i = 0; i < 6; i++)
             {
                 float u = i / 5f;
                 Vector2 pt = Vector2.Lerp(beamStart, strikeCenter, u);
-                mainBeam.lr.SetPosition(i, new Vector3(pt.x, pt.y, -0.05f));
+                mainBeam.lr.SetPosition(i, new Vector3(pt.x, pt.y, 0.04f));
             }
 
-            // 3. Inner Pure-White Razor Core (index 1)
+            // 3. Inner Pure-White Razor Core (index 1, crisp blade line slicing over silhouettes)
             RibbonSlot coreBeam = bundle.ribbons[1];
             coreBeam.lr.sortingLayerID = sortLayerId;
-            coreBeam.lr.sortingOrder = baseSort + 3;
+            coreBeam.lr.sortingOrder = baseSort + 1;
             coreBeam.lr.widthMultiplier = 1f;
             coreBeam.lr.enabled = true;
             FillPathGradient(coreBeam, Color.white, Color.white, 0.01f, 0.24f, 0.95f, 1.00f, 0.18f);
@@ -928,13 +978,13 @@ namespace CROW.Player
 
                 RibbonSlot side = bundle.ribbons[2 + sIdx];
                 side.lr.sortingLayerID = sortLayerId;
-                side.lr.sortingOrder = baseSort + 1;
+                side.lr.sortingOrder = ribbonBehindOrder;
                 side.lr.widthMultiplier = 1f;
                 side.lr.enabled = true;
                 FillPathGradient(side, accent, Color.white, 0.03f, 0.32f, 0.88f, 0.88f, 0.14f);
-                side.lr.SetPosition(0, new Vector3(sPt.x, sPt.y, -0.04f));
-                side.lr.SetPosition(1, new Vector3((sPt.x + ePt.x) * 0.5f, (sPt.y + ePt.y) * 0.5f, -0.04f));
-                side.lr.SetPosition(2, new Vector3(ePt.x, ePt.y, -0.04f));
+                side.lr.SetPosition(0, new Vector3(sPt.x, sPt.y, 0.04f));
+                side.lr.SetPosition(1, new Vector3((sPt.x + ePt.x) * 0.5f, (sPt.y + ePt.y) * 0.5f, 0.04f));
+                side.lr.SetPosition(2, new Vector3(ePt.x, ePt.y, 0.04f));
             }
 
             // 5. Crisp Forward Arrival Cross-Slash Flare (index 4, 5)
@@ -945,7 +995,7 @@ namespace CROW.Player
 
                 RibbonSlot cross = bundle.ribbons[4 + cIdx];
                 cross.lr.sortingLayerID = sortLayerId;
-                cross.lr.sortingOrder = baseSort + 4;
+                cross.lr.sortingOrder = baseSort + 2;
                 cross.lr.widthMultiplier = 1f;
                 cross.lr.enabled = true;
                 FillPathGradient(cross, hotAccent, Color.white, 0.15f, 0.95f, 1.0f, 0.95f, 0.15f);
@@ -963,7 +1013,7 @@ namespace CROW.Player
             bundle.routine = StartCoroutine(AnimateDashPathRoutine(bundle));
         }
 
-        private const int MaxPathGhosts = 6;
+        private const int MaxPathGhosts = 12;
         private const int PathRibbonCount = 6;
 
         private DashPathFxBundle AcquireFxBundle()
@@ -1098,6 +1148,7 @@ namespace CROW.Player
             public GameObject obj;
             public SpriteRenderer sr;
             public MaterialPropertyBlock pb;
+            public Vector3 baseScale;
             public float initialAlpha;
             public float fadeDuration;
         }
@@ -1114,8 +1165,9 @@ namespace CROW.Player
 
         private System.Collections.IEnumerator AnimateDashPathRoutine(DashPathFxBundle bundle)
         {
-            float maxDur = 0.47f;
+            float maxDur = Mathf.Max(0.52f, afterimageMaxDuration + 0.04f);
             float elapsed = 0f;
+            float hold = Mathf.Clamp(afterimageHoldRatio, 0f, 0.6f);
 
             while (elapsed < maxDur)
             {
@@ -1126,9 +1178,24 @@ namespace CROW.Player
                 {
                     GhostSlot g = bundle.ghosts[i];
                     if (g.sr == null) continue;
-                    float k = 1f - Mathf.Clamp01(elapsed / g.fadeDuration);
-                    float a = g.initialAlpha * (k * k);
+                    float norm = Mathf.Clamp01(elapsed / Mathf.Max(0.05f, g.fadeDuration));
+                    float alphaFactor;
+                    if (norm < hold && hold > 0.001f)
+                    {
+                        alphaFactor = Mathf.Lerp(1f, 0.92f, norm / hold);
+                    }
+                    else
+                    {
+                        float fadeNorm = (norm - hold) / Mathf.Max(0.001f, 1f - hold);
+                        alphaFactor = Mathf.Pow(1f - Mathf.Clamp01(fadeNorm), 1.35f);
+                    }
+                    float a = g.initialAlpha * alphaFactor;
                     g.sr.color = new Color(1f, 1f, 1f, a);
+                    if (g.obj != null)
+                    {
+                        float expand = 1f + 0.025f * norm;
+                        g.obj.transform.localScale = new Vector3(g.baseScale.x * expand, g.baseScale.y * expand, g.baseScale.z);
+                    }
                     g.sr.enabled = a > 0.005f;
                 }
 

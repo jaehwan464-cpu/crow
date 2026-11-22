@@ -149,9 +149,10 @@ namespace CROW.Enemy
                 float dirToPlayer = GetDirectionToPlayer();
                 bool differentFloor = IsOnDifferentNavigationZone();
                 float chaseMoveDir = GetChaseMoveDirectionX(dirToPlayer);
+                bool canReachToAttack = CanAttackOnCurrentSurface(dist, attackRange);
 
-                // 계단 오르내림 중이거나 층간 이동 중일 때는 이동 진행 방향을 주시 (문워크 방지)
-                if (isClimbingStairs || differentFloor)
+                // 계단 오르내림 중이거나 층간 이동 중일 때는 공격 사거리 밖에서만 이동 진행 방향을 주시 (문워크 방지)
+                if ((isClimbingStairs || differentFloor) && !canReachToAttack)
                 {
                     SetFacing(chaseMoveDir);
                 }
@@ -159,8 +160,6 @@ namespace CROW.Enemy
                 {
                     SetFacing(dirToPlayer);
                 }
-
-                bool canReachToAttack = dist <= attackRange && !isClimbingStairs && !differentFloor;
 
                 bool hasGuard = currentGuardCount > 0;
                 if (hasGuard)
@@ -195,32 +194,37 @@ namespace CROW.Enemy
                 }
                 else
                 {
-                    // 2) 가드 파괴 시: 계단 등판 중에는 지속 전진, 평지에서는 안전거리 조절
-                    if (isClimbingStairs || differentFloor)
+                    // 2) 가드 파괴 시: 공격 가능 범위면 즉시 공격, 사거리 밖이면서 계단/층간 이동 중이면 지속 전진, 평지에서는 안전거리 조절
+                    if (canReachToAttack && attackTimer <= 0f)
                     {
-                        SetState(EnemyState.Chase);
-                        targetVelocityX = chaseMoveDir * chaseSpeed;
+                        ClearNavigationIntent();
+                        targetVelocityX = 0f;
+                        attackTimer = attackInterval;
+                        activeAttackRoutine = StartCoroutine(AttackPatternRoutine());
                     }
-                    else if (attackTimer <= 0f)
+                    else if (isClimbingStairs || differentFloor)
                     {
                         if (canReachToAttack)
                         {
-                            ClearNavigationIntent();
                             targetVelocityX = 0f;
-                            attackTimer = attackInterval;
-                            activeAttackRoutine = StartCoroutine(AttackPatternRoutine());
+                            SetState(EnemyState.Idle);
                         }
                         else
                         {
                             SetState(EnemyState.Chase);
-                            if ((isClimbingStairs || differentFloor || HasGroundAhead(chaseMoveDir)) && !HasWallAhead(chaseMoveDir))
-                            {
-                                targetVelocityX = chaseMoveDir * chaseSpeed;
-                            }
-                            else
-                            {
-                                targetVelocityX = 0f;
-                            }
+                            targetVelocityX = chaseMoveDir * chaseSpeed;
+                        }
+                    }
+                    else if (attackTimer <= 0f)
+                    {
+                        SetState(EnemyState.Chase);
+                        if ((isClimbingStairs || differentFloor || HasGroundAhead(chaseMoveDir)) && !HasWallAhead(chaseMoveDir))
+                        {
+                            targetVelocityX = chaseMoveDir * chaseSpeed;
+                        }
+                        else
+                        {
+                            targetVelocityX = 0f;
                         }
                     }
                     else
@@ -420,8 +424,8 @@ namespace CROW.Enemy
         {
             if (IsDead) return;
 
-            // 비그로기 상태에서 가드 횟수가 남아있으면 1회 가드 및 넉백 저항 발동
-            if (groggyTimer <= 0f && currentGuardCount > 0)
+            // 비그로기 상태에서 가드 횟수가 남아있으면 1회 가드 및 넉백 저항 발동 (과부하 공격 시 가드 즉시 파괴 및 1타 처치)
+            if (!hitInfo.IgnoresGuard && groggyTimer <= 0f && currentGuardCount > 0)
             {
                 currentGuardCount--;
                 NotifyArmorState(currentGuardCount > 0);
@@ -434,6 +438,14 @@ namespace CROW.Enemy
 
                 Debug.Log($"[Enemy] {gameObject.name} 진압봉 가드 발동! (가드 파괴됨)");
                 return;
+            }
+
+            if (hitInfo.IgnoresGuard && currentGuardCount > 0)
+            {
+                currentGuardCount = 0;
+                NotifyArmorState(false);
+                Hitbox.SpawnSparkEffect((Vector2)transform.position + Vector2.up * 0.75f, new Color(1f, 0.35f, 0.15f, 1f), 1.0f, 0.2f);
+                Debug.Log($"[Enemy] {gameObject.name} 과부하 가드 파괴! 1타 즉사 적용.");
             }
 
             groggyTimer = 0f;

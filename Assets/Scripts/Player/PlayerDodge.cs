@@ -118,8 +118,6 @@ namespace CROW.Player
 
             controls = new CROW_Controls();
 
-            controls.Newactionmap.Dash.AddBinding("<Keyboard>/rightShift");
-
             propBlock = new MaterialPropertyBlock();
 
 
@@ -225,8 +223,21 @@ namespace CROW.Player
 
         {
 
+            if (controls == null)
+            {
+                controls = new CROW_Controls();
+            }
+
+            if (rb == null) rb = GetComponent<Rigidbody2D>();
+            if (playerMovement == null) playerMovement = GetComponent<PlayerMovement>();
+            if (playerAttack == null) playerAttack = GetComponent<PlayerAttack>();
+            if (visualFeedback == null) visualFeedback = GetComponent<PlayerVisualFeedback>();
+            if (knockbackReceiver == null) knockbackReceiver = GetComponent<KnockbackReceiver>();
+            if (propBlock == null) propBlock = new MaterialPropertyBlock();
+
             controls.Enable();
 
+            controls.Newactionmap.Dash.performed -= OnDashPerformed;
             controls.Newactionmap.Dash.performed += OnDashPerformed;
 
         }
@@ -237,9 +248,12 @@ namespace CROW.Player
 
         {
 
-            controls.Newactionmap.Dash.performed -= OnDashPerformed;
+            if (controls != null)
+            {
+                controls.Newactionmap.Dash.performed -= OnDashPerformed;
 
-            controls.Disable();
+                controls.Disable();
+            }
 
 
 
@@ -255,7 +269,7 @@ namespace CROW.Player
 
             ForceRestoreState();
 
-            controls.Dispose();
+            controls?.Dispose();
 
         }
 
@@ -291,8 +305,8 @@ namespace CROW.Player
 
 
 
-            // 방향키(A 또는 D)를 누르는 중에 S 키 입력 시 회피(구르기) 발동
-
+            // 방향키(A 또는 D)를 누르는 중에 S 키 입력 시 계단 포함 어느 지면에서든 회피(구르기) 발동
+            // (단독 S 입력은 PlayerMovement에서 앉기 또는 계단/발판 하향 관통으로 처리)
             Vector2 moveInput = controls.Newactionmap.Newaction.ReadValue<Vector2>();
 
             bool isHoldingHorizontal = Mathf.Abs(moveInput.x) > 0.1f;
@@ -305,25 +319,9 @@ namespace CROW.Player
 
             {
 
-                // 계단 등판 중이거나, 계단 상단에서 하강 진입 중인 경우에만 회피 차단 (일반 지면 및 일방통행 발판 위에서는 A/D + S 회피 우선)
+                dodgeBufferCounter = dodgeBufferTime;
 
-                bool isDescendingOrClimbingStairs = playerMovement != null &&
-
-                    (playerMovement.IsClimbingStairs ||
-
-                     playerMovement.CanDescendStair(moveInput.x));
-
-
-
-                if (!isDescendingOrClimbingStairs)
-
-                {
-
-                    dodgeBufferCounter = dodgeBufferTime;
-
-                    TryExecuteBufferedDodge();
-
-                }
+                TryExecuteBufferedDodge();
 
             }
 
@@ -739,16 +737,6 @@ namespace CROW.Player
 
 
 
-                if (playerMovement != null)
-
-                {
-
-                    playerMovement.ClearJumpBuffer();
-
-                }
-
-
-
                 if (!iFrameRestored && elapsed >= iFrameDuration)
 
                 {
@@ -809,9 +797,9 @@ namespace CROW.Player
 
             {
 
-                playerMovement.ClearJumpBuffer();
-
                 playerMovement.IsDashing = false;
+
+                playerMovement.RefreshGrounded();
 
                 playerMovement.EndDodgeAnimation();
 

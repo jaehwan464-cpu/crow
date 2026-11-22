@@ -45,6 +45,7 @@ namespace CROW.Player
         private PlayerAttack playerAttack;
         private PlayerDodge playerDodge;
         private PlayerVisualFeedback visualFeedback;
+        private PlayerSkill_Overload overloadSkill;
         private KnockbackReceiver knockbackReceiver;
 
         private bool isInvulnerable;
@@ -65,6 +66,7 @@ namespace CROW.Player
             playerAttack = GetComponent<PlayerAttack>();
             playerDodge = GetComponent<PlayerDodge>();
             visualFeedback = GetComponent<PlayerVisualFeedback>();
+            overloadSkill = GetComponent<PlayerSkill_Overload>();
             knockbackReceiver = GetComponent<KnockbackReceiver>();
 
             currentHealth = Mathf.Max(1, maxHealth);
@@ -96,6 +98,13 @@ namespace CROW.Player
         private void UpdateAutoRecovery()
         {
             if (isDead || currentHealth >= maxHealth || !enableAutoRecovery) return;
+
+            if (overloadSkill != null && overloadSkill.IsOverloaded)
+            {
+                timeSinceLastDamage = 0f;
+                recoveryIntervalTimer = 0f;
+                return;
+            }
 
             timeSinceLastDamage += Time.deltaTime;
             if (timeSinceLastDamage >= autoRecoveryDelay)
@@ -180,6 +189,7 @@ namespace CROW.Player
 
                 isDead = true;
                 lastLethalKnockbackDirX = knockDirX;
+                if (overloadSkill != null) overloadSkill.EndOverload();
                 SetInputBlocked(true);
                 if (knockbackReceiver != null) knockbackReceiver.ClearKnockback();
                 if (deathRoutine != null) StopCoroutine(deathRoutine);
@@ -195,6 +205,16 @@ namespace CROW.Player
                 if (invulnerabilityRoutine != null) StopCoroutine(invulnerabilityRoutine);
                 invulnerabilityRoutine = StartCoroutine(InvulnerabilityRoutine());
             }
+        }
+
+        public void ConsumeHealthForOverload(int remainingHealth = 1)
+        {
+            if (isDead) return;
+
+            currentHealth = Mathf.Clamp(remainingHealth, 1, maxHealth);
+            timeSinceLastDamage = 0f;
+            recoveryIntervalTimer = 0f;
+            OnHealthChanged?.Invoke(currentHealth, maxHealth);
         }
 
         public void Heal(int amount)
@@ -237,6 +257,10 @@ namespace CROW.Player
             {
                 visualFeedback.ResetVisualState();
             }
+            if (overloadSkill != null)
+            {
+                overloadSkill.ResetSkillState();
+            }
 
             SetInputBlocked(false);
             OnHealthChanged?.Invoke(currentHealth, maxHealth);
@@ -270,7 +294,7 @@ namespace CROW.Player
             }
             if (visualFeedback != null)
             {
-                visualFeedback.ResetVisualState();
+                visualFeedback.SetAlpha(1f);
             }
 
             isInvulnerable = false;

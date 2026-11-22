@@ -38,11 +38,11 @@ namespace CROW.Boss
         [Header("Arena & Movement Settings")]
         [SerializeField] private float moveSpeed = 7.8f;
         [SerializeField] private float phase2SpeedMultiplier = 1.35f;
-        [SerializeField] private float aggroRange = 35.0f;
+        [SerializeField] private float aggroRange = 55.0f;
         [SerializeField] private float shieldArcHalfAngleDeg = 45f; // 정면 90도(±45도) 커버
         [SerializeField] private float arenaMinX = 103.0f;
-        [SerializeField] private float arenaMaxX = 135.5f;
-        [SerializeField] private float arenaCenterX = 119.5f;
+        [SerializeField] private float arenaMaxX = 156.0f;
+        [SerializeField] private float arenaCenterX = 129.5f;
 
         [Header("Vertical Pursuit Settings")]
         [SerializeField] private float verticalLeapMinHeight = 1.4f;
@@ -155,12 +155,18 @@ namespace CROW.Boss
             bodyCollider = GetComponent<Collider2D>();
             spawnPosition = transform.position;
 
-            // 스폰 위치를 기준으로 보스방 범위 자동 보정 (기본 보스방 X: 101.5 ~ 137.5, 그 외 테스트 좌표에도 호환)
+            // 스폰 위치를 기준으로 보스방 범위 자동 보정 (확장 보스방 X: 101.5 ~ 157.5, 그 외 테스트 좌표에도 호환)
             if (spawnPosition.x < 95f)
             {
                 arenaCenterX = spawnPosition.x;
                 arenaMinX = spawnPosition.x - 11.5f;
                 arenaMaxX = spawnPosition.x + 11.5f;
+            }
+            else
+            {
+                if (arenaMaxX < 156.0f) arenaMaxX = 156.0f;
+                if (arenaCenterX < 129.5f) arenaCenterX = 129.5f;
+                if (aggroRange < 55.0f) aggroRange = 55.0f;
             }
 
             if (rb != null)
@@ -533,12 +539,40 @@ namespace CROW.Boss
         private void EnsurePlayerCollisionIgnored()
         {
             FindPlayerIfNeeded();
-            if (playerTransform != null && bodyCollider != null)
+            if (bodyCollider == null) return;
+
+            if (playerTransform != null)
             {
                 Collider2D playerCol = playerTransform.GetComponent<Collider2D>();
                 if (playerCol != null)
                 {
                     Physics2D.IgnoreCollision(bodyCollider, playerCol, true);
+                }
+            }
+
+            // 보스 본체는 계단 경사면(StairPlatform) 및 공중 벽점프 기둥(BossRoom_WallPillar)에 걸리지 않도록 물리 충돌 무시
+            StairPlatform[] stairs = StairPlatform.GetCachedStairs();
+            if (stairs != null)
+            {
+                for (int i = 0; i < stairs.Length; i++)
+                {
+                    if (stairs[i] != null && stairs[i].StairCollider != null)
+                    {
+                        Physics2D.IgnoreCollision(bodyCollider, stairs[i].StairCollider, true);
+                    }
+                }
+            }
+
+            GameObject bossGroup = GameObject.Find("BossRoom_Group");
+            if (bossGroup != null)
+            {
+                Collider2D[] cols = bossGroup.GetComponentsInChildren<Collider2D>(true);
+                for (int i = 0; i < cols.Length; i++)
+                {
+                    if (cols[i] != null && cols[i].gameObject.name.StartsWith("BossRoom_WallPillar"))
+                    {
+                        Physics2D.IgnoreCollision(bodyCollider, cols[i], true);
+                    }
                 }
             }
         }
@@ -802,7 +836,7 @@ namespace CROW.Boss
 
             float targetX = playerTransform != null ? playerTransform.position.x : transform.position.x;
             float deltaX = targetX - transform.position.x;
-            float vx = Mathf.Clamp(deltaX / Mathf.Max(0.18f, timeToPeak * 0.9f), -16.0f, 16.0f);
+            float vx = Mathf.Clamp(deltaX / Mathf.Max(0.18f, timeToPeak * 0.9f), -18.5f, 18.5f);
 
             if (rb != null)
             {
@@ -894,8 +928,15 @@ namespace CROW.Boss
                 groundLayerMask = gLayer != -1 ? (1 << gLayer) : LayerMask.GetMask("Ground", "Default");
             }
             Vector2 origin = (Vector2)transform.position + Vector2.up * 0.15f;
-            RaycastHit2D hit = Physics2D.BoxCast(origin, new Vector2(0.9f, 0.1f), 0f, Vector2.down, 0.35f, groundLayerMask);
-            return hit.collider != null && hit.normal.y > 0.5f;
+            int hitCount = Physics2D.BoxCast(origin, new Vector2(0.9f, 0.1f), 0f, Vector2.down, CreateLayerFilter(groundLayerMask), s_BossHitBuffer, 0.35f);
+            for (int i = 0; i < hitCount; i++)
+            {
+                Collider2D col = s_BossHitBuffer[i].collider;
+                if (col == null || col.isTrigger || col == bodyCollider || col == frontShieldCollider) continue;
+                if (StairPlatform.IsStairCollider(col) || col.gameObject.name.StartsWith("BossRoom_WallPillar")) continue;
+                if (s_BossHitBuffer[i].normal.y > 0.5f) return true;
+            }
+            return false;
         }
 
         private void DropThroughCurrentPlatform(float duration = 0.45f)
@@ -1422,8 +1463,8 @@ namespace CROW.Boss
                     return;
                 }
 
-                // 사격 유효 거리(약 11.5m) 이내 진입 시 3점사 조준 사격 실행
-                if (attackCooldownTimer <= 0f && horizontalDist <= 11.5f)
+                // 사격 유효 거리(약 18.0m) 이내 진입 시 3점사 조준 사격 실행
+                if (attackCooldownTimer <= 0f && horizontalDist <= 18.0f)
                 {
                     StartAction(Pattern_ThreeBurstLaserShotRoutine());
                     return;
@@ -1440,7 +1481,7 @@ namespace CROW.Boss
                 }
 
                 // 6연발 과열 난사 & 강제 냉각
-                if (attackCooldownTimer <= 0f && horizontalDist <= 12.0f)
+                if (attackCooldownTimer <= 0f && horizontalDist <= 18.5f)
                 {
                     StartAction(Pattern_OverheatSixBurstAndCoolRoutine());
                     return;
@@ -1448,9 +1489,9 @@ namespace CROW.Boss
             }
 
             // 원거리 사정거리 유지 이동:
-            // 플레이어가 6.8m보다 멀리 있으면 빠르게 다가가고, 4.0m 미만 근접 시(1페이즈) 거리 조절 보폭으로 움직임
+            // 플레이어가 9.5m보다 멀리 있으면 빠르게 다가가고, 4.0m 미만 근접 시(1페이즈) 거리 조절 보폭으로 움직임
             float baseSpeed = GetEffectiveMoveSpeed();
-            if (horizontalDist > 6.8f)
+            if (horizontalDist > 9.5f)
             {
                 MoveHorizontal(facingDirection * (baseSpeed * 1.15f));
             }
@@ -1531,7 +1572,7 @@ namespace CROW.Boss
                 FacePlayer();
                 Vector2 origin = GetFireOrigin();
                 lockedAimDir = GetAimDirectionToPlayer(origin);
-                UpdateLaserSightPositions(origin, origin + lockedAimDir * 14f);
+                UpdateLaserSightPositions(origin, origin + lockedAimDir * 22f);
                 aimTimer -= Time.deltaTime;
                 yield return null;
             }
@@ -1699,8 +1740,8 @@ namespace CROW.Boss
 
             FindPlayerIfNeeded();
 
-            // 2. [HP 6~5 근접 태세] 정면 방패 가드 판정 (정면 90도 내 평타 충돌 시 Clash 무효화)
-            if (IsFrontShieldActive && hitInfo.AttackType == AttackType.Melee)
+            // 2. [HP 6~5 근접 태세] 정면 방패 가드 판정 (과부하 상태 공격이면 방패는 유지한 채 가드를 뚫고 대미지 적용)
+            if (IsFrontShieldActive && hitInfo.AttackType == AttackType.Melee && !hitInfo.IgnoresGuard)
             {
                 Vector2 attackOrigin = hitInfo.HitPoint;
                 if (playerTransform != null)
@@ -1969,7 +2010,7 @@ namespace CROW.Boss
         private IEnumerator Berserk_MeleeBatonRoutine()
         {
             float floorY = spawnPosition.y;
-            float maxBodyY = spawnPosition.y + 6.6f;
+            float maxBodyY = spawnPosition.y + 9.6f;
             float rushSpeed = 26.0f;
 
             // 1) 플레이어 위치를 향한 3회 초고속 돌진 (대각선 상단 돌진 포함, 돌진 간 텀 단축)
@@ -2026,7 +2067,7 @@ namespace CROW.Boss
                 // 하향 대각 돌진 시 공중 1-way 플랫폼에 걸리지 않도록 일시 통과
                 SetBerserkPlatformsIgnored(rushDir.y < -0.08f);
 
-                float rushDistance = Mathf.Clamp(distToTarget + 2.0f, 4.5f, 11.5f);
+                float rushDistance = Mathf.Clamp(distToTarget + 2.5f, 5.5f, 16.5f);
                 float rushDuration = rushDistance / rushSpeed;
                 float t = 0f;
                 bool hitWall = false;
@@ -2369,10 +2410,10 @@ namespace CROW.Boss
             if (rb == null) return;
             rb.gravityScale = DefaultBossGravityScale;
             float g = Mathf.Abs(Physics2D.gravity.y * rb.gravityScale);
-            float deltaY = Mathf.Clamp(targetFootY - transform.position.y, 1.2f, 6.2f);
+            float deltaY = Mathf.Clamp(targetFootY - transform.position.y, 1.2f, 9.5f);
             float vy = Mathf.Sqrt(2f * g * deltaY);
             float timeToPeak = Mathf.Max(0.2f, vy / g);
-            float vx = Mathf.Clamp((targetX - transform.position.x) / (timeToPeak * 0.95f), -10.5f, 10.5f);
+            float vx = Mathf.Clamp((targetX - transform.position.x) / (timeToPeak * 0.95f), -15.0f, 15.0f);
             rb.linearVelocity = new Vector2(vx, vy);
             Hitbox.SpawnSparkEffect((Vector2)transform.position + Vector2.up * 0.15f, new Color(0.25f, 0.85f, 1f, 1f), 0.9f, 0.18f);
         }
@@ -2390,7 +2431,7 @@ namespace CROW.Boss
                 }
 
                 Vector2 areaMin = new Vector2(arenaMinX - 2f, spawnPosition.y + 0.25f);
-                Vector2 areaMax = new Vector2(arenaMaxX + 2f, spawnPosition.y + 11.5f);
+                Vector2 areaMax = new Vector2(arenaMaxX + 2f, spawnPosition.y + 15.5f);
                 int colCount = Physics2D.OverlapBox(
                     (areaMin + areaMax) * 0.5f,
                     new Vector2(areaMax.x - areaMin.x, areaMax.y - areaMin.y),
@@ -2458,13 +2499,13 @@ namespace CROW.Boss
             spawnedRuntimeEffects.Add(thrownObj);
 
             float spinSign = Mathf.Abs(dir.x) > 0.05f ? -Mathf.Sign(dir.x) : -facingDirection;
-            float maxFlightTime = 0.9f;
+            float maxFlightTime = 1.25f;
             float elapsed = 0f;
             float sparkTimer = 0f;
             float frameTimer = 0f;
             int frameIdx = 0;
             bool collided = false;
-            float arenaCeilingY = spawnPosition.y + 10.8f;
+            float arenaCeilingY = spawnPosition.y + 14.8f;
 
             while (elapsed < maxFlightTime && thrownObj != null)
             {
@@ -2664,9 +2705,13 @@ namespace CROW.Boss
         private bool IsWallAhead(float dirX, float checkDist)
         {
             Vector2 origin = GetCenterPosition();
-            RaycastHit2D hit = Physics2D.Raycast(origin, new Vector2(dirX, 0f), checkDist, groundLayerMask);
-            if (hit.collider != null && !hit.collider.isTrigger && !hit.collider.usedByEffector)
+            int hitCount = Physics2D.Raycast(origin, new Vector2(dirX, 0f), CreateLayerFilter(groundLayerMask), s_BossHitBuffer, checkDist);
+            for (int i = 0; i < hitCount; i++)
             {
+                Collider2D col = s_BossHitBuffer[i].collider;
+                if (col == null || col.isTrigger || col.usedByEffector) continue;
+                if (col == bodyCollider || col == frontShieldCollider) continue;
+                if (StairPlatform.IsStairCollider(col) || col.gameObject.name.StartsWith("BossRoom_WallPillar")) continue;
                 return true;
             }
             float targetX = transform.position.x + dirX * checkDist;

@@ -127,6 +127,15 @@ public partial class @CROW_Controls: IInputActionCollection2, IDisposable
                     ""processors"": """",
                     ""interactions"": """",
                     ""initialStateCheck"": false
+                },
+                {
+                    ""name"": ""Overload"",
+                    ""type"": ""Button"",
+                    ""id"": ""a7b4f128-9c31-4d8e-8a12-3f9b2c1d4e5a"",
+                    ""expectedControlType"": """",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": false
                 }
             ],
             ""bindings"": [
@@ -225,7 +234,18 @@ public partial class @CROW_Controls: IInputActionCollection2, IDisposable
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": """",
-                    ""action"": ""Dash"",
+                    ""action"": ""Overload"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""c4e91f2a-3d6b-4a1f-9e8c-5b7a2d1f4c8e"",
+                    ""path"": ""<Keyboard>/rightShift"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": """",
+                    ""action"": ""Overload"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
                 },
@@ -251,6 +271,7 @@ public partial class @CROW_Controls: IInputActionCollection2, IDisposable
         m_Newactionmap_Jump = m_Newactionmap.FindAction("Jump", throwIfNotFound: true);
         m_Newactionmap_Dash = m_Newactionmap.FindAction("Dash", throwIfNotFound: true);
         m_Newactionmap_Attack = m_Newactionmap.FindAction("Attack", throwIfNotFound: true);
+        m_Newactionmap_Overload = m_Newactionmap.FindAction("Overload", throwIfNotFound: true);
     }
 
     ~@CROW_Controls()
@@ -335,6 +356,7 @@ public partial class @CROW_Controls: IInputActionCollection2, IDisposable
     private readonly InputAction m_Newactionmap_Jump;
     private readonly InputAction m_Newactionmap_Dash;
     private readonly InputAction m_Newactionmap_Attack;
+    private readonly InputAction m_Newactionmap_Overload;
     /// <summary>
     /// Provides access to input actions defined in input action map "New action map".
     /// </summary>
@@ -362,6 +384,10 @@ public partial class @CROW_Controls: IInputActionCollection2, IDisposable
         /// Provides access to the underlying input action "Newactionmap/Attack".
         /// </summary>
         public InputAction @Attack => m_Wrapper.m_Newactionmap_Attack;
+        /// <summary>
+        /// Provides access to the underlying input action "Newactionmap/Overload".
+        /// </summary>
+        public InputAction @Overload => m_Wrapper.m_Newactionmap_Overload;
         /// <summary>
         /// Provides access to the underlying input action map instance.
         /// </summary>
@@ -400,6 +426,9 @@ public partial class @CROW_Controls: IInputActionCollection2, IDisposable
             @Attack.started += instance.OnAttack;
             @Attack.performed += instance.OnAttack;
             @Attack.canceled += instance.OnAttack;
+            @Overload.started += instance.OnOverload;
+            @Overload.performed += instance.OnOverload;
+            @Overload.canceled += instance.OnOverload;
         }
 
         /// <summary>
@@ -423,6 +452,9 @@ public partial class @CROW_Controls: IInputActionCollection2, IDisposable
             @Attack.started -= instance.OnAttack;
             @Attack.performed -= instance.OnAttack;
             @Attack.canceled -= instance.OnAttack;
+            @Overload.started -= instance.OnOverload;
+            @Overload.performed -= instance.OnOverload;
+            @Overload.canceled -= instance.OnOverload;
         }
 
         /// <summary>
@@ -491,5 +523,12 @@ public partial class @CROW_Controls: IInputActionCollection2, IDisposable
         /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
         /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
         void OnAttack(InputAction.CallbackContext context);
+        /// <summary>
+        /// Method invoked when associated input action "Overload" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+        /// </summary>
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+        void OnOverload(InputAction.CallbackContext context);
     }
 }

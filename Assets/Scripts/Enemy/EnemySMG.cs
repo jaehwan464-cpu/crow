@@ -162,7 +162,7 @@ namespace CROW.Enemy
                 float dist2D = playerTransform != null ? Vector2.Distance(aimMuzzlePos, targetCenter) : horizDist;
                 bool inShootRange = differentFloor ? (dist2D <= attackRange + 1.8f) : (horizDist <= attackRange);
 
-                if (IsMidVerticalTraversal || !hasClearShot || !inShootRange)
+                if (IsMidAirOrDoorTraversal || !hasClearShot || !inShootRange)
                 {
                     float advanceDir = GetChaseMoveDirectionX(dirToPlayer);
                     SetFacing(advanceDir);

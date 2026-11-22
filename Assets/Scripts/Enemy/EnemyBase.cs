@@ -2258,6 +2258,13 @@ namespace CROW.Enemy
             return Mathf.Abs(playerTransform.position.x - transform.position.x);
         }
 
+        public float GetVerticalDistanceToPlayer()
+        {
+            FindPlayerIfNeeded();
+            if (playerTransform == null) return float.MaxValue;
+            return Mathf.Abs(playerTransform.position.y - transform.position.y);
+        }
+
         public float GetDirectionToPlayer()
         {
             FindPlayerIfNeeded();
@@ -2267,6 +2274,19 @@ namespace CROW.Enemy
         }
 
         public bool IsMidVerticalTraversal => isClimbingStairs || isUsingStairDoor || (isJumping && hasJumpTarget) || dropThroughTimer > 0f;
+        public bool IsMidAirOrDoorTraversal => isUsingStairDoor || (isJumping && hasJumpTarget) || dropThroughTimer > 0f;
+
+        /// <summary>
+        /// 현재 지형(평지 또는 계단)에서 근접 공격/밀치기 사거리 안에 플레이어가 도달했는지 판정합니다.
+        /// 계단 위(`isClimbingStairs`)에서도 고저차가 작고 사거리 내이면 즉시 공격할 수 있도록 허용합니다.
+        /// </summary>
+        public bool CanAttackOnCurrentSurface(float horizontalDist, float attackRange, float maxVerticalDelta = 1.25f)
+        {
+            if (IsMidAirOrDoorTraversal) return false;
+            if (horizontalDist > attackRange) return false;
+            if (isClimbingStairs) return GetVerticalDistanceToPlayer() <= maxVerticalDelta;
+            return !IsOnDifferentNavigationZone();
+        }
 
         /// <summary>
         /// 총구(spawnPos)에서 목표(targetPos)까지 고체 벽/고체 층 바닥에 막히지 않는 사선이 확보되어 있는지 검사합니다.

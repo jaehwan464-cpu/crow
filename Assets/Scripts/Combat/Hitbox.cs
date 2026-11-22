@@ -20,6 +20,8 @@ namespace CROW.Combat
         private Collider2D hitCollider;
         private Rigidbody2D rb;
         private Projectile attachedProjectile;
+        private CROW.Player.PlayerSkill_Overload cachedOwnerOverload;
+        private CROW.Player.PlayerVisualFeedback cachedOwnerVisualFeedback;
         private bool isCancelled;
 
         private readonly HashSet<IDamageable> hitTargets = new HashSet<IDamageable>();
@@ -58,6 +60,33 @@ namespace CROW.Combat
         public float KnockbackForce => knockbackForce;
         public bool IsCancelled => isCancelled;
         public Transform OwnerRoot => ownerRoot != null ? ownerRoot : (transform.parent != null ? transform.parent : transform);
+
+        public bool IsOwnerOverloaded()
+        {
+            if (ownerType != OwnerType.Player) return false;
+            if (cachedOwnerOverload == null && OwnerRoot != null)
+            {
+                cachedOwnerOverload = OwnerRoot.GetComponent<CROW.Player.PlayerSkill_Overload>();
+            }
+            return cachedOwnerOverload != null && cachedOwnerOverload.IsOverloaded;
+        }
+
+        private Color GetOwnerAccentColor(Color fallback)
+        {
+            if (cachedOwnerVisualFeedback == null && OwnerRoot != null)
+            {
+                cachedOwnerVisualFeedback = OwnerRoot.GetComponent<CROW.Player.PlayerVisualFeedback>();
+            }
+            return cachedOwnerVisualFeedback != null ? cachedOwnerVisualFeedback.ActiveAccentColor : fallback;
+        }
+
+        public bool ShouldBreakNormalEnemySwing(Hitbox otherHitbox)
+        {
+            if (otherHitbox == null || ownerType != OwnerType.Player || attackType != AttackType.Melee) return false;
+            if (!IsOwnerOverloaded()) return false;
+            Transform enemyRoot = otherHitbox.OwnerRoot;
+            return enemyRoot == null || enemyRoot.GetComponent<CROW.Boss.BossSecurityRobot>() == null;
+        }
 
         private void Awake()
         {
@@ -216,6 +245,17 @@ namespace CROW.Combat
                     otherHitbox.Owner != ownerType &&
                     otherHitbox.Type == AttackType.Melee)
                 {
+                    if (ShouldBreakNormalEnemySwing(otherHitbox))
+                    {
+                        otherHitbox.CancelAttack();
+                        SpawnSparkEffect(col.ClosestPoint(transform.position), new Color(1f, 0.25f, 0.2f, 1f), 0.7f);
+                        continue;
+                    }
+                    if (otherHitbox.ShouldBreakNormalEnemySwing(this))
+                    {
+                        CancelAttack();
+                        return true;
+                    }
                     ExecuteClash(otherHitbox);
                     return true;
                 }
@@ -243,8 +283,12 @@ namespace CROW.Combat
                         reflectedDir = ((Vector2)proj.transform.position - (Vector2)OwnerRoot.position).normalized;
                     }
 
-                    proj.Deflect(reflectedDir);
-                    SpawnSparkEffect(proj.transform.position, new Color(0.2f, 1f, 1f, 1f), 0.55f);
+                    bool overloaded = IsOwnerOverloaded();
+                    proj.Deflect(reflectedDir, overloaded);
+                    Color sparkColor = overloaded
+                        ? Color.Lerp(GetOwnerAccentColor(new Color(0.2f, 1f, 1f, 1f)), Color.white, 0.3f)
+                        : new Color(0.2f, 1f, 1f, 1f);
+                    SpawnSparkEffect(proj.transform.position, sparkColor, overloaded ? 0.72f : 0.55f);
 
                     if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.05f, 0.05f);
                     if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.18f, 0.1f);
@@ -264,6 +308,17 @@ namespace CROW.Combat
                 attackType == AttackType.Melee &&
                 otherHitbox.Type == AttackType.Melee)
             {
+                if (ShouldBreakNormalEnemySwing(otherHitbox))
+                {
+                    otherHitbox.CancelAttack();
+                    SpawnSparkEffect(other.ClosestPoint(transform.position), new Color(1f, 0.25f, 0.2f, 1f), 0.7f);
+                    return false;
+                }
+                if (otherHitbox.ShouldBreakNormalEnemySwing(this))
+                {
+                    CancelAttack();
+                    return true;
+                }
                 ExecuteClash(otherHitbox);
                 return true;
             }
@@ -330,7 +385,8 @@ namespace CROW.Combat
                 AttackType = attackType,
                 HitDirection = hitDir,
                 KnockbackForce = knockbackForce,
-                HitPoint = other.ClosestPoint(transform.position)
+                HitPoint = other.ClosestPoint(transform.position),
+                IgnoresGuard = IsOwnerOverloaded() || (attachedProjectile != null && attachedProjectile.IgnoresGuard)
             };
 
             if (hurtbox.Damageable != null)
@@ -342,6 +398,11 @@ namespace CROW.Combat
             {
                 if (ownerType == OwnerType.Player && hurtbox.Owner == OwnerType.Enemy)
                 {
+                    if (IsOwnerOverloaded())
+                    {
+                        Color accent = GetOwnerAccentColor(new Color(0.2f, 1f, 1f, 1f));
+                        SpawnSparkEffect(info.HitPoint, Color.Lerp(accent, Color.white, 0.3f), 0.72f, 0.14f);
+                    }
                     if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.04f, 0.05f);
                     if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.12f, 0.08f);
                 }

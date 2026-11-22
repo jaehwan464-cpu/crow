@@ -117,9 +117,9 @@ namespace CROW.Enemy
                 float dist2D = playerTransform != null ? Vector2.Distance(aimMuzzlePos, targetCenter) : horizDist;
                 bool inShootRange = differentFloor ? (dist2D <= preferredRangeMax + 1.8f) : (horizDist <= preferredRangeMax);
 
-                if (IsMidVerticalTraversal || !hasClearShot || !inShootRange)
+                if (IsMidAirOrDoorTraversal || !hasClearShot || !inShootRange)
                 {
-                    // 계단/점프/하강 중이거나 고체 바닥·벽에 사선이 막혔거나 사거리 밖이면 경로 이동
+                    // 점프/하강/계단문 이동 중이거나 고체 바닥·벽에 사선이 막혔거나 사거리 밖이면 경로 이동
                     float advanceDir = GetChaseMoveDirectionX(dirToPlayer);
                     SetFacing(advanceDir);
                     SetState(EnemyState.Chase);
@@ -132,7 +132,7 @@ namespace CROW.Enemy
                         targetVelocityX = 0f;
                     }
                 }
-                else if (!differentFloor && horizDist < preferredRangeMin)
+                else if (!isClimbingStairs && !differentFloor && horizDist < preferredRangeMin)
                 {
                     ClearNavigationIntent();
                     // 동일 층 근접: 장전 완료 상태면 즉시 사격, 쿨다운 중일 때만 뒤로 후퇴(Kiting)

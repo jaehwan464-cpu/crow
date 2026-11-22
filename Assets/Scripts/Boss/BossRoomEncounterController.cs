@@ -37,7 +37,7 @@ namespace CROW.Boss
 
         [Header("Camera Arena Bounds")]
         [SerializeField] private Vector2 arenaBoundsMin = new Vector2(101.5f, 52.30f);
-        [SerializeField] private Vector2 arenaBoundsMax = new Vector2(137.5f, 64.30f);
+        [SerializeField] private Vector2 arenaBoundsMax = new Vector2(157.5f, 68.30f);
         [SerializeField] [Range(0f, 1f)] private float secondaryFocusWeight = 0.35f;
 
         [Header("State")]
@@ -155,7 +155,9 @@ namespace CROW.Boss
                 entranceDoor.CloseDoor(false);
             }
 
-            // 2. 카메라를 보스룸 영역으로 락인 & 보스와 플레이어 듀얼 프레이밍 적용
+            // 2. 카메라를 확장된 보스룸 영역(101.5 ~ 157.5, 52.3 ~ 68.3)으로 락인 & 보스와 플레이어 듀얼 프레이밍 적용
+            if (arenaBoundsMax.x < 157.5f) arenaBoundsMax.x = 157.5f;
+            if (arenaBoundsMax.y < 68.30f) arenaBoundsMax.y = 68.30f;
             if (CameraFollow.Instance != null)
             {
                 Transform bossTransform = boss != null ? boss.transform : null;

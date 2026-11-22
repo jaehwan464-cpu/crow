@@ -173,6 +173,8 @@ namespace CROW.Combat
 
                 var dashSkill = playerMovement != null ? playerMovement.GetComponent<PlayerSkill_DashSlash>() : null;
                 if (dashSkill != null) dashSkill.ResetSkillState();
+                var overloadSkill = playerMovement != null ? playerMovement.GetComponent<PlayerSkill_Overload>() : null;
+                if (overloadSkill != null) overloadSkill.ResetSkillState();
 
                 if (playerMovement != null)
                 {
@@ -258,6 +260,8 @@ namespace CROW.Combat
 
                 var dashSkill = playerMovement != null ? playerMovement.GetComponent<PlayerSkill_DashSlash>() : null;
                 if (dashSkill != null) dashSkill.ResetSkillState();
+                var overloadSkill = playerMovement != null ? playerMovement.GetComponent<PlayerSkill_Overload>() : null;
+                if (overloadSkill != null) overloadSkill.ResetSkillState();
 
                 // 4. 적 초기 위치, 상태(Idle), 체력/가드 초기화
                 if (enemies != null)

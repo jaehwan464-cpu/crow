@@ -136,9 +136,10 @@ namespace CROW.Enemy
                 float dirToPlayer = GetDirectionToPlayer();
                 float moveDir = GetChaseMoveDirectionX(dirToPlayer);
                 bool differentFloor = IsOnDifferentNavigationZone();
+                bool canReachToAttack = CanAttackOnCurrentSurface(dist, attackRange);
 
-                // 계단 오르내림 중이거나 층간 이동 중일 때는 이동 진행 방향을 주시 (문워크 방지)
-                if (isClimbingStairs || differentFloor)
+                // 계단 오르내림 중이거나 층간 이동 중일 때는 공격 사거리 밖에서만 이동 진행 방향을 주시 (문워크 방지)
+                if ((isClimbingStairs || differentFloor) && !canReachToAttack)
                 {
                     SetFacing(moveDir);
                 }
@@ -147,7 +148,7 @@ namespace CROW.Enemy
                     SetFacing(dirToPlayer);
                 }
 
-                if (dist <= attackRange && !isClimbingStairs && !differentFloor)
+                if (canReachToAttack)
                 {
                     ClearNavigationIntent();
                     targetVelocityX = 0f;

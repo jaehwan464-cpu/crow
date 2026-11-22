@@ -30,7 +30,7 @@ namespace CROW.CameraSystem
         [SerializeField] private UnityEngine.Camera targetCamera;
         [SerializeField] private bool useBounds = false;
         [SerializeField] private Vector2 boundsMin = new Vector2(101.5f, 52.30f);
-        [SerializeField] private Vector2 boundsMax = new Vector2(137.5f, 64.30f);
+        [SerializeField] private Vector2 boundsMax = new Vector2(157.5f, 68.30f);
         [SerializeField] private Transform secondaryTarget;
         [SerializeField] [Range(0f, 1f)] private float secondaryWeight = 0.35f;
 

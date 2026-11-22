@@ -11,6 +11,7 @@ Shader "Crow/2D/Sprite-Lit-VisorAccent"
         _AccentGlow("Accent Glow Multiplier", Range(0.5, 3.0)) = 1.45
         _ChromaThreshold("Cyan Chroma Threshold (sRGB)", Range(0.05, 0.25)) = 0.11
         _FlashColor("Flash Overlay (RGB + Blend Alpha)", Color) = (1, 1, 1, 0)
+        _OverloadGlow("Overload Rim & Glow (0-1)", Range(0.0, 1.0)) = 0.0
 
         [HideInInspector] _Color("Tint", Color) = (1,1,1,1)
         [HideInInspector] _RendererColor("RendererColor", Color) = (1,1,1,1)
@@ -35,12 +36,37 @@ Shader "Crow/2D/Sprite-Lit-VisorAccent"
             half4 _FlashColor;
             half _AccentGlow;
             half _ChromaThreshold;
+            half _OverloadGlow;
         CBUFFER_END
+        float4 _MainTex_TexelSize;
 
-        half4 ComputeCrowSpriteSample(half4 rawTex, half4 vertexTint)
+        half4 ComputeCrowSpriteSampleWithOutline(
+            half4 rawTex,
+            TEXTURE2D_PARAM(mainTex, mainSamp),
+            float2 uv,
+            half4 vertexTint,
+            out half isOuterOutline)
         {
+            isOuterOutline = 0.0h;
+
             if (rawTex.a <= 0.001h)
             {
+                if (_OverloadGlow > 0.01h)
+                {
+                    float2 ts = _MainTex_TexelSize.xy;
+                    half aL = SAMPLE_TEXTURE2D(mainTex, mainSamp, uv + float2(-ts.x, 0.0)).a;
+                    half aR = SAMPLE_TEXTURE2D(mainTex, mainSamp, uv + float2(ts.x, 0.0)).a;
+                    half aU = SAMPLE_TEXTURE2D(mainTex, mainSamp, uv + float2(0.0, ts.y)).a;
+                    half aD = SAMPLE_TEXTURE2D(mainTex, mainSamp, uv + float2(0.0, -ts.y)).a;
+                    half maxNeighbor = max(max(aL, aR), max(aU, aD));
+                    if (maxNeighbor > 0.1h)
+                    {
+                        isOuterOutline = 1.0h;
+                        half3 rimCol = _AccentColor.rgb * lerp(1.15h, 1.90h, _OverloadGlow);
+                        half rimAlpha = saturate(maxNeighbor) * lerp(0.32h, 0.90h, _OverloadGlow) * vertexTint.a;
+                        return half4(rimCol, rimAlpha);
+                    }
+                }
                 return half4(0, 0, 0, 0);
             }
 
@@ -55,8 +81,23 @@ Shader "Crow/2D/Sprite-Lit-VisorAccent"
             half shadeSrgb = saturate(lerp(0.62h, 1.05h, saturate((origVal - 0.20h) / 0.65h)));
             half shadeLinear = pow(shadeSrgb, 2.2h);
 
-            half3 accentRgb = _AccentColor.rgb * _AccentGlow * shadeLinear;
+            half overloadBoost = 1.0h + saturate(_OverloadGlow) * 0.85h;
+            half3 accentRgb = _AccentColor.rgb * (_AccentGlow * overloadBoost) * shadeLinear;
             half3 baseRgb = rawTex.rgb * vertexTint.rgb;
+
+            // Inner 1px pixel rim highlight during Overload
+            if (_OverloadGlow > 0.01h)
+            {
+                float2 ts = _MainTex_TexelSize.xy;
+                half aL = SAMPLE_TEXTURE2D(mainTex, mainSamp, uv + float2(-ts.x, 0.0)).a;
+                half aR = SAMPLE_TEXTURE2D(mainTex, mainSamp, uv + float2(ts.x, 0.0)).a;
+                half aU = SAMPLE_TEXTURE2D(mainTex, mainSamp, uv + float2(0.0, ts.y)).a;
+                half aD = SAMPLE_TEXTURE2D(mainTex, mainSamp, uv + float2(0.0, -ts.y)).a;
+                half minNeighbor = min(min(aL, aR), min(aU, aD));
+                half innerEdge = step(minNeighbor, 0.1h);
+                baseRgb = lerp(baseRgb, _AccentColor.rgb * 1.25h, innerEdge * saturate(_OverloadGlow) * 0.42h);
+            }
+
             half3 composedRgb = lerp(baseRgb, accentRgb, accentMask);
 
             // Additive-weighted flash overlay (hurt / clash / recharge completion)
@@ -109,7 +150,13 @@ Shader "Crow/2D/Sprite-Lit-VisorAccent"
             half4 CrowLitFragment(Varyings input) : SV_Target
             {
                 const half4 rawTex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv);
-                const half4 main = ComputeCrowSpriteSample(rawTex, input.color);
+                half isOuterOutline = 0.0h;
+                const half4 main = ComputeCrowSpriteSampleWithOutline(rawTex, TEXTURE2D_ARGS(_MainTex, sampler_MainTex), input.uv, input.color, isOuterOutline);
+                if (isOuterOutline > 0.5h)
+                {
+                    return main;
+                }
+
                 const half4 mask = SAMPLE_TEXTURE2D(_MaskTex, sampler_MaskTex, input.uv);
                 const half3 normalTS = UnpackNormal(SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, input.uv));
 
@@ -124,7 +171,12 @@ Shader "Crow/2D/Sprite-Lit-VisorAccent"
                 surfaceData.normalWS = input.normalWS;
             #endif
 
-                return CombinedShapeLightShared(surfaceData, inputData);
+                half4 lit = CombinedShapeLightShared(surfaceData, inputData);
+                if (_OverloadGlow > 0.01h)
+                {
+                    lit.rgb = max(lit.rgb, main.rgb * (_OverloadGlow * 0.55h));
+                }
+                return lit;
             }
             ENDHLSL
         }
@@ -213,7 +265,8 @@ Shader "Crow/2D/Sprite-Lit-VisorAccent"
             half4 CrowUnlitFragment(Varyings input) : SV_Target
             {
                 half4 rawTex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv);
-                return ComputeCrowSpriteSample(rawTex, input.color);
+                half isOuterOutline = 0.0h;
+                return ComputeCrowSpriteSampleWithOutline(rawTex, TEXTURE2D_ARGS(_MainTex, sampler_MainTex), input.uv, input.color, isOuterOutline);
             }
             ENDHLSL
         }

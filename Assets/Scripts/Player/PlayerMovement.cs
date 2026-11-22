@@ -653,6 +653,12 @@ namespace CROW.Player
             {
                 isWallSliding = false;
                 rb.gravityScale = defaultGravityScale;
+                if (!isStunned && canJump && jumpBufferCounter > 0f && (isGrounded || coyoteTimeCounter > 0f))
+                {
+                    if (knockbackReceiver != null) knockbackReceiver.ClearKnockback();
+                    IsStaggered = false;
+                    HandleJump();
+                }
                 return;
             }
 
@@ -668,6 +674,15 @@ namespace CROW.Player
             Vector2 raw = controls.Newactionmap.Newaction.ReadValue<Vector2>();
             horizontalInput = Mathf.Abs(raw.x) > 0.1f ? Mathf.Sign(raw.x) : 0f;
             verticalInput = Mathf.Abs(raw.y) > 0.1f ? Mathf.Sign(raw.y) : 0f;
+
+            // W키를 누른 상태에서 Space를 누르거나(또는 반대) 복합 바인딩 상태 머신에 의해 Jump.started가 누락되지 않도록 직접 보강
+            if (!IsInputBlocked && canJump && !isStunned && !isDead && Keyboard.current != null)
+            {
+                if (Keyboard.current.spaceKey.wasPressedThisFrame || Keyboard.current.wKey.wasPressedThisFrame)
+                {
+                    jumpBufferCounter = jumpBufferTime;
+                }
+            }
 
             if (wallJumpLockTimer <= 0f && !isWallSliding && Mathf.Abs(horizontalInput) > 0.01f)
             {
@@ -710,7 +725,7 @@ namespace CROW.Player
 
         private void OnJumpStarted(InputAction.CallbackContext context)
         {
-            if (IsDashing || IsInputBlocked || !canJump || isStunned) return;
+            if (IsInputBlocked || !canJump || isStunned || isDead) return;
             jumpBufferCounter = jumpBufferTime;
         }
 
@@ -1180,10 +1195,10 @@ namespace CROW.Player
 
                         // 3. 점프/체공 중 계단 경사면 위로 하강 착지 시 계단 탑승 활성화 (Jump Landing)
                         float surfaceY = stair.GetSurfaceYAt(feetPos.x);
-                        bool fallingOntoStair = (!isGrounded || isJumping || feetPos.y > stair.BottomY + 0.2f) &&
+                        bool fallingOntoStair = (!isGrounded || isJumping || feetPos.y > stair.BottomY + 0.15f) &&
                                                 rb != null && rb.linearVelocity.y <= 0.1f &&
                                                 inStairHorizontal &&
-                                                feetPos.y >= surfaceY - 0.12f &&
+                                                feetPos.y >= surfaceY - 0.18f &&
                                                 feetPos.y <= surfaceY + 0.45f;
                         if (fallingOntoStair)
                         {
@@ -1457,8 +1472,30 @@ namespace CROW.Player
                 break;
             }
 
+            bool isRisingJump = isJumping && rb != null && rb.linearVelocity.y > 0.25f;
+            if (!foundGround && activeStair != null && activeStair.StairCollider != null && dropThroughTimer <= 0f && !isRisingJump && rb != null)
+            {
+                if (bodyCollider != null && bodyCollider.IsTouching(activeStair.StairCollider))
+                {
+                    foundGround = true;
+                }
+                else if (rb.linearVelocity.y <= (isJumping ? 0.35f : 5.5f))
+                {
+                    Bounds sBounds = activeStair.StairCollider.bounds;
+                    Vector2 feetPos = transform.position;
+                    if (feetPos.x >= sBounds.min.x - 0.35f && feetPos.x <= sBounds.max.x + 0.35f)
+                    {
+                        float surfaceY = activeStair.GetSurfaceYAt(feetPos.x);
+                        if (feetPos.y >= surfaceY - 0.18f && feetPos.y <= surfaceY + 0.35f)
+                        {
+                            foundGround = true;
+                        }
+                    }
+                }
+            }
+
             isGrounded = foundGround;
-            if (isGrounded && rb.linearVelocity.y <= 0.05f) isJumping = false;
+            if (isGrounded && (!isJumping || rb.linearVelocity.y <= 0.25f)) isJumping = false;
         }
 
         private Vector2 GetGroundNormal()

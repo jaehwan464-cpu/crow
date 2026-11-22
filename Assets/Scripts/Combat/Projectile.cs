@@ -70,6 +70,8 @@ namespace CROW.Combat
 
         private int groundLayerIndex = -1;
 
+        private bool deflectedWithOverload;
+
 
 
         private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
@@ -137,6 +139,8 @@ namespace CROW.Combat
         public OwnerType Owner => hitbox != null ? hitbox.Owner : OwnerType.Enemy;
 
         public Vector2 Direction => direction;
+
+        public bool IgnoresGuard => deflectedWithOverload;
 
 
 
@@ -257,6 +261,8 @@ namespace CROW.Combat
 
             lifetimeTimer = maxLifetime;
 
+            deflectedWithOverload = false;
+
             if (styleOverride.HasValue)
             {
                 currentVisualStyle = styleOverride.Value;
@@ -308,13 +314,13 @@ namespace CROW.Combat
 
         {
 
-            Deflect(-direction);
+            Deflect(-direction, false);
 
         }
 
 
 
-        public void Deflect(Vector2 newDir)
+        public void Deflect(Vector2 newDir, bool ignoresGuard = false)
 
         {
 
@@ -327,6 +333,8 @@ namespace CROW.Combat
             }
 
 
+
+            deflectedWithOverload = ignoresGuard;
 
             direction = newDir.sqrMagnitude > 0.0001f ? newDir.normalized : -direction;
 

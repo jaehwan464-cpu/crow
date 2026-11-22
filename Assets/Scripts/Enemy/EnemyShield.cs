@@ -182,8 +182,9 @@ namespace CROW.Enemy
                 float dirToPlayer = GetDirectionToPlayer();
                 float verticalDelta = playerTransform != null ? Mathf.Abs(playerTransform.position.y - transform.position.y) : 0f;
                 float chaseMoveDir = GetChaseMoveDirectionX(dirToPlayer);
+                bool canBashNow = CanAttackOnCurrentSurface(dist, bashTriggerRange);
 
-                if (isClimbingStairs || IsOnDifferentNavigationZone())
+                if ((isClimbingStairs && !canBashNow) || (!isClimbingStairs && IsOnDifferentNavigationZone()))
                 {
                     turnDelayTimer = 0f;
                     SetFacing(chaseMoveDir);
@@ -209,8 +210,8 @@ namespace CROW.Enemy
 
                 turnDelayTimer = 0f;
 
-                // 플레이어와의 거리가 1.6f 이하로 좁혀지면 방패 밀치기(Shield Bash) 즉시 발동
-                if (dist <= bashTriggerRange && verticalDelta <= 1.0f)
+                // 플레이어와의 거리가 1.6f 이하로 좁혀지면 방패 밀치기(Shield Bash) 즉시 발동 (계단 위 포함)
+                if (canBashNow || (dist <= bashTriggerRange && verticalDelta <= 1.0f))
                 {
                     ClearNavigationIntent();
                     targetVelocityX = 0f;
@@ -639,9 +640,23 @@ namespace CROW.Enemy
                 attackOrigin = (Vector2)playerTransform.position + Vector2.up * 0.7f;
             }
 
-            // 1. 정면 90도 방패 가드 범위 내 공격인 경우: 대미지 무효화 + Clash 이펙트 + 플레이어 약한 넉백
+            // 1. 정면 90도 방패 가드 범위 내 공격인 경우: 과부하 공격이면 방패 관통/파괴 후 즉사, 일반 공격이면 대미지 무효화
             if (IsAttackInFrontShieldArc(attackOrigin, hitInfo.HitDirection))
             {
+                if (hitInfo.IgnoresGuard)
+                {
+                    isGuardBroken = true;
+                    NotifyArmorState(false);
+                    if (visualFeedback != null) visualFeedback.TriggerGuardBlockFlash();
+                    Vector2 piercePos = frontShield != null
+                        ? (Vector2)frontShield.transform.position
+                        : (Vector2)transform.position + new Vector2(FacingDirection * shieldLocalOffsetX, shieldLocalOffsetY);
+                    Hitbox.SpawnSparkEffect(piercePos, new Color(1f, 0.28f, 0.15f, 1f), 1.15f, 0.22f);
+                    Debug.Log($"[EnemyShield] {gameObject.name} 과부하로 정면 방패 가드 관통 파괴! 1-Hit Kill.");
+                    Die(hitInfo);
+                    return;
+                }
+
                 HandleFrontShieldBlock(hitInfo);
                 return;
             }
