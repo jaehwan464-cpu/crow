@@ -1,0 +1,566 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using CROW.Boss;
+using CROW.CameraSystem;
+using CROW.Combat;
+using CROW.Enemy;
+using CROW.Player;
+
+namespace CROW.Environment
+{
+    [Serializable]
+    public class StageSectorDefinition
+    {
+        public string sectorName = "Sector";
+        public Vector3 checkpointSpawnPosition;
+        public Vector2 boundsMin;
+        public Vector2 boundsMax;
+        public BoxCollider2D barrierCollider;
+        public Transform barrierVisualTransform;
+        public SpriteRenderer[] barrierStatusRenderers;
+        public bool slideVertical = true;
+        public float openSlideOffset = 2.8f;
+
+        [NonSerialized] public readonly List<EnemyBase> sectorEnemies = new List<EnemyBase>();
+        [NonSerialized] public bool isCleared;
+        [NonSerialized] public Vector3 initialBarrierLocalPos;
+        [NonSerialized] public bool initialPosCached;
+    }
+
+    /// <summary>
+    /// 다중 씬(슬럼 초반/후반, 공장 하층/상층, 보스전) 구역(Sector) 체크포인트 및 씬 전환 컨트롤러.
+    /// - 각 구역의 적을 모두 처치해야 다음 구역 경계(또는 스테이지 출구)가 개방됩니다.
+    /// - 사망 또는 R 재시작 시 현재 진행 중인 구역의 체크포인트에서 시작하며, 이미 클리어한 이전 구역의 적은 부활하지 않습니다.
+    /// </summary>
+    public class StageSectorManager : MonoBehaviour
+    {
+        private static StageSectorManager instance;
+        public static StageSectorManager Instance
+        {
+            get
+            {
+                if (instance == null)
+                {
+                    instance = UnityEngine.Object.FindFirstObjectByType<StageSectorManager>();
+                }
+                return instance;
+            }
+            private set => instance = value;
+        }
+
+        [Header("Stage Info & Progression")]
+        [SerializeField] private string stageDisplayTitle = "STAGE 1 - SLUM OUTSKIRTS";
+        [SerializeField] private string nextSceneName = "";
+        [SerializeField] private bool isBossStage = false;
+        [SerializeField] private bool useCameraStageBounds = true;
+        [SerializeField] private Vector2 stageCameraBoundsMin = new Vector2(-10f, -4f);
+        [SerializeField] private Vector2 stageCameraBoundsMax = new Vector2(120f, 24f);
+
+        [Header("Exit Zone (Unlocked when all sectors cleared)")]
+        [SerializeField] private Vector2 exitZoneCenter = new Vector2(105f, 1.5f);
+        [SerializeField] private Vector2 exitZoneSize = new Vector2(3.5f, 5.0f);
+        [SerializeField] private SpriteRenderer[] exitStatusRenderers;
+
+        [Header("Sectors (Sequential Checkpoints)")]
+        [SerializeField] private List<StageSectorDefinition> sectors = new List<StageSectorDefinition>();
+
+        private int activeSectorIndex = 0;
+        private bool stageAllCleared = false;
+        private bool bossDefeated = false;
+        private bool isTransitioningScene = false;
+        private float stageBannerTimer = 3.2f;
+        private float sectorClearBannerTimer = 0f;
+        private string activeBannerText = "";
+
+        private PlayerMovement playerMovement;
+        private static readonly Color LockedColor = new Color(1.0f, 0.22f, 0.20f, 0.95f);
+        private static readonly Color UnlockedColor = new Color(0.20f, 1.0f, 0.48f, 0.95f);
+
+        public int ActiveSectorIndex => activeSectorIndex;
+        public bool IsStageAllCleared => stageAllCleared;
+        public IReadOnlyList<StageSectorDefinition> Sectors => sectors;
+
+        public static bool IsPositionUnlocked(Vector2 worldPos)
+        {
+            if (instance == null || !instance.isActiveAndEnabled || instance.sectors == null || instance.sectors.Count == 0)
+            {
+                return true;
+            }
+
+            int idx = instance.FindSectorIndexForPosition(worldPos);
+            if (idx < 0) return true;
+            return idx <= instance.activeSectorIndex;
+        }
+
+        private void Awake()
+        {
+            if (instance != null && instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            instance = this;
+            EnemyBase.InvalidateSceneNavCaches();
+        }
+
+        private void OnEnable()
+        {
+            EnemyBase.OnEnemyDiedGlobal += HandleEnemyDied;
+            BossSecurityRobot.OnBossDiedGlobal += HandleBossDied;
+        }
+
+        private void OnDisable()
+        {
+            EnemyBase.OnEnemyDiedGlobal -= HandleEnemyDied;
+            BossSecurityRobot.OnBossDiedGlobal -= HandleBossDied;
+        }
+
+        private void OnDestroy()
+        {
+            if (instance == this)
+            {
+                instance = null;
+            }
+        }
+
+        private void Start()
+        {
+            InitializeSectorsAndEnemies();
+        }
+
+        public void ConfigureStage(
+            string title,
+            string nextScene,
+            bool bossStage,
+            Vector2 camMin,
+            Vector2 camMax,
+            Vector2 exitCenter,
+            Vector2 exitSize,
+            List<StageSectorDefinition> sectorDefs,
+            SpriteRenderer[] exitRenderers = null)
+        {
+            stageDisplayTitle = title;
+            nextSceneName = nextScene;
+            isBossStage = bossStage;
+            useCameraStageBounds = !bossStage;
+            stageCameraBoundsMin = camMin;
+            stageCameraBoundsMax = camMax;
+            exitZoneCenter = exitCenter;
+            exitZoneSize = exitSize;
+            sectors = sectorDefs ?? new List<StageSectorDefinition>();
+            exitStatusRenderers = exitRenderers;
+        }
+
+        public void InitializeSectorsAndEnemies()
+        {
+            if (playerMovement == null)
+            {
+                playerMovement = UnityEngine.Object.FindFirstObjectByType<PlayerMovement>();
+            }
+
+            for (int i = 0; i < sectors.Count; i++)
+            {
+                var s = sectors[i];
+                s.sectorEnemies.Clear();
+                s.isCleared = false;
+                if (s.barrierVisualTransform != null && !s.initialPosCached)
+                {
+                    s.initialBarrierLocalPos = s.barrierVisualTransform.localPosition;
+                    s.initialPosCached = true;
+                }
+            }
+
+            EnemyBase[] allEnemies = UnityEngine.Object.FindObjectsByType<EnemyBase>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < allEnemies.Length; i++)
+            {
+                EnemyBase e = allEnemies[i];
+                if (e == null) continue;
+                int sectorIdx = FindSectorIndexForPosition(e.transform.position);
+                if (sectorIdx >= 0 && sectorIdx < sectors.Count)
+                {
+                    sectors[sectorIdx].sectorEnemies.Add(e);
+                }
+            }
+
+            activeSectorIndex = 0;
+            stageAllCleared = false;
+            bossDefeated = false;
+
+            if (sectors.Count > 0 && playerMovement != null)
+            {
+                playerMovement.SetSpawnPosition(sectors[0].checkpointSpawnPosition);
+            }
+
+            if (useCameraStageBounds && !isBossStage && CameraFollow.Instance != null)
+            {
+                CameraFollow.Instance.SetBounds(true, stageCameraBoundsMin, stageCameraBoundsMax);
+            }
+
+            RefreshSectorLocksAndAdvanceIfEmpty();
+            LockdownDoor.BumpUnlockVersion();
+        }
+
+        public int FindSectorIndexForPosition(Vector2 pos)
+        {
+            if (sectors == null || sectors.Count == 0) return -1;
+
+            for (int i = 0; i < sectors.Count; i++)
+            {
+                var s = sectors[i];
+                if (pos.x >= s.boundsMin.x && pos.x <= s.boundsMax.x &&
+                    pos.y >= s.boundsMin.y && pos.y <= s.boundsMax.y)
+                {
+                    return i;
+                }
+            }
+
+            // Fallback: closest sector center
+            int bestIdx = 0;
+            float bestDist = float.MaxValue;
+            for (int i = 0; i < sectors.Count; i++)
+            {
+                Vector2 center = (sectors[i].boundsMin + sectors[i].boundsMax) * 0.5f;
+                float d = (pos - center).sqrMagnitude;
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    bestIdx = i;
+                }
+            }
+            return bestIdx;
+        }
+
+        private void HandleEnemyDied(EnemyBase deadEnemy)
+        {
+            RefreshSectorLocksAndAdvanceIfEmpty();
+        }
+
+        private void HandleBossDied()
+        {
+            bossDefeated = true;
+            stageAllCleared = true;
+            UpdateExitStatusVisuals(true);
+            activeBannerText = "★ 시제품 보안 로봇 파괴 완료! (MISSION COMPLETE) ★\n[R] 보스전 재도전   |   [1] 1스테이지(슬럼가 초반)부터 다시 시작";
+            sectorClearBannerTimer = 999f;
+        }
+
+        private void RefreshSectorLocksAndAdvanceIfEmpty()
+        {
+            if (isBossStage)
+            {
+                return;
+            }
+
+            if (sectors == null || sectors.Count == 0)
+            {
+                stageAllCleared = true;
+                UpdateExitStatusVisuals(true);
+                return;
+            }
+
+            bool anySectorUnlockedThisCall = false;
+
+            for (int i = 0; i < sectors.Count; i++)
+            {
+                var s = sectors[i];
+                bool allDead = true;
+                for (int j = 0; j < s.sectorEnemies.Count; j++)
+                {
+                    EnemyBase e = s.sectorEnemies[j];
+                    if (e != null && e.gameObject.activeInHierarchy && !e.IsDead)
+                    {
+                        allDead = false;
+                        break;
+                    }
+                }
+
+                if (allDead && !s.isCleared && i <= activeSectorIndex)
+                {
+                    s.isCleared = true;
+                    anySectorUnlockedThisCall = true;
+                    SetSectorBarrierLocked(s, false);
+
+                    if (i + 1 < sectors.Count)
+                    {
+                        activeSectorIndex = i + 1;
+                        if (playerMovement != null)
+                        {
+                            playerMovement.SetSpawnPosition(sectors[activeSectorIndex].checkpointSpawnPosition);
+                        }
+                        activeBannerText = $"[{s.sectorName}] 클리어! → 다음 구역 개방 & 체크포인트 갱신";
+                        sectorClearBannerTimer = 2.6f;
+                    }
+                    else
+                    {
+                        stageAllCleared = true;
+                        UpdateExitStatusVisuals(true);
+                        activeBannerText = string.IsNullOrEmpty(nextSceneName)
+                            ? "모든 구역 클리어!"
+                            : $"★ 스테이지 적 전멸! 출구로 이동하세요 ★";
+                        sectorClearBannerTimer = 4.0f;
+                    }
+                }
+                else
+                {
+                    SetSectorBarrierLocked(s, !s.isCleared);
+                }
+            }
+
+            if (!stageAllCleared)
+            {
+                UpdateExitStatusVisuals(false);
+            }
+
+            if (anySectorUnlockedThisCall)
+            {
+                LockdownDoor.BumpUnlockVersion();
+            }
+        }
+
+        private void SetSectorBarrierLocked(StageSectorDefinition s, bool locked)
+        {
+            if (s.barrierCollider != null)
+            {
+                s.barrierCollider.enabled = locked;
+            }
+
+            if (s.barrierVisualTransform != null && s.initialPosCached)
+            {
+                Vector3 offset = s.slideVertical
+                    ? new Vector3(0f, locked ? 0f : s.openSlideOffset, 0f)
+                    : new Vector3(locked ? 0f : s.openSlideOffset, 0f, 0f);
+                s.barrierVisualTransform.localPosition = s.initialBarrierLocalPos + offset;
+            }
+
+            if (s.barrierStatusRenderers != null)
+            {
+                Color c = locked ? LockedColor : UnlockedColor;
+                for (int i = 0; i < s.barrierStatusRenderers.Length; i++)
+                {
+                    if (s.barrierStatusRenderers[i] != null)
+                    {
+                        s.barrierStatusRenderers[i].color = c;
+                    }
+                }
+            }
+        }
+
+        private void UpdateExitStatusVisuals(bool unlocked)
+        {
+            if (exitStatusRenderers == null) return;
+            Color c = unlocked ? UnlockedColor : LockedColor;
+            for (int i = 0; i < exitStatusRenderers.Length; i++)
+            {
+                if (exitStatusRenderers[i] != null)
+                {
+                    exitStatusRenderers[i].color = c;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 현재 활성 구역(ActiveSectorIndex) 기준으로 플레이어와 현재/이후 구역 적들만 리셋합니다.
+        /// 이미 클리어한 이전 구역(i < activeSectorIndex)은 클리어 상태와 열려 있는 경계를 유지합니다.
+        /// </summary>
+        public void ResetActiveSectorOnly()
+        {
+            if (playerMovement == null)
+            {
+                playerMovement = UnityEngine.Object.FindFirstObjectByType<PlayerMovement>();
+            }
+
+            if (sectors != null && sectors.Count > 0)
+            {
+                int clampedIdx = Mathf.Clamp(activeSectorIndex, 0, sectors.Count - 1);
+                if (playerMovement != null)
+                {
+                    playerMovement.SetSpawnPosition(sectors[clampedIdx].checkpointSpawnPosition);
+                    playerMovement.ResetToSpawn();
+                }
+
+                // If player had already cleared all sectors and died somehow, reset the last sector
+                if (stageAllCleared && !isBossStage)
+                {
+                    stageAllCleared = false;
+                    sectors[clampedIdx].isCleared = false;
+                }
+
+                for (int i = 0; i < sectors.Count; i++)
+                {
+                    var s = sectors[i];
+                    if (i < clampedIdx && s.isCleared)
+                    {
+                        // Keep cleared sector enemies dead/inactive and barrier open
+                        SetSectorBarrierLocked(s, false);
+                        continue;
+                    }
+
+                    s.isCleared = false;
+                    for (int j = 0; j < s.sectorEnemies.Count; j++)
+                    {
+                        EnemyBase e = s.sectorEnemies[j];
+                        if (e == null) continue;
+                        if (!e.gameObject.activeSelf) e.gameObject.SetActive(true);
+                        e.ResetEnemy();
+                    }
+                    SetSectorBarrierLocked(s, s.sectorEnemies.Count > 0);
+                }
+
+                UpdateExitStatusVisuals(stageAllCleared);
+            }
+            else if (playerMovement != null)
+            {
+                playerMovement.ResetToSpawn();
+            }
+
+            if (isBossStage)
+            {
+                bossDefeated = false;
+                stageAllCleared = false;
+                sectorClearBannerTimer = 0f;
+
+                var enc = BossRoomEncounterController.Instance != null
+                    ? BossRoomEncounterController.Instance
+                    : UnityEngine.Object.FindFirstObjectByType<BossRoomEncounterController>();
+                if (enc != null)
+                {
+                    enc.ResetEncounter();
+                }
+                else
+                {
+                    var boss = UnityEngine.Object.FindFirstObjectByType<BossSecurityRobot>();
+                    if (boss != null) boss.ResetBoss();
+                }
+            }
+
+            if (useCameraStageBounds && !isBossStage && CameraFollow.Instance != null)
+            {
+                CameraFollow.Instance.SetBounds(true, stageCameraBoundsMin, stageCameraBoundsMax);
+            }
+
+            LockdownDoor.BumpUnlockVersion();
+        }
+
+        private void Update()
+        {
+            if (stageBannerTimer > 0f)
+            {
+                stageBannerTimer -= Time.unscaledDeltaTime;
+            }
+            if (sectorClearBannerTimer > 0f && !bossDefeated)
+            {
+                sectorClearBannerTimer -= Time.unscaledDeltaTime;
+            }
+
+            if (bossDefeated && Keyboard.current != null && Keyboard.current.digit1Key.wasPressedThisFrame)
+            {
+                LoadNextSceneByName("01_Slum_Early");
+                return;
+            }
+
+            if (isBossStage || !stageAllCleared || isTransitioningScene || string.IsNullOrEmpty(nextSceneName))
+            {
+                return;
+            }
+
+            if (playerMovement == null)
+            {
+                playerMovement = UnityEngine.Object.FindFirstObjectByType<PlayerMovement>();
+                if (playerMovement == null) return;
+            }
+
+            Vector2 pPos = playerMovement.transform.position;
+            Vector2 half = exitZoneSize * 0.5f;
+            if (Mathf.Abs(pPos.x - exitZoneCenter.x) <= half.x &&
+                Mathf.Abs(pPos.y - exitZoneCenter.y) <= half.y)
+            {
+                LoadNextSceneByName(nextSceneName);
+            }
+        }
+
+        public void LoadNextSceneByName(string targetScene)
+        {
+            if (isTransitioningScene || string.IsNullOrEmpty(targetScene)) return;
+            isTransitioningScene = true;
+            Time.timeScale = 1.0f;
+            Projectile.DespawnAll();
+            BossShockwave.DespawnAll();
+            EnemyBase.InvalidateSceneNavCaches();
+            Debug.Log($"[StageSectorManager] 다음 스테이지 씬으로 이동: {targetScene}");
+            SceneManager.LoadScene(targetScene);
+        }
+
+        private void OnGUI()
+        {
+            GUIStyle boxStyle = new GUIStyle(GUI.skin.box)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 16,
+                fontStyle = FontStyle.Bold
+            };
+            boxStyle.normal.textColor = new Color(0.95f, 0.96f, 0.98f, 1f);
+
+            // Top-left minimal HUD: Current Stage & Sector / Remaining Enemies
+            int aliveInSector = 0;
+            string currentSectorLabel = isBossStage ? "BOSS HANGAR" : "";
+            if (!isBossStage && sectors != null && activeSectorIndex >= 0 && activeSectorIndex < sectors.Count)
+            {
+                var s = sectors[activeSectorIndex];
+                currentSectorLabel = s.sectorName;
+                for (int i = 0; i < s.sectorEnemies.Count; i++)
+                {
+                    if (s.sectorEnemies[i] != null && s.sectorEnemies[i].gameObject.activeInHierarchy && !s.sectorEnemies[i].IsDead)
+                    {
+                        aliveInSector++;
+                    }
+                }
+            }
+
+            string hudText = isBossStage
+                ? $"{stageDisplayTitle}  |  {(bossDefeated ? "CLEAR!" : "PROTOTYPE ACTIVE")}"
+                : $"{stageDisplayTitle}  |  {currentSectorLabel}  |  {(stageAllCleared ? "출구 개방됨 (EXIT OPEN)" : $"남은 적: {aliveInSector}")}";
+
+            GUI.color = new Color(0.06f, 0.08f, 0.12f, 0.78f);
+            GUI.Box(new Rect(16f, 14f, 470f, 32f), "");
+            GUI.color = stageAllCleared ? new Color(0.35f, 1f, 0.58f, 1f) : new Color(0.92f, 0.95f, 1f, 1f);
+            GUIStyle hudStyle = new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.MiddleLeft,
+                fontSize = 14,
+                fontStyle = FontStyle.Bold
+            };
+            hudStyle.normal.textColor = GUI.color;
+            GUI.Label(new Rect(28f, 14f, 450f, 32f), hudText, hudStyle);
+            GUI.color = Color.white;
+
+            if (sectorClearBannerTimer > 0f && !string.IsNullOrEmpty(activeBannerText))
+            {
+                float w = 640f;
+                float h = bossDefeated ? 64f : 42f;
+                Rect r = new Rect((Screen.width - w) * 0.5f, 64f, w, h);
+                GUI.color = new Color(0.05f, 0.08f, 0.12f, 0.86f);
+                GUI.Box(r, "");
+                GUI.color = new Color(0.35f, 1f, 0.62f, 1f);
+                boxStyle.normal.textColor = GUI.color;
+                GUI.Label(r, activeBannerText, boxStyle);
+                GUI.color = Color.white;
+            }
+            else if (stageBannerTimer > 0f)
+            {
+                float alpha = Mathf.Clamp01(stageBannerTimer);
+                float w = 480f;
+                float h = 40f;
+                Rect r = new Rect((Screen.width - w) * 0.5f, 64f, w, h);
+                GUI.color = new Color(0.06f, 0.08f, 0.12f, 0.80f * alpha);
+                GUI.Box(r, "");
+                GUI.color = new Color(0.95f, 0.92f, 0.78f, alpha);
+                boxStyle.normal.textColor = GUI.color;
+                GUI.Label(r, stageDisplayTitle, boxStyle);
+                GUI.color = Color.white;
+            }
+        }
+    }
+}

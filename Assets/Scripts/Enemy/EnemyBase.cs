@@ -18,6 +18,13 @@ namespace CROW.Enemy
         Dead
     }
 
+    public enum EnemyOutfitVariant
+    {
+        DefaultSlum = 0,
+        FactoryWorkwear = 1,
+        MilitaryUniform = 2
+    }
+
     [RequireComponent(typeof(Rigidbody2D), typeof(BoxCollider2D), typeof(KnockbackReceiver))]
     public abstract class EnemyBase : MonoBehaviour, IDamageable
     {
@@ -158,6 +165,73 @@ namespace CROW.Enemy
         [Header("Facing & Patrol Settings")]
         [SerializeField] protected float initialFacingDirection = -1f;
 
+        [Header("Stage Variant & Factory Work Settings")]
+        [SerializeField] protected EnemyOutfitVariant outfitVariant = EnemyOutfitVariant.DefaultSlum;
+        [SerializeField] protected bool workUntilPlayerDetected = false;
+        protected bool hasAwakenedFromWork = false;
+        private float workSparkTimer = 0.25f;
+
+        public EnemyOutfitVariant OutfitVariant => outfitVariant;
+        public bool WorkUntilPlayerDetected => workUntilPlayerDetected;
+        public bool IsWorkingIdle => workUntilPlayerDetected && !hasAwakenedFromWork && !IsDead;
+
+        public static void InvalidateSceneNavCaches()
+        {
+            s_NavMeshBuilt = false;
+            s_NavNodes = null;
+            s_NavLinks = null;
+            s_AllSceneOneWays = null;
+        }
+
+        public void ConfigureStageRole(EnemyOutfitVariant variant, bool workingMode, float facingDir = -1f)
+        {
+            outfitVariant = variant;
+            workUntilPlayerDetected = workingMode;
+            hasAwakenedFromWork = false;
+            initialFacingDirection = facingDir >= 0f ? 1f : -1f;
+            SetFacing(initialFacingDirection);
+            var vf = GetComponent<EnemyVisualFeedback>();
+            if (vf != null)
+            {
+                vf.ApplyOutfitVariant(variant);
+            }
+        }
+
+        protected void WakeFromWorkIfNeeded()
+        {
+            if (workUntilPlayerDetected && !hasAwakenedFromWork)
+            {
+                hasAwakenedFromWork = true;
+                Hitbox.SpawnSparkEffect((Vector2)transform.position + new Vector2(0f, 1.55f), new Color(1f, 0.85f, 0.2f, 1f), 0.55f, 0.16f);
+            }
+        }
+
+        protected bool TryTickWorkingIdle(out float velocityX)
+        {
+            if (!IsWorkingIdle)
+            {
+                velocityX = 0f;
+                return false;
+            }
+
+            velocityX = 0f;
+            SetFacing(initialFacingDirection);
+            SetState(EnemyState.Idle);
+
+            workSparkTimer -= Time.deltaTime;
+            if (workSparkTimer <= 0f)
+            {
+                workSparkTimer = UnityEngine.Random.Range(0.45f, 1.05f);
+                Vector2 sparkPos = (Vector2)transform.position + new Vector2(FacingDirection * 0.46f, UnityEngine.Random.Range(0.55f, 0.82f));
+                Color weldCol = UnityEngine.Random.value > 0.35f
+                    ? new Color(1f, 0.78f, 0.22f, 1f)
+                    : new Color(0.45f, 0.88f, 1f, 1f);
+                Hitbox.SpawnSparkEffect(sparkPos, weldCol, UnityEngine.Random.Range(0.24f, 0.38f), 0.09f);
+            }
+
+            return true;
+        }
+
         private EnemyState currentState = EnemyState.Idle;
         private float facingDirection = -1f;
         private int cachedUnlockVersion = -1;
@@ -187,7 +261,8 @@ namespace CROW.Enemy
             if (cachedUnlockVersion != ver)
             {
                 cachedUnlockVersion = ver;
-                cachedFloorUnlocked = CROW.Environment.LockdownDoor.IsFloorUnlocked(transform.position.y);
+                cachedFloorUnlocked = CROW.Environment.LockdownDoor.IsFloorUnlocked(transform.position.y)
+                                      && CROW.Environment.StageSectorManager.IsPositionUnlocked(transform.position);
             }
             return cachedFloorUnlocked;
         }
@@ -222,6 +297,7 @@ namespace CROW.Enemy
 
             if (seesPlayer)
             {
+                WakeFromWorkIfNeeded();
                 targetMemoryTimer = targetMemoryDuration;
                 if (playerTransform != null) lastKnownPlayerPosition = playerTransform.position;
                 return true;
@@ -229,6 +305,7 @@ namespace CROW.Enemy
 
             if (targetMemoryTimer > 0f)
             {
+                WakeFromWorkIfNeeded();
                 targetMemoryTimer -= Time.deltaTime;
                 return true;
             }
@@ -318,14 +395,27 @@ namespace CROW.Enemy
         {
             if (IsDead || !gameObject.activeInHierarchy) return;
             if (!CROW.Environment.LockdownDoor.IsFloorUnlocked(transform.position.y)) return;
+            if (!CROW.Environment.StageSectorManager.IsPositionUnlocked(transform.position)) return;
 
-            int enemySector = Mathf.FloorToInt((transform.position.y + 0.8f) / 9.60f) + 1;
-            int originSector = Mathf.FloorToInt((origin.y + 0.8f) / 9.60f) + 1;
-            if (enemySector != originSector) return;
+            var sectorMgr = CROW.Environment.StageSectorManager.Instance;
+            if (sectorMgr != null && sectorMgr.Sectors != null && sectorMgr.Sectors.Count > 0)
+            {
+                if (sectorMgr.FindSectorIndexForPosition(transform.position) != sectorMgr.FindSectorIndexForPosition(origin))
+                {
+                    return;
+                }
+            }
+            else
+            {
+                int enemySector = Mathf.FloorToInt((transform.position.y + 0.8f) / 9.60f) + 1;
+                int originSector = Mathf.FloorToInt((origin.y + 0.8f) / 9.60f) + 1;
+                if (enemySector != originSector) return;
+            }
 
             float distSqr = ((Vector2)transform.position - origin).sqrMagnitude;
             if (distSqr <= radius * radius)
             {
+                WakeFromWorkIfNeeded();
                 targetMemoryTimer = Mathf.Max(targetMemoryTimer, 4.0f);
                 if (playerTransform != null) lastKnownPlayerPosition = playerTransform.position;
                 if (currentState == EnemyState.Idle || currentState == EnemyState.Patrol)
@@ -444,8 +534,8 @@ namespace CROW.Enemy
                 if (CROW.Environment.StairPlatform.IsStairCollider(c) || c.GetComponent<CROW.Environment.StairPlatform>() != null) continue;
 
                 Bounds b = c.bounds;
-                // 천장(Y >= 70.0m 또는 Ceiling 오브젝트), 방폭문(Lockdown_) 및 수직 벽면(높이 > 2.0m & 폭 < 1.8m) 제외
-                if (b.max.y >= 70.0f || c.gameObject.name.Contains("Ceiling") || c.gameObject.name.StartsWith("Lockdown_")) continue;
+                // 천장(Y >= 110.0m 또는 Ceiling 오브젝트), 방폭문(Lockdown_) 및 수직 벽면(높이 > 2.0m & 폭 < 1.8m) 제외
+                if (b.max.y >= 110.0f || c.gameObject.name.Contains("Ceiling") || c.gameObject.name.StartsWith("Lockdown_")) continue;
                 if (b.size.y > 2.0f && b.size.x < 1.8f) continue;
 
                 // 타워 구역(X < 101.5m)에서는 방폭문/계단실 영역 진입을 막되, 1층(Y < 4.0m)은 시작 지점(Wall_Left)까지 추격 허용
@@ -1957,9 +2047,11 @@ namespace CROW.Enemy
             int enemyNode = GetNodeForActor(enemyPos, ref lastEnemyNodeId);
 
             // 4. 플레이어가 계단에 있는 경우: 동일 복층 구역(Sector) 계단일 때만 위치 기준으로 계단 진입점 추적
-            int enemyMainFloor = Mathf.FloorToInt((enemyPos.y + 0.8f) / 9.60f) + 1;
-            int playerMainFloor = Mathf.FloorToInt((playerPos.y + 0.8f) / 9.60f) + 1;
-            if (playerOnStair && playerStair != null && playerStair.StairCollider != null && enemyMainFloor == playerMainFloor)
+            var sectorMgr = CROW.Environment.StageSectorManager.Instance;
+            bool sameNavigationSector = (sectorMgr != null && sectorMgr.Sectors != null && sectorMgr.Sectors.Count > 0)
+                ? sectorMgr.FindSectorIndexForPosition(enemyPos) == sectorMgr.FindSectorIndexForPosition(playerPos)
+                : (Mathf.FloorToInt((enemyPos.y + 0.8f) / 9.60f) + 1) == (Mathf.FloorToInt((playerPos.y + 0.8f) / 9.60f) + 1);
+            if (playerOnStair && playerStair != null && playerStair.StairCollider != null && sameNavigationSector)
             {
                 Bounds sb = playerStair.StairCollider.bounds;
                 float bottomX = playerStair.BottomEntryX;
@@ -2326,11 +2418,22 @@ namespace CROW.Enemy
             if (playerTransform == null) return false;
             if (!IsFloorUnlockedCached()) return false;
 
-            if ((transform.position.x < 101.5f) != (playerTransform.position.x < 101.5f)) return false;
+            var sectorMgr = CROW.Environment.StageSectorManager.Instance;
+            if (sectorMgr != null && sectorMgr.Sectors != null && sectorMgr.Sectors.Count > 0)
+            {
+                if (sectorMgr.FindSectorIndexForPosition(transform.position) != sectorMgr.FindSectorIndexForPosition(playerTransform.position))
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                if ((transform.position.x < 101.5f) != (playerTransform.position.x < 101.5f)) return false;
 
-            int enemySector = Mathf.FloorToInt((transform.position.y + 0.8f) / 9.60f) + 1;
-            int playerSector = Mathf.FloorToInt((playerTransform.position.y + 0.8f) / 9.60f) + 1;
-            if (enemySector != playerSector) return false;
+                int enemySector = Mathf.FloorToInt((transform.position.y + 0.8f) / 9.60f) + 1;
+                int playerSector = Mathf.FloorToInt((playerTransform.position.y + 0.8f) / 9.60f) + 1;
+                if (enemySector != playerSector) return false;
+            }
 
             float dx = playerTransform.position.x - transform.position.x;
             float dy = Mathf.Abs(playerTransform.position.y - transform.position.y);
@@ -2442,6 +2545,8 @@ namespace CROW.Enemy
             lastEnemyNodeId = -1;
             lastPlayerNodeId = -1;
             targetMemoryTimer = 0f;
+            hasAwakenedFromWork = false;
+            workSparkTimer = 0.25f;
             isJumping = false;
             jumpCooldownTimer = 0f;
             hasJumpTarget = false;

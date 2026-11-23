@@ -132,7 +132,17 @@ namespace CROW.Boss
 
         private void OnTriggerEnter2D(Collider2D other)
         {
-            if (encounterStarted || encounterCompleted) return;
+            TryTriggerEncounter(other);
+        }
+
+        private void OnTriggerStay2D(Collider2D other)
+        {
+            TryTriggerEncounter(other);
+        }
+
+        private void TryTriggerEncounter(Collider2D other)
+        {
+            if (encounterStarted || encounterCompleted || other == null) return;
 
             if (other.CompareTag("Player") || other.GetComponentInParent<PlayerMovement>() != null)
             {

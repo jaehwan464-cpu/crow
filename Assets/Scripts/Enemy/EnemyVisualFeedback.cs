@@ -76,6 +76,18 @@ namespace CROW.Enemy
 
         private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
         private static readonly int LegacyColorProp = Shader.PropertyToID("_Color");
+        private static readonly int OutfitModeProp = Shader.PropertyToID("_OutfitMode");
+        private static Material s_SharedOutfitMaterial;
+        private static Sprite s_HardHatSprite;
+        private static Sprite s_MilitaryHelmetSprite;
+
+        private SpriteRenderer headgearRenderer;
+        private EnemyOutfitVariant activeOutfitVariant = EnemyOutfitVariant.DefaultSlum;
+        private bool headgearDetached;
+        private Vector3 headgearDetachedLocalPos;
+        private Vector2 headgearDetachedVel;
+        private float headgearDetachedAngle;
+        private float headgearWorkBobPhase;
         private static readonly int MoveStateHash = Animator.StringToHash("MoveState");
         private static readonly int CancelAttackHash = Animator.StringToHash("CancelAttack");
         private static readonly int WindupStateHash = Animator.StringToHash("Enemy_Knife_Windup");
@@ -101,6 +113,10 @@ namespace CROW.Enemy
             CacheRestingPose();
             ApplyFacingFlip(enemyBase != null ? enemyBase.FacingDirection : -1f);
             ApplyIdleVisuals();
+            if (enemyBase != null)
+            {
+                ApplyOutfitVariant(enemyBase.OutfitVariant);
+            }
         }
 
         private void OnValidate()
@@ -317,6 +333,8 @@ namespace CROW.Enemy
             {
                 UpdatePistolAimLaser(state);
             }
+
+            UpdateOutfitHeadgear(state);
 
             if (visualRoot != null && spriteRenderer == null && state != EnemyState.Groggy && state != EnemyState.Dead)
             {
@@ -674,8 +692,252 @@ namespace CROW.Enemy
             }
             EnsureVisualVisible();
             ApplyIdleVisuals();
+            if (enemyBase != null)
+            {
+                ApplyOutfitVariant(enemyBase.OutfitVariant);
+            }
             ApplyFacingFlip(enemyBase != null ? enemyBase.FacingDirection : -1f);
             if (enemyBase != null) UpdateSpriteAnimationState(enemyBase.CurrentState);
+        }
+
+        public void ApplyOutfitVariant(EnemyOutfitVariant variant)
+        {
+            activeOutfitVariant = variant;
+            headgearDetached = false;
+            headgearDetachedAngle = 0f;
+
+            // Only apply outfit swap to the 3 base enemy archetypes (Knife, Baton, Pistol)
+            bool isBaseThree = (weaponStyle == EnemyWeaponStyle.Knife ||
+                                weaponStyle == EnemyWeaponStyle.Baton ||
+                                weaponStyle == EnemyWeaponStyle.Pistol);
+
+            if (spriteRenderer == null)
+            {
+                AutoBindReferences();
+            }
+
+            if (spriteRenderer != null && isBaseThree)
+            {
+                if (variant != EnemyOutfitVariant.DefaultSlum)
+                {
+                    if (s_SharedOutfitMaterial == null)
+                    {
+                        Shader sh = Shader.Find("Crow/2D/Sprite-Lit-EnemyOutfit");
+                        if (sh != null)
+                        {
+                            s_SharedOutfitMaterial = new Material(sh) { name = "M_EnemyOutfitSwap_Runtime" };
+                        }
+                    }
+                    if (s_SharedOutfitMaterial != null)
+                    {
+                        spriteRenderer.sharedMaterial = s_SharedOutfitMaterial;
+                    }
+                }
+
+                if (propBlock == null) propBlock = new MaterialPropertyBlock();
+                spriteRenderer.GetPropertyBlock(propBlock);
+                propBlock.SetFloat(OutfitModeProp, isBaseThree ? (float)variant : 0f);
+                spriteRenderer.SetPropertyBlock(propBlock);
+
+                EnsureHeadgearRenderer();
+                if (headgearRenderer != null)
+                {
+                    if (variant == EnemyOutfitVariant.FactoryWorkwear)
+                    {
+                        headgearRenderer.sprite = GetOrCreateHeadgearSprite(true);
+                        headgearRenderer.gameObject.SetActive(true);
+                        headgearRenderer.transform.localRotation = Quaternion.identity;
+                    }
+                    else if (variant == EnemyOutfitVariant.MilitaryUniform)
+                    {
+                        headgearRenderer.sprite = GetOrCreateHeadgearSprite(false);
+                        headgearRenderer.gameObject.SetActive(true);
+                        headgearRenderer.transform.localRotation = Quaternion.identity;
+                    }
+                    else
+                    {
+                        headgearRenderer.gameObject.SetActive(false);
+                    }
+                }
+            }
+            else if (headgearRenderer != null)
+            {
+                headgearRenderer.gameObject.SetActive(false);
+            }
+        }
+
+        private void EnsureHeadgearRenderer()
+        {
+            if (headgearRenderer != null || spriteRenderer == null) return;
+
+            Transform existing = spriteRenderer.transform.Find("OutfitHeadgear");
+            GameObject hgObj = existing != null ? existing.gameObject : new GameObject("OutfitHeadgear");
+            if (hgObj.transform.parent != spriteRenderer.transform)
+            {
+                hgObj.transform.SetParent(spriteRenderer.transform, false);
+            }
+            hgObj.transform.localScale = Vector3.one;
+            headgearRenderer = hgObj.GetComponent<SpriteRenderer>();
+            if (headgearRenderer == null)
+            {
+                headgearRenderer = hgObj.AddComponent<SpriteRenderer>();
+            }
+            headgearRenderer.sortingLayerID = spriteRenderer.sortingLayerID;
+            headgearRenderer.sortingOrder = spriteIdleSortingOrder + 2;
+        }
+
+        private void UpdateOutfitHeadgear(EnemyState state)
+        {
+            if (enemyBase != null && enemyBase.OutfitVariant != activeOutfitVariant)
+            {
+                ApplyOutfitVariant(enemyBase.OutfitVariant);
+            }
+
+            if (headgearRenderer == null || !headgearRenderer.gameObject.activeSelf || spriteRenderer == null) return;
+
+            headgearRenderer.enabled = spriteRenderer.enabled;
+            headgearRenderer.sortingOrder = spriteRenderer.sortingOrder + 2;
+
+            if (state == EnemyState.Dead)
+            {
+                if (!headgearDetached)
+                {
+                    headgearDetached = true;
+                    headgearDetachedLocalPos = headgearRenderer.transform.localPosition;
+                    headgearDetachedVel = new Vector2(-0.85f, 2.6f);
+                    headgearDetachedAngle = 0f;
+                }
+
+                float dt = Time.deltaTime;
+                headgearDetachedVel.y -= 9.8f * dt;
+                headgearDetachedLocalPos += (Vector3)(headgearDetachedVel * dt);
+                float floorLocalY = 0.08f;
+                if (headgearDetachedLocalPos.y < floorLocalY)
+                {
+                    headgearDetachedLocalPos.y = floorLocalY;
+                    headgearDetachedVel = Vector2.zero;
+                }
+                else
+                {
+                    headgearDetachedAngle += 420f * dt;
+                }
+
+                headgearRenderer.transform.localPosition = headgearDetachedLocalPos;
+                headgearRenderer.transform.localRotation = Quaternion.Euler(0f, 0f, headgearDetachedAngle);
+                return;
+            }
+
+            if (headgearDetached)
+            {
+                headgearDetached = false;
+                headgearRenderer.transform.localRotation = Quaternion.identity;
+            }
+
+            float headY = 1.18f;
+            if (spriteRenderer.sprite != null)
+            {
+                Bounds b = spriteRenderer.sprite.bounds;
+                headY = b.max.y - 0.16f;
+            }
+
+            float bobY = 0f;
+            float offsetX = 0.01f;
+            if (enemyBase != null && enemyBase.IsWorkingIdle)
+            {
+                headgearWorkBobPhase += Time.deltaTime * 5.5f;
+                bobY = Mathf.Sin(headgearWorkBobPhase) * 0.025f;
+                offsetX = 0.03f;
+                if (visualRoot != null)
+                {
+                    float workTilt = Mathf.Sin(headgearWorkBobPhase) * 3.2f;
+                    visualRoot.localRotation = Quaternion.Euler(0f, 0f, -workTilt);
+                }
+            }
+            else if (enemyBase != null && Mathf.Abs(enemyBase.LinearVelocityX) > 0.2f)
+            {
+                bobY = Mathf.Abs(Mathf.Sin(Time.time * 14f)) * 0.025f;
+            }
+
+            headgearRenderer.transform.localPosition = new Vector3(offsetX, headY + bobY, -0.02f);
+        }
+
+        private static Sprite GetOrCreateHeadgearSprite(bool isHardHat)
+        {
+            if (isHardHat && s_HardHatSprite != null) return s_HardHatSprite;
+            if (!isHardHat && s_MilitaryHelmetSprite != null) return s_MilitaryHelmetSprite;
+
+            const int w = 16;
+            const int h = 10;
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp,
+                name = isHardHat ? "Tex_HardHat_16x10" : "Tex_MilitaryHelmet_16x10"
+            };
+
+            Color32 clear = new Color32(0, 0, 0, 0);
+            Color32 outline = new Color32(20, 18, 22, 255);
+            Color32 mainDark = isHardHat ? new Color32(204, 142, 18, 255) : new Color32(42, 54, 38, 255);
+            Color32 mainMid = isHardHat ? new Color32(245, 192, 34, 255) : new Color32(64, 80, 56, 255);
+            Color32 mainBright = isHardHat ? new Color32(255, 232, 96, 255) : new Color32(92, 110, 80, 255);
+            Color32 bandCol = isHardHat ? new Color32(235, 95, 24, 255) : new Color32(30, 34, 32, 255);
+            Color32 goggleCol = isHardHat ? new Color32(250, 245, 210, 255) : new Color32(185, 48, 44, 255);
+
+            Color32[] pixels = new Color32[w * h];
+            for (int i = 0; i < pixels.Length; i++) pixels[i] = clear;
+
+            for (int y = 1; y < h - 1; y++)
+            {
+                for (int x = 2; x < w - 2; x++)
+                {
+                    // Dome shape
+                    int dx = Mathf.Abs(x - 7);
+                    if (y == 1)
+                    {
+                        // Brim (extends slightly right for front visor bill)
+                        if (x >= 2 && x <= 14)
+                        {
+                            pixels[y * w + x] = (x == 2 || x == 14) ? outline : bandCol;
+                        }
+                    }
+                    else if (y <= 7)
+                    {
+                        int maxDx = 6 - (y - 2) / 2;
+                        if (dx <= maxDx)
+                        {
+                            if (dx == maxDx || (y == 7 && dx <= maxDx))
+                            {
+                                pixels[y * w + x] = outline;
+                            }
+                            else if (y == 2)
+                            {
+                                pixels[y * w + x] = (x >= 9 && x <= 11) ? goggleCol : bandCol;
+                            }
+                            else if (y >= 5 && x <= 7)
+                            {
+                                pixels[y * w + x] = mainBright;
+                            }
+                            else if (x >= 9)
+                            {
+                                pixels[y * w + x] = mainDark;
+                            }
+                            else
+                            {
+                                pixels[y * w + x] = mainMid;
+                            }
+                        }
+                    }
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(false, false);
+
+            Sprite sp = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.2f), 32f);
+            sp.name = tex.name;
+            if (isHardHat) s_HardHatSprite = sp;
+            else s_MilitaryHelmetSprite = sp;
+            return sp;
         }
 
         private void ApplyIdleVisuals()

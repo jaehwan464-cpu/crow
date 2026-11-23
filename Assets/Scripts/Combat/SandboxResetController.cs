@@ -137,6 +137,12 @@ namespace CROW.Combat
             {
                 BindSceneReferences();
 
+                if ((bosses == null || bosses.Length == 0) && StageSectorManager.Instance != null)
+                {
+                    StageSectorManager.Instance.LoadNextSceneByName("05_Boss_Prototype");
+                    return;
+                }
+
                 // 1. HitStop 및 시간 배율 즉시 정상화
                 if (TimeController.Instance != null)
                 {
@@ -259,6 +265,29 @@ namespace CROW.Combat
                 if (playerHealth != null) playerHealth.ResetHealth();
                 if (playerDodge != null) playerDodge.ResetDodgeState();
                 if (playerAttack != null) playerAttack.ResetPlayerAttackState();
+
+                var sectorMgr = StageSectorManager.Instance;
+                if (sectorMgr != null && !sectorMgr.IsStageAllCleared && sectorMgr.Sectors != null && sectorMgr.Sectors.Count > 0)
+                {
+                    if (playerVisualFeedback != null) playerVisualFeedback.ResetVisualState();
+                    var dashSkillSector = playerMovement != null ? playerMovement.GetComponent<PlayerSkill_DashSlash>() : null;
+                    if (dashSkillSector != null) dashSkillSector.ResetSkillState();
+                    var overloadSkillSector = playerMovement != null ? playerMovement.GetComponent<PlayerSkill_Overload>() : null;
+                    if (overloadSkillSector != null) overloadSkillSector.ResetSkillState();
+
+                    sectorMgr.ResetActiveSectorOnly();
+                    Projectile.DespawnAll();
+                    BossShockwave.DespawnAll();
+
+                    if (CameraFollow.Instance != null)
+                    {
+                        CameraFollow.Instance.SnapToTarget();
+                    }
+
+                    Debug.Log($"[Sandbox] 구역 체크포인트 재시작 완료 ({reason} / Sector {sectorMgr.ActiveSectorIndex + 1})");
+                    return;
+                }
+
                 if (playerMovement != null) playerMovement.ResetToSpawn();
                 if (playerVisualFeedback != null) playerVisualFeedback.ResetVisualState();
 

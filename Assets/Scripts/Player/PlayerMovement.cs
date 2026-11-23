@@ -310,6 +310,11 @@ namespace CROW.Player
             CheckGrounded();
         }
 
+        public void SetSpawnPosition(Vector3 newSpawnPos)
+        {
+            spawnPosition = newSpawnPos;
+        }
+
         public void ResetToSpawn()
         {
             EnsureComponents();

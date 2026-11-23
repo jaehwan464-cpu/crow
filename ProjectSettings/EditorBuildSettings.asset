@@ -4,7 +4,25 @@
 EditorBuildSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 2
-  m_Scenes: []
+  m_Scenes:
+  - enabled: 1
+    path: Assets/Scenes/01_Slum_Early.unity
+    guid: 9e621de8639789c4596e82959b14dfae
+  - enabled: 1
+    path: Assets/Scenes/02_Slum_Late.unity
+    guid: a063c9f09217a8d48b54b45f6b2a6da1
+  - enabled: 1
+    path: Assets/Scenes/03_Factory_Lower.unity
+    guid: 87b007f9941ade64f99acd3707ff1e67
+  - enabled: 1
+    path: Assets/Scenes/04_Factory_Upper.unity
+    guid: 611b57182e84b8544ab760e977f3d90d
+  - enabled: 1
+    path: Assets/Scenes/05_Boss_Prototype.unity
+    guid: 69f3a4b36592a334fb9a2867a14099e3
+  - enabled: 1
+    path: Assets/Scenes/SampleScene.unity
+    guid: 8c9cfa26abfee488c85f1582747f6a02
   m_configObjects:
     com.unity.dt.app-ui: {fileID: 11400000, guid: 1b1c20d82303e4b5781c3ef50ac1449f, type: 2}
   m_UseUCBPForAssetBundles: 0

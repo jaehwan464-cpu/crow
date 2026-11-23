@@ -1026,6 +1026,8 @@ MonoBehaviour:
   jumpCooldown: 0.8
   targetMemoryDuration: 3.5
   initialFacingDirection: -1
+  outfitVariant: 0
+  workUntilPlayerDetected: 0
   fireInterval: 1.15
   windupDuration: 0.17
   projectileSpeed: 16.5

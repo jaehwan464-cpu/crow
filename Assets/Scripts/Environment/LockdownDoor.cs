@@ -80,6 +80,11 @@ namespace CROW.Environment
 
         public static int FloorUnlockVersion { get; private set; }
 
+        public static void BumpUnlockVersion()
+        {
+            FloorUnlockVersion++;
+        }
+
         public bool IsUnlocked => isUnlocked;
         public int RemainingEnemies => remainingEnemies;
         public int InitialEnemyCount => initialEnemyCount;

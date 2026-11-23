@@ -177,6 +177,8 @@ namespace CROW.Enemy
             }
             else
             {
+                if (TryTickWorkingIdle(out targetVelocityX)) return;
+
                 SetState(EnemyState.Patrol);
                 if (patrolWaitTimer > 0f)
                 {
