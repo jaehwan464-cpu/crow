@@ -401,12 +401,12 @@ MonoBehaviour:
   jumpCooldown: 0.8
   targetMemoryDuration: 3.5
   initialFacingDirection: 1
-  attackInterval: 1.25
-  windupDuration: 0.22
-  slashDuration: 0.15
+  attackInterval: 0.9
+  windupDuration: 0.17
+  slashDuration: 0.12
   slashOffset: {x: 0.76, y: 0.9}
-  patrolSpeed: 2
-  chaseSpeed: 5.2
+  patrolSpeed: 2.4
+  chaseSpeed: 8
   patrolRadius: 2.5
   detectRangeFront: 8
   detectRangeBack: 2.5
@@ -442,7 +442,7 @@ MonoBehaviour:
   visorBaseColor: {r: 1, g: 0.18, b: 0.24, a: 1}
   weaponBaseColor: {r: 0.86, g: 0.9, b: 0.95, a: 1}
   windupBlinkSpeed: 24
-  attackTweenDuration: 0.16
+  attackTweenDuration: 0.12
   groggyWobbleFrequency: 52
   groggyWobbleAngle: 5
   stunSpinSpeed: 360

@@ -625,14 +625,14 @@ MonoBehaviour:
   jumpCooldown: 0.8
   targetMemoryDuration: 3.5
   initialFacingDirection: -1
-  attackInterval: 1.55
-  windupDuration: 0.26
-  swingDuration: 0.18
+  attackInterval: 1.15
+  windupDuration: 0.2
+  swingDuration: 0.14
   batonKnockbackForce: 16
   swingOffset: {x: 1.1, y: 0.7}
-  patrolSpeed: 1.5
-  chaseSpeed: 4.8
-  cautiousSpeed: 1.6
+  patrolSpeed: 1.9
+  chaseSpeed: 8
+  cautiousSpeed: 2.1
   patrolRadius: 2.2
   detectRangeFront: 8
   detectRangeBack: 2.5
@@ -671,7 +671,7 @@ MonoBehaviour:
   visorBaseColor: {r: 1, g: 0.52, b: 0.1, a: 1}
   weaponBaseColor: {r: 0.88, g: 0.5, b: 0.16, a: 1}
   windupBlinkSpeed: 24
-  attackTweenDuration: 0.16
+  attackTweenDuration: 0.12
   groggyWobbleFrequency: 52
   groggyWobbleAngle: 5
   stunSpinSpeed: 360

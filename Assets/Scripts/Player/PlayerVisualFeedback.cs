@@ -85,6 +85,10 @@ namespace CROW.Player
         private bool isOverloadVisualActive;
         private float overloadNormalizedRemaining;
         private float overloadRemainingTime;
+        private bool isOverloadCooling;
+        private float overloadCooldownProgress = 1f;
+        private bool isOverloadReady = true;
+        private float overloadReadyFlashTimer;
         private Color overloadAccentColor = new Color(0.15f, 0.90f, 1.0f, 1f);
 
         private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
@@ -92,6 +96,8 @@ namespace CROW.Player
         private static readonly int AccentColorProp = Shader.PropertyToID("_AccentColor");
         private static readonly int FlashColorProp = Shader.PropertyToID("_FlashColor");
         private static readonly int OverloadGlowProp = Shader.PropertyToID("_OverloadGlow");
+        private static readonly int ReadyRimProp = Shader.PropertyToID("_ReadyRim");
+        private static readonly int CooldownDimProp = Shader.PropertyToID("_CooldownDim");
 
         public MeshRenderer BodyRenderer => bodyRenderer;
         public SpriteRenderer PlayerSpriteRenderer => playerSpriteRenderer;
@@ -123,7 +129,8 @@ namespace CROW.Player
         {
             if (playerSpriteRenderer == null)
             {
-                playerSpriteRenderer = GetComponent<SpriteRenderer>() ?? GetComponentInChildren<SpriteRenderer>();
+                playerSpriteRenderer = GetComponent<SpriteRenderer>();
+                if (playerSpriteRenderer == null) playerSpriteRenderer = GetComponentInChildren<SpriteRenderer>();
             }
 
             if (slashVfxSpriteRenderer == null)
@@ -406,6 +413,11 @@ namespace CROW.Player
             }
 
             // 6. 플래시 타이머 갱신
+            if (overloadReadyFlashTimer > 0f)
+            {
+                overloadReadyFlashTimer = Mathf.Max(0f, overloadReadyFlashTimer - dt);
+            }
+
             if (overrideFlashTimer > 0f)
             {
                 overrideFlashTimer -= dt;
@@ -528,7 +540,30 @@ namespace CROW.Player
             isOverloadVisualActive = active;
             overloadNormalizedRemaining = active ? Mathf.Clamp01(normalizedRemaining) : 0f;
             overloadRemainingTime = active ? Mathf.Max(0f, remainingTime) : 0f;
+            if (active)
+            {
+                isOverloadCooling = false;
+                isOverloadReady = false;
+                overloadReadyFlashTimer = 0f;
+            }
             RefreshColors();
+        }
+
+        public void SetOverloadCooldownAndReady(bool cooling, float cooldownProgress, bool ready)
+        {
+            isOverloadCooling = cooling;
+            overloadCooldownProgress = Mathf.Clamp01(cooldownProgress);
+            isOverloadReady = !cooling && ready;
+            RefreshColors();
+        }
+
+        public void TriggerOverloadReadyBurst()
+        {
+            isOverloadCooling = false;
+            isOverloadReady = true;
+            overloadReadyFlashTimer = 0.36f;
+            Color readyFlash = Color.Lerp(activeVisorColor, Color.white, 0.55f);
+            TriggerColorFlash(readyFlash, 0.16f);
         }
 
         public void SetAlpha(float alpha)
@@ -551,6 +586,10 @@ namespace CROW.Player
             isOverloadVisualActive = false;
             overloadNormalizedRemaining = 0f;
             overloadRemainingTime = 0f;
+            isOverloadCooling = false;
+            overloadCooldownProgress = 1f;
+            isOverloadReady = true;
+            overloadReadyFlashTimer = 0f;
             isOverloadVisualActive = false;
 
             if (bladeTrailRenderer != null)
@@ -625,6 +664,31 @@ namespace CROW.Player
             return baseGlow;
         }
 
+        private float GetEffectiveReadyRim()
+        {
+            if (isOverloadVisualActive || isOverloadCooling || !isOverloadReady) return 0f;
+
+            float breath = Application.isPlaying ? (Mathf.Sin(Time.time * 3.2f) + 1f) * 0.5f : 0.5f;
+            float baseRim = Mathf.Lerp(0.14f, 0.28f, breath);
+            if (overloadReadyFlashTimer > 0f)
+            {
+                float burst = Mathf.Clamp01(overloadReadyFlashTimer / 0.36f);
+                return Mathf.Max(baseRim, Mathf.Lerp(baseRim, 0.96f, burst));
+            }
+            return baseRim;
+        }
+
+        private float GetEffectiveCooldownDim()
+        {
+            if (isOverloadVisualActive || !isOverloadCooling) return 0f;
+
+            // Dim visor/blade strongly right after Overload ends, then pulse upward as cooldown nears completion
+            float baseDim = Mathf.Lerp(0.82f, 0.20f, overloadCooldownProgress);
+            float pulseSpeed = Mathf.Lerp(5.5f, 12.0f, overloadCooldownProgress);
+            float pulse = Application.isPlaying ? (Mathf.Sin(Time.time * pulseSpeed) + 1f) * 0.5f : 0.5f;
+            return Mathf.Clamp01(baseDim * Mathf.Lerp(0.70f, 1.0f, 1f - pulse * 0.55f));
+        }
+
         private void ApplySpriteAccentColor(Color accentColor, Color flashColor)
         {
             if (propBlock == null) propBlock = new MaterialPropertyBlock();
@@ -639,16 +703,18 @@ namespace CROW.Player
             }
 
             float overloadGlow = GetEffectiveOverloadGlow();
-            ApplyAccentToSpriteRenderer(playerSpriteRenderer, linearAccent, linearFlash, overloadGlow);
-            ApplyAccentToSpriteRenderer(slashVfxSpriteRenderer, linearAccent, linearFlash, overloadGlow * 0.90f);
+            float readyRim = GetEffectiveReadyRim();
+            float cooldownDim = GetEffectiveCooldownDim();
+            ApplyAccentToSpriteRenderer(playerSpriteRenderer, linearAccent, linearFlash, overloadGlow, readyRim, cooldownDim);
+            ApplyAccentToSpriteRenderer(slashVfxSpriteRenderer, linearAccent, linearFlash, overloadGlow * 0.90f, 0f, 0f);
             if (echoSlashVfxSpriteRenderer != null)
             {
                 Color echoFlash = new Color(linearAccent.r, linearAccent.g, linearAccent.b, 0.35f * Mathf.Clamp01(overloadGlow));
-                ApplyAccentToSpriteRenderer(echoSlashVfxSpriteRenderer, linearAccent, echoFlash, overloadGlow, preserveAlpha: true);
+                ApplyAccentToSpriteRenderer(echoSlashVfxSpriteRenderer, linearAccent, echoFlash, overloadGlow, 0f, 0f, preserveAlpha: true);
             }
         }
 
-        private void ApplyAccentToSpriteRenderer(SpriteRenderer target, Color linearAccent, Color linearFlash, float overloadGlow, bool preserveAlpha = false)
+        private void ApplyAccentToSpriteRenderer(SpriteRenderer target, Color linearAccent, Color linearFlash, float overloadGlow, float readyRim, float cooldownDim, bool preserveAlpha = false)
         {
             if (target == null) return;
 
@@ -665,6 +731,8 @@ namespace CROW.Player
             propBlock.SetColor(AccentColorProp, linearAccent);
             propBlock.SetColor(FlashColorProp, linearFlash);
             propBlock.SetFloat(OverloadGlowProp, overloadGlow);
+            propBlock.SetFloat(ReadyRimProp, readyRim);
+            propBlock.SetFloat(CooldownDimProp, cooldownDim);
             target.SetPropertyBlock(propBlock);
         }
 

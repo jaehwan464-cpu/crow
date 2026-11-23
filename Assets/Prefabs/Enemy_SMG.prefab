@@ -1034,7 +1034,7 @@ MonoBehaviour:
   visorBaseColor: {r: 1, g: 0.95, b: 0.2, a: 1}
   weaponBaseColor: {r: 0.86, g: 0.72, b: 0.45, a: 1}
   windupBlinkSpeed: 24
-  attackTweenDuration: 0.16
+  attackTweenDuration: 0.12
   groggyWobbleFrequency: 52
   groggyWobbleAngle: 5
   stunSpinSpeed: 360
@@ -1062,19 +1062,21 @@ MonoBehaviour:
   attackRange: 7
   detectionRange: 10
   burstCount: 8
-  burstInterval: 0.08
+  burstInterval: 0.06
   spreadAngle: 8
-  reloadCooldown: 1.45
-  aimDuration: 0.24
-  projectileSpeed: 13
+  reloadCooldown: 1.05
+  aimDuration: 0.18
+  projectileSpeed: 15
   respawnDelay: 2
   projectilePrefab: {fileID: 2525852923244993967, guid: dcca760a26f4cff49abfabdfe94b5f6b, type: 3}
   muzzleTransform: {fileID: 4712427266817008425}
   aimLaser: {fileID: 6150087782818054188}
-  patrolSpeed: 1.5
-  advanceSpeed: 4.5
+  patrolSpeed: 1.9
+  advanceSpeed: 8
+  retreatSpeed: 8
   patrolRadius: 2
   detectRangeBack: 3
+  preferredRangeMin: 3.4
   laserColor: {r: 1, g: 0.2, b: 0.2, a: 0.95}
   laserWidth: 0.065
 --- !u!1 &5032349745129122331

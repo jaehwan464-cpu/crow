@@ -10,11 +10,11 @@ namespace CROW.Enemy
         [SerializeField] private float attackRange = 7.0f;
         [SerializeField] private float detectionRange = 10.0f;
         [SerializeField] private int burstCount = 8;
-        [SerializeField] private float burstInterval = 0.08f;
+        [SerializeField] private float burstInterval = 0.06f;
         [SerializeField] private float spreadAngle = 8.0f;
-        [SerializeField] private float reloadCooldown = 1.45f;
-        [SerializeField] private float aimDuration = 0.24f;
-        [SerializeField] private float projectileSpeed = 13.0f;
+        [SerializeField] private float reloadCooldown = 1.05f;
+        [SerializeField] private float aimDuration = 0.18f;
+        [SerializeField] private float projectileSpeed = 15.0f;
         [SerializeField] private float respawnDelay = 2.0f;
         [SerializeField] private Projectile projectilePrefab;
         [SerializeField] private Transform muzzleTransform;
@@ -22,10 +22,12 @@ namespace CROW.Enemy
         [SerializeField] private LineRenderer aimLaser;
 
         [Header("Movement & Patrol Settings")]
-        [SerializeField] private float patrolSpeed = 1.5f;
-        [SerializeField] private float advanceSpeed = 4.5f;
+        [SerializeField] private float patrolSpeed = 1.9f;
+        [SerializeField] private float advanceSpeed = 8.0f;
+        [SerializeField] private float retreatSpeed = 8.0f;
         [SerializeField] private float patrolRadius = 2.0f;
         [SerializeField] private float detectRangeBack = 3.0f;
+        [SerializeField] private float preferredRangeMin = 3.4f;
 
         [Header("Laser Sight Settings")]
         [SerializeField] private Color laserColor = new Color(1f, 0.2f, 0.2f, 0.95f);
@@ -116,26 +118,22 @@ namespace CROW.Enemy
                 return;
             }
 
-            if (isReloading)
-            {
-                targetVelocityX = 0f;
-                reloadTimer -= Time.deltaTime;
-                if (reloadTimer <= 0f)
-                {
-                    isReloading = false;
-                    reloadTimer = 0f;
-                    SetState(EnemyState.Chase);
-                }
-                else
-                {
-                    return;
-                }
-            }
-
             if (reloadTimer > 0f)
             {
                 reloadTimer -= Time.deltaTime;
-                if (reloadTimer < 0f) reloadTimer = 0f;
+                if (reloadTimer <= 0f)
+                {
+                    reloadTimer = 0f;
+                    if (isReloading)
+                    {
+                        isReloading = false;
+                        SetState(EnemyState.Chase);
+                    }
+                }
+            }
+            else if (isReloading)
+            {
+                isReloading = false;
             }
 
             if (TickSleepOnLockedFloor())
@@ -162,7 +160,39 @@ namespace CROW.Enemy
                 float dist2D = playerTransform != null ? Vector2.Distance(aimMuzzlePos, targetCenter) : horizDist;
                 bool inShootRange = differentFloor ? (dist2D <= attackRange + 1.8f) : (horizDist <= attackRange);
 
-                if (IsMidAirOrDoorTraversal || !hasClearShot || !inShootRange)
+                if (!IsMidAirOrDoorTraversal && !isClimbingStairs && !differentFloor && hasClearShot && inShootRange && horizDist < preferredRangeMin)
+                {
+                    ClearNavigationIntent();
+                    bool canSeeNow = CanSeePlayer(detectionRange, detectRangeBack);
+                    if (canSeeNow && !isAttacking && !isReloading && reloadTimer <= 0f)
+                    {
+                        SetFacing(dirToPlayer);
+                        targetVelocityX = 0f;
+                        activeAttackRoutine = StartCoroutine(FireBurstSequenceRoutine());
+                    }
+                    else
+                    {
+                        float retreatDir = -dirToPlayer;
+                        if (HasGroundAhead(retreatDir) && !HasWallAhead(retreatDir))
+                        {
+                            SetFacing(retreatDir);
+                            targetVelocityX = retreatDir * retreatSpeed;
+                            SetState(EnemyState.Chase);
+                        }
+                        else
+                        {
+                            SetFacing(dirToPlayer);
+                            targetVelocityX = 0f;
+                            SetState(EnemyState.Idle);
+                        }
+                    }
+                }
+                else if (isReloading)
+                {
+                    targetVelocityX = 0f;
+                    SetState(EnemyState.Idle);
+                }
+                else if (IsMidAirOrDoorTraversal || !hasClearShot || !inShootRange)
                 {
                     float advanceDir = GetChaseMoveDirectionX(dirToPlayer);
                     SetFacing(advanceDir);

@@ -12,6 +12,8 @@ Shader "Crow/2D/Sprite-Lit-VisorAccent"
         _ChromaThreshold("Cyan Chroma Threshold (sRGB)", Range(0.05, 0.25)) = 0.11
         _FlashColor("Flash Overlay (RGB + Blend Alpha)", Color) = (1, 1, 1, 0)
         _OverloadGlow("Overload Rim & Glow (0-1)", Range(0.0, 1.0)) = 0.0
+        _ReadyRim("Overload Ready Subtle Rim (0-1)", Range(0.0, 1.0)) = 0.0
+        _CooldownDim("Overload Cooldown Visor Dim (0-1)", Range(0.0, 1.0)) = 0.0
 
         [HideInInspector] _Color("Tint", Color) = (1,1,1,1)
         [HideInInspector] _RendererColor("RendererColor", Color) = (1,1,1,1)
@@ -37,6 +39,8 @@ Shader "Crow/2D/Sprite-Lit-VisorAccent"
             half _AccentGlow;
             half _ChromaThreshold;
             half _OverloadGlow;
+            half _ReadyRim;
+            half _CooldownDim;
         CBUFFER_END
         float4 _MainTex_TexelSize;
 
@@ -51,7 +55,8 @@ Shader "Crow/2D/Sprite-Lit-VisorAccent"
 
             if (rawTex.a <= 0.001h)
             {
-                if (_OverloadGlow > 0.01h)
+                half rimLevel = max(_OverloadGlow, _ReadyRim);
+                if (rimLevel > 0.01h)
                 {
                     float2 ts = _MainTex_TexelSize.xy;
                     half aL = SAMPLE_TEXTURE2D(mainTex, mainSamp, uv + float2(-ts.x, 0.0)).a;
@@ -62,9 +67,19 @@ Shader "Crow/2D/Sprite-Lit-VisorAccent"
                     if (maxNeighbor > 0.1h)
                     {
                         isOuterOutline = 1.0h;
-                        half3 rimCol = _AccentColor.rgb * lerp(1.15h, 1.90h, _OverloadGlow);
-                        half rimAlpha = saturate(maxNeighbor) * lerp(0.32h, 0.90h, _OverloadGlow) * vertexTint.a;
-                        return half4(rimCol, rimAlpha);
+                        if (_OverloadGlow > 0.01h)
+                        {
+                            half3 rimCol = _AccentColor.rgb * lerp(1.15h, 1.90h, _OverloadGlow);
+                            half rimAlpha = saturate(maxNeighbor) * lerp(0.32h, 0.90h, _OverloadGlow) * vertexTint.a;
+                            return half4(rimCol, rimAlpha);
+                        }
+                        else
+                        {
+                            // Subtle breathing rim when Overload is ready (or ready-flash peak)
+                            half3 readyCol = _AccentColor.rgb * lerp(0.95h, 1.35h, _ReadyRim);
+                            half readyAlpha = saturate(maxNeighbor) * lerp(0.14h, 0.65h, _ReadyRim) * vertexTint.a;
+                            return half4(readyCol, readyAlpha);
+                        }
                     }
                 }
                 return half4(0, 0, 0, 0);
@@ -82,7 +97,8 @@ Shader "Crow/2D/Sprite-Lit-VisorAccent"
             half shadeLinear = pow(shadeSrgb, 2.2h);
 
             half overloadBoost = 1.0h + saturate(_OverloadGlow) * 0.85h;
-            half3 accentRgb = _AccentColor.rgb * (_AccentGlow * overloadBoost) * shadeLinear;
+            half cooldownScale = 1.0h - saturate(_CooldownDim) * 0.48h;
+            half3 accentRgb = _AccentColor.rgb * (_AccentGlow * overloadBoost * cooldownScale) * shadeLinear;
             half3 baseRgb = rawTex.rgb * vertexTint.rgb;
 
             // Inner 1px pixel rim highlight during Overload

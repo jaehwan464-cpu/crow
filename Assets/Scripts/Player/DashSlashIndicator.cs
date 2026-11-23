@@ -60,7 +60,8 @@ namespace CROW.Player
 
             if (lr == null)
             {
-                lr = obj.GetComponent<LineRenderer>() ?? obj.AddComponent<LineRenderer>();
+                lr = obj.GetComponent<LineRenderer>();
+                if (lr == null) lr = obj.AddComponent<LineRenderer>();
             }
 
             ConfigureLineRenderer(lr, width, color, loop);

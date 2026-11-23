@@ -1007,19 +1007,19 @@ MonoBehaviour:
   normalBlockRecoilDuration: 0.16
   dashSlashGuardBreakDuration: 1.5
   bashTriggerRange: 1.6
-  bashWindupDuration: 0.18
-  bashDashDuration: 0.2
-  bashDashSpeed: 8.5
+  bashWindupDuration: 0.14
+  bashDashDuration: 0.18
+  bashDashSpeed: 10
   bashKnockbackForce: 8
   bashStunDuration: 0.8
-  bashPostDelayDuration: 1.15
+  bashPostDelayDuration: 0.85
   bashHitboxObject: {fileID: 6380369824548422258}
-  patrolSpeed: 1.2
-  chaseSpeed: 4.4
+  patrolSpeed: 1.6
+  chaseSpeed: 5.5
   patrolRadius: 1.8
   detectRangeFront: 8.5
   detectRangeBack: 3.5
-  turnAroundDelay: 0.5
+  turnAroundDelay: 0.38
   respawnDelay: 2
 --- !u!114 &6393531953880264865
 MonoBehaviour:
@@ -1048,7 +1048,7 @@ MonoBehaviour:
   visorBaseColor: {r: 0.35, g: 0.85, b: 1, a: 1}
   weaponBaseColor: {r: 0.15, g: 0.42, b: 0.95, a: 1}
   windupBlinkSpeed: 24
-  attackTweenDuration: 0.2
+  attackTweenDuration: 0.12
   groggyWobbleFrequency: 52
   groggyWobbleAngle: 5
   stunSpinSpeed: 360

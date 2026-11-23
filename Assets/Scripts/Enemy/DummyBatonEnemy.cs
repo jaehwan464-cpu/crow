@@ -7,16 +7,16 @@ namespace CROW.Enemy
     public class DummyBatonEnemy : EnemyBase
     {
         [Header("Baton Attack Settings")]
-        [SerializeField] private float attackInterval = 1.55f;
-        [SerializeField] private float windupDuration = 0.26f;
-        [SerializeField] private float swingDuration = 0.18f;
+        [SerializeField] private float attackInterval = 1.15f;
+        [SerializeField] private float windupDuration = 0.20f;
+        [SerializeField] private float swingDuration = 0.14f;
         [SerializeField] private float batonKnockbackForce = 16f;
         [SerializeField] private Vector2 swingOffset = new Vector2(1.1f, 0.7f);
 
         [Header("Movement & Sensing Settings")]
-        [SerializeField] private float patrolSpeed = 1.5f;
-        [SerializeField] private float chaseSpeed = 4.8f;
-        [SerializeField] private float cautiousSpeed = 1.6f;
+        [SerializeField] private float patrolSpeed = 1.9f;
+        [SerializeField] private float chaseSpeed = 8.0f;
+        [SerializeField] private float cautiousSpeed = 2.1f;
         [SerializeField] private float patrolRadius = 2.2f;
         [SerializeField] private float detectRangeFront = 8.0f;
         [SerializeField] private float detectRangeBack = 2.5f;

@@ -34,6 +34,8 @@ namespace CROW.Player
 
         [Header("Slash VFX Settings")]
         [SerializeField] private Sprite[] slashVfxFrames;
+        [SerializeField] private Sprite[] thrustVfxFrames;
+        [SerializeField] private Sprite[] horizSlashVfxFrames;
         [SerializeField] private float slashVfxFps = 28f;
         [SerializeField] private float slashVfxOffset = -0.15f;
 
@@ -60,6 +62,7 @@ namespace CROW.Player
         private SpriteRenderer slashVfxRenderer;
         private SpriteRenderer echoSlashVfxRenderer;
         private bool slashComboFlip;
+        private int lastHorizontalSlashVariant = -1;
 
         private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
         private static readonly int LegacyColorProp = Shader.PropertyToID("_Color");
@@ -185,6 +188,26 @@ namespace CROW.Player
 
         private void OnDisable()
         {
+            if (activeAttackRoutine != null)
+            {
+                StopCoroutine(activeAttackRoutine);
+                activeAttackRoutine = null;
+            }
+            isAttacking = false;
+            if (attackSlashEffect != null)
+            {
+                attackSlashEffect.SetActive(false);
+            }
+            if (playerMovement != null)
+            {
+                playerMovement.IsDashing = false;
+            }
+            if (trailRenderer != null)
+            {
+                trailRenderer.emitting = false;
+            }
+            StopSlashVfx();
+
             controls.Newactionmap.Attack.performed -= OnAttackPerformed;
             controls.Disable();
 
@@ -201,7 +224,7 @@ namespace CROW.Player
 
         private void OnAttackPerformed(InputAction.CallbackContext context)
         {
-            if (IsInputBlocked) return;
+            if (IsInputBlocked || IsDead) return;
             if (dashSkill == null) dashSkill = GetComponent<PlayerSkill_DashSlash>();
             if (dashSkill != null && dashSkill.enabled)
             {
@@ -266,8 +289,14 @@ namespace CROW.Player
                 playerMovement.FacingDirection = aimDirection.x;
             }
 
-            // Select directional body clip: 0 = Mid (-35..+35 deg), 1 = Up (> +35 deg), 2 = Down (< -35 deg, airborne)
+            // Select directional / randomized basic slash clip:
+            // 0 = Slash_1 (Down cleave), 4 = Slash_2 (Upward rising), 5 = Slash_3 (Lunge thrust), 6 = Slash_4 (High cross slash)
+            // 1 = Up (> +35 deg), 2 = Down (< -35 deg, airborne), 3 = DashSlash (reserved)
             int attackDir = 0;
+            Sprite[] chosenVfxFrames = slashVfxFrames;
+            bool forceFlipY = false;
+            bool allowComboFlip = true;
+
             if (aimDirection.y > 0.5736f)
             {
                 attackDir = 1;
@@ -275,6 +304,38 @@ namespace CROW.Player
             else if (!isGroundedAttack && aimDirection.y < -0.5736f)
             {
                 attackDir = 2;
+            }
+            else
+            {
+                int variant = PickRandomHorizontalSlashVariant();
+                switch (variant)
+                {
+                    case 1: // CROW_Slash_2: rising upward slash + upward inverted crescent
+                        attackDir = 4;
+                        chosenVfxFrames = slashVfxFrames;
+                        allowComboFlip = false;
+                        forceFlipY = true;
+                        break;
+                    case 2: // CROW_Slash_3: forward lunge thrust + piercing lance VFX
+                        attackDir = 5;
+                        chosenVfxFrames = (thrustVfxFrames != null && thrustVfxFrames.Length > 0) ? thrustVfxFrames : slashVfxFrames;
+                        allowComboFlip = false;
+                        forceFlipY = false;
+                        break;
+                    case 3: // CROW_Slash_4: high-shoulder cross slash + twin horizontal sweep VFX
+                        attackDir = 6;
+                        chosenVfxFrames = (horizSlashVfxFrames != null && horizSlashVfxFrames.Length > 0) ? horizSlashVfxFrames : slashVfxFrames;
+                        allowComboFlip = false;
+                        forceFlipY = false;
+                        break;
+                    case 0:
+                    default: // CROW_Slash_1: downward cleave + standard crescent
+                        attackDir = 0;
+                        chosenVfxFrames = slashVfxFrames;
+                        allowComboFlip = false;
+                        forceFlipY = false;
+                        break;
+                }
             }
 
             if (playerMovement != null)
@@ -284,8 +345,8 @@ namespace CROW.Player
 
             float angle = Mathf.Atan2(aimDirection.y, aimDirection.x) * Mathf.Rad2Deg;
 
-            // Start 360° rotated Katana ZERO pixel crescent VFX independently of collider scaling
-            StartSlashVfx(aimDirection, angle);
+            // Start 360° rotated Katana ZERO pixel VFX matched to the selected basic slash motion
+            StartSlashVfx(aimDirection, angle, chosenVfxFrames, allowComboFlip, forceFlipY);
 
             // AttackSlashEffect 활성화 및 회전/위치 설정 (공격 범위 히트박스 전방 배치)
             if (attackSlashEffect != null)
@@ -655,51 +716,81 @@ namespace CROW.Player
 
         private void EnsureSlashVfxRenderer()
         {
-            if (slashVfxRenderer != null) return;
+            if (slashVfxRenderer != null && echoSlashVfxRenderer != null) return;
 
-            Transform existing = transform.Find("SlashVfx");
-            GameObject vfxObj = existing != null ? existing.gameObject : new GameObject("SlashVfx");
-            if (existing == null)
-            {
-                vfxObj.transform.SetParent(transform, false);
-            }
+            // Share player's CrowVisorAccent shader material so DashSlash charge colors also recolor cyan slash VFX.
+            // Avoid C# ?? on UnityEngine.Object (fake-null wrappers bypass AddComponent/fallback checks in Editor).
+            SpriteRenderer bodySr = visualFeedback != null ? visualFeedback.PlayerSpriteRenderer : null;
+            if (bodySr == null) bodySr = GetComponent<SpriteRenderer>();
+            if (bodySr == null) bodySr = GetComponentInChildren<SpriteRenderer>();
 
-            vfxObj.transform.localScale = Vector3.one;
-            slashVfxRenderer = vfxObj.GetComponent<SpriteRenderer>();
             if (slashVfxRenderer == null)
             {
-                slashVfxRenderer = vfxObj.AddComponent<SpriteRenderer>();
-            }
-            // Share player's CrowVisorAccent shader material so DashSlash charge colors also recolor cyan slash VFX
-            SpriteRenderer bodySr = GetComponent<SpriteRenderer>() ?? GetComponentInChildren<SpriteRenderer>();
-            if (bodySr != null && bodySr != slashVfxRenderer && bodySr.sharedMaterial != null)
-            {
-                slashVfxRenderer.sharedMaterial = bodySr.sharedMaterial;
-            }
-            slashVfxRenderer.sortingOrder = 15;
-            visualFeedback?.RegisterSlashVfxRenderer(slashVfxRenderer);
-            vfxObj.SetActive(false);
+                Transform existing = transform.Find("SlashVfx");
+                GameObject vfxObj = existing != null ? existing.gameObject : new GameObject("SlashVfx");
+                if (existing == null)
+                {
+                    vfxObj.transform.SetParent(transform, false);
+                }
 
-            Transform existingEcho = transform.Find("PlayerSlashVfx_OverloadEcho");
-            GameObject echoObj = existingEcho != null ? existingEcho.gameObject : new GameObject("PlayerSlashVfx_OverloadEcho");
-            if (echoObj.transform.parent != transform) echoObj.transform.SetParent(transform, false);
-            echoObj.transform.localScale = Vector3.one;
-            echoSlashVfxRenderer = echoObj.GetComponent<SpriteRenderer>() ?? echoObj.AddComponent<SpriteRenderer>();
-            if (bodySr != null && bodySr != echoSlashVfxRenderer && bodySr.sharedMaterial != null)
-            {
-                echoSlashVfxRenderer.sharedMaterial = bodySr.sharedMaterial;
+                vfxObj.transform.localScale = Vector3.one;
+                slashVfxRenderer = vfxObj.GetComponent<SpriteRenderer>();
+                if (slashVfxRenderer == null)
+                {
+                    slashVfxRenderer = vfxObj.AddComponent<SpriteRenderer>();
+                }
+                if (bodySr != null && bodySr != slashVfxRenderer && bodySr.sharedMaterial != null)
+                {
+                    slashVfxRenderer.sharedMaterial = bodySr.sharedMaterial;
+                }
+                slashVfxRenderer.sortingOrder = 15;
+                visualFeedback?.RegisterSlashVfxRenderer(slashVfxRenderer);
+                vfxObj.SetActive(false);
             }
-            echoSlashVfxRenderer.sortingOrder = 16;
-            visualFeedback?.RegisterEchoSlashVfxRenderer(echoSlashVfxRenderer);
-            echoObj.SetActive(false);
+
+            if (echoSlashVfxRenderer == null)
+            {
+                Transform existingEcho = transform.Find("PlayerSlashVfx_OverloadEcho");
+                GameObject echoObj = existingEcho != null ? existingEcho.gameObject : new GameObject("PlayerSlashVfx_OverloadEcho");
+                if (echoObj.transform.parent != transform) echoObj.transform.SetParent(transform, false);
+                echoObj.transform.localScale = Vector3.one;
+                echoSlashVfxRenderer = echoObj.GetComponent<SpriteRenderer>();
+                if (echoSlashVfxRenderer == null)
+                {
+                    echoSlashVfxRenderer = echoObj.AddComponent<SpriteRenderer>();
+                }
+                if (bodySr != null && bodySr != echoSlashVfxRenderer && bodySr.sharedMaterial != null)
+                {
+                    echoSlashVfxRenderer.sharedMaterial = bodySr.sharedMaterial;
+                }
+                echoSlashVfxRenderer.sortingOrder = 16;
+                visualFeedback?.RegisterEchoSlashVfxRenderer(echoSlashVfxRenderer);
+                echoObj.SetActive(false);
+            }
         }
 
-        private void StartSlashVfx(Vector2 aimDir, float angleDeg)
+        private int PickRandomHorizontalSlashVariant()
+        {
+            const int VariantCount = 4;
+            if (lastHorizontalSlashVariant < 0 || lastHorizontalSlashVariant >= VariantCount)
+            {
+                lastHorizontalSlashVariant = UnityEngine.Random.Range(0, VariantCount);
+                return lastHorizontalSlashVariant;
+            }
+
+            // Pick among the other 3 motions so consecutive clicks visibly vary
+            int offset = UnityEngine.Random.Range(1, VariantCount);
+            lastHorizontalSlashVariant = (lastHorizontalSlashVariant + offset) % VariantCount;
+            return lastHorizontalSlashVariant;
+        }
+
+        private void StartSlashVfx(Vector2 aimDir, float angleDeg, Sprite[] frames = null, bool useComboFlip = true, bool invertFlipY = false)
         {
             bool overloaded = overloadSkill != null && overloadSkill.IsOverloaded;
             float ratio = overloaded ? overloadSkill.NormalizedRemaining : 0f;
             float slashScale = overloaded ? Mathf.Lerp(1.32f, 1.54f, ratio) : 1f;
-            StartSlashVfxInternal(aimDir, angleDeg, slashScale, useComboFlip: true, spawnOverloadEcho: overloaded);
+            Sprite[] activeFrames = (frames != null && frames.Length > 0) ? frames : slashVfxFrames;
+            StartSlashVfxInternal(aimDir, angleDeg, slashScale, activeFrames, useComboFlip, invertFlipY, spawnOverloadEcho: overloaded);
 
             if (overloaded)
             {
@@ -718,12 +809,12 @@ namespace CROW.Player
         {
             bool overloaded = overloadSkill != null && overloadSkill.IsOverloaded;
             float effectiveScale = overloaded ? scale * Mathf.Lerp(1.20f, 1.38f, overloadSkill.NormalizedRemaining) : scale;
-            StartSlashVfxInternal(aimDir, angleDeg, effectiveScale, useComboFlip: false, spawnOverloadEcho: overloaded);
+            StartSlashVfxInternal(aimDir, angleDeg, effectiveScale, slashVfxFrames, useComboFlip: false, invertFlipY: false, spawnOverloadEcho: overloaded);
         }
 
-        private void StartSlashVfxInternal(Vector2 aimDir, float angleDeg, float scale, bool useComboFlip, bool spawnOverloadEcho)
+        private void StartSlashVfxInternal(Vector2 aimDir, float angleDeg, float scale, Sprite[] activeFrames, bool useComboFlip, bool invertFlipY, bool spawnOverloadEcho)
         {
-            if (slashVfxFrames == null || slashVfxFrames.Length == 0) return;
+            if (activeFrames == null || activeFrames.Length == 0) return;
             EnsureSlashVfxRenderer();
             if (slashVfxRenderer == null) return;
 
@@ -733,7 +824,7 @@ namespace CROW.Player
             {
                 StopCoroutine(activeVfxRoutine);
             }
-            activeVfxRoutine = StartCoroutine(PlaySlashVfxRoutine(aimDir, angleDeg, scale, useComboFlip, spawnOverloadEcho));
+            activeVfxRoutine = StartCoroutine(PlaySlashVfxRoutine(aimDir, angleDeg, scale, activeFrames, useComboFlip, invertFlipY, spawnOverloadEcho));
         }
 
         private void StopSlashVfx()
@@ -753,7 +844,7 @@ namespace CROW.Player
             }
         }
 
-        private IEnumerator PlaySlashVfxRoutine(Vector2 aimDir, float angleDeg, float scale, bool useComboFlip, bool spawnOverloadEcho)
+        private IEnumerator PlaySlashVfxRoutine(Vector2 aimDir, float angleDeg, float scale, Sprite[] activeFrames, bool useComboFlip, bool invertFlipY, bool spawnOverloadEcho)
         {
             GameObject vfxObj = slashVfxRenderer.gameObject;
             vfxObj.SetActive(true);
@@ -766,7 +857,7 @@ namespace CROW.Player
             }
             else
             {
-                flipState = aimDir.x < 0f;
+                flipState = (aimDir.x < 0f) ^ invertFlipY;
             }
             slashVfxRenderer.flipY = flipState;
             slashVfxRenderer.transform.rotation = Quaternion.Euler(0f, 0f, angleDeg);
@@ -790,7 +881,7 @@ namespace CROW.Player
 
             float frameTime = 1f / Mathf.Max(1f, slashVfxFps);
             float elapsed = 0f;
-            int totalFrames = slashVfxFrames.Length;
+            int totalFrames = activeFrames.Length;
             float totalDuration = totalFrames * frameTime;
             float totalRoutineTime = hasEcho ? totalDuration + echoDelay : totalDuration;
 
@@ -800,7 +891,7 @@ namespace CROW.Player
                 {
                     if (!vfxObj.activeSelf) vfxObj.SetActive(true);
                     int frameIdx = Mathf.Clamp(Mathf.FloorToInt(elapsed / frameTime), 0, totalFrames - 1);
-                    slashVfxRenderer.sprite = slashVfxFrames[frameIdx];
+                    slashVfxRenderer.sprite = activeFrames[frameIdx];
                     slashVfxRenderer.transform.position = (Vector2)transform.position + Vector2.up * PlayerChestOffsetY + aimDir * (slashVfxOffset * scale);
                 }
                 else if (vfxObj.activeSelf)
@@ -816,7 +907,7 @@ namespace CROW.Player
                     {
                         if (!echoSlashVfxRenderer.gameObject.activeSelf) echoSlashVfxRenderer.gameObject.SetActive(true);
                         int echoIdx = Mathf.Clamp(Mathf.FloorToInt(echoElapsed / frameTime), 0, totalFrames - 1);
-                        echoSlashVfxRenderer.sprite = slashVfxFrames[echoIdx];
+                        echoSlashVfxRenderer.sprite = activeFrames[echoIdx];
                         echoSlashVfxRenderer.transform.position = (Vector2)transform.position + Vector2.up * PlayerChestOffsetY + aimDir * (slashVfxOffset * echoScale);
                         float fade = 1f - (echoElapsed / totalDuration);
                         echoSlashVfxRenderer.color = new Color(1f, 1f, 1f, 0.80f * fade);

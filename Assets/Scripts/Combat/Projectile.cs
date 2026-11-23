@@ -116,11 +116,39 @@ namespace CROW.Combat
 
         public static void DespawnAll()
         {
-            for (int i = 0; i < s_Pool.Count; i++)
+            for (int i = s_ActiveProjectiles.Count - 1; i >= 0; i--)
             {
-                if (s_Pool[i] != null && s_Pool[i].gameObject.activeSelf)
+                Projectile p = s_ActiveProjectiles[i];
+                if (p == null)
                 {
-                    s_Pool[i].Despawn();
+                    s_ActiveProjectiles.RemoveAt(i);
+                    continue;
+                }
+                if (p.gameObject.activeSelf)
+                {
+                    p.Despawn();
+                }
+            }
+            for (int i = s_Pool.Count - 1; i >= 0; i--)
+            {
+                Projectile p = s_Pool[i];
+                if (p == null)
+                {
+                    s_Pool.RemoveAt(i);
+                    continue;
+                }
+                if (p.gameObject.activeSelf)
+                {
+                    p.Despawn();
+                }
+            }
+            // Fallback for any Projectile spawned outside pools
+            Projectile[] sceneProjectiles = Object.FindObjectsByType<Projectile>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (int i = 0; i < sceneProjectiles.Length; i++)
+            {
+                if (sceneProjectiles[i] != null && sceneProjectiles[i].gameObject.activeSelf)
+                {
+                    sceneProjectiles[i].Despawn();
                 }
             }
             s_ActiveProjectiles.Clear();
@@ -205,38 +233,44 @@ namespace CROW.Combat
 
             lifetimeTimer = maxLifetime;
 
+            if (!s_Pool.Contains(this))
+            {
+                s_Pool.Add(this);
+            }
         }
-
-
 
         private void OnEnable()
-
         {
-
-            if (hitbox != null)
-
+            if (!s_Pool.Contains(this))
             {
-
-                hitbox.OnHitConfirmed += HandleHitConfirmed;
-
+                s_Pool.Add(this);
+            }
+            if (!s_ActiveProjectiles.Contains(this))
+            {
+                s_ActiveProjectiles.Add(this);
             }
 
+            if (hitbox != null)
+            {
+                hitbox.OnHitConfirmed -= HandleHitConfirmed;
+                hitbox.OnHitConfirmed += HandleHitConfirmed;
+            }
         }
 
-
-
         private void OnDisable()
-
         {
+            s_ActiveProjectiles.Remove(this);
 
             if (hitbox != null)
-
             {
-
                 hitbox.OnHitConfirmed -= HandleHitConfirmed;
-
             }
+        }
 
+        private void OnDestroy()
+        {
+            s_ActiveProjectiles.Remove(this);
+            s_Pool.Remove(this);
         }
 
 

@@ -35,10 +35,15 @@ namespace CROW.Player
         public int MaxHealth => maxHealth;
         public int CurrentHealth => currentHealth;
         public bool IsInvulnerable => isInvulnerable;
-        public bool IsAutoRecovering => !isDead && currentHealth < maxHealth && timeSinceLastDamage >= autoRecoveryDelay;
+        public float EffectiveRecoveryDelay => currentRecoveryDelay >= 0f ? currentRecoveryDelay : autoRecoveryDelay;
+        public bool IsAutoRecovering => !isDead && currentHealth < maxHealth && timeSinceLastDamage >= EffectiveRecoveryDelay;
         public float TimeSinceLastDamage => timeSinceLastDamage;
-        public float AutoRecoveryDelay => autoRecoveryDelay;
-        public float AutoRecoveryProgress => currentHealth < maxHealth ? (timeSinceLastDamage < autoRecoveryDelay ? Mathf.Clamp01(timeSinceLastDamage / autoRecoveryDelay) : Mathf.Clamp01(recoveryIntervalTimer / autoRecoveryInterval)) : 0f;
+        public float AutoRecoveryDelay => EffectiveRecoveryDelay;
+        public float AutoRecoveryProgress => currentHealth < maxHealth
+            ? (timeSinceLastDamage < EffectiveRecoveryDelay
+                ? (EffectiveRecoveryDelay > 0.0001f ? Mathf.Clamp01(timeSinceLastDamage / EffectiveRecoveryDelay) : 1f)
+                : Mathf.Clamp01(recoveryIntervalTimer / autoRecoveryInterval))
+            : 0f;
 
         private Rigidbody2D rb;
         private PlayerMovement playerMovement;
@@ -46,6 +51,7 @@ namespace CROW.Player
         private PlayerDodge playerDodge;
         private PlayerVisualFeedback visualFeedback;
         private PlayerSkill_Overload overloadSkill;
+        private PlayerSkill_DashSlash dashSkill;
         private KnockbackReceiver knockbackReceiver;
 
         private bool isInvulnerable;
@@ -56,6 +62,7 @@ namespace CROW.Player
 
         private float timeSinceLastDamage;
         private float recoveryIntervalTimer;
+        private float currentRecoveryDelay = -1f;
         private float lastLethalKnockbackDirX;
         private CROW.UI.PlayerHealthUI healthUI;
 
@@ -67,6 +74,7 @@ namespace CROW.Player
             playerDodge = GetComponent<PlayerDodge>();
             visualFeedback = GetComponent<PlayerVisualFeedback>();
             overloadSkill = GetComponent<PlayerSkill_Overload>();
+            dashSkill = GetComponent<PlayerSkill_DashSlash>();
             knockbackReceiver = GetComponent<KnockbackReceiver>();
 
             currentHealth = Mathf.Max(1, maxHealth);
@@ -107,7 +115,7 @@ namespace CROW.Player
             }
 
             timeSinceLastDamage += Time.deltaTime;
-            if (timeSinceLastDamage >= autoRecoveryDelay)
+            if (timeSinceLastDamage >= EffectiveRecoveryDelay)
             {
                 recoveryIntervalTimer += Time.deltaTime;
                 if (recoveryIntervalTimer >= autoRecoveryInterval)
@@ -145,6 +153,8 @@ namespace CROW.Player
             }
 
             currentHealth = Mathf.Max(0, currentHealth - damage);
+            float remainingBeforeHit = Mathf.Max(0f, EffectiveRecoveryDelay - timeSinceLastDamage);
+            currentRecoveryDelay = Mathf.Max(autoRecoveryDelay, remainingBeforeHit);
             timeSinceLastDamage = 0f;
             recoveryIntervalTimer = 0f;
             OnHealthChanged?.Invoke(currentHealth, maxHealth);
@@ -190,6 +200,7 @@ namespace CROW.Player
                 isDead = true;
                 lastLethalKnockbackDirX = knockDirX;
                 if (overloadSkill != null) overloadSkill.EndOverload();
+                if (dashSkill != null) dashSkill.CancelAiming();
                 SetInputBlocked(true);
                 if (knockbackReceiver != null) knockbackReceiver.ClearKnockback();
                 if (deathRoutine != null) StopCoroutine(deathRoutine);
@@ -207,11 +218,12 @@ namespace CROW.Player
             }
         }
 
-        public void ConsumeHealthForOverload(int remainingHealth = 1)
+        public void ConsumeHealthForOverload(int remainingHealth = 1, float postOverloadRecoveryDelay = -1f)
         {
             if (isDead) return;
 
             currentHealth = Mathf.Clamp(remainingHealth, 1, maxHealth);
+            currentRecoveryDelay = postOverloadRecoveryDelay >= 0f ? postOverloadRecoveryDelay : autoRecoveryDelay;
             timeSinceLastDamage = 0f;
             recoveryIntervalTimer = 0f;
             OnHealthChanged?.Invoke(currentHealth, maxHealth);
@@ -222,6 +234,10 @@ namespace CROW.Player
             if (isDead) return;
 
             currentHealth = Mathf.Clamp(currentHealth + amount, 0, maxHealth);
+            if (currentHealth >= maxHealth)
+            {
+                currentRecoveryDelay = -1f;
+            }
             OnHealthChanged?.Invoke(currentHealth, maxHealth);
             Debug.Log($"[PlayerHealth] 체력 회복 (+{amount}) -> 현재 체력: {currentHealth}/{maxHealth}");
         }
@@ -245,6 +261,7 @@ namespace CROW.Player
             currentHealth = maxHealth;
             timeSinceLastDamage = 0f;
             recoveryIntervalTimer = 0f;
+            currentRecoveryDelay = -1f;
 
             SetRenderersVisible(true);
             if (knockbackReceiver != null) knockbackReceiver.ClearKnockback();
@@ -370,6 +387,11 @@ namespace CROW.Player
             if (playerMovement != null) playerMovement.IsInputBlocked = blocked;
             if (playerAttack != null) playerAttack.IsInputBlocked = blocked;
             if (playerDodge != null) playerDodge.IsInputBlocked = blocked;
+            if (dashSkill != null)
+            {
+                dashSkill.IsInputBlocked = blocked;
+                if (blocked) dashSkill.CancelAiming();
+            }
         }
 
         private void CacheChildRenderers()

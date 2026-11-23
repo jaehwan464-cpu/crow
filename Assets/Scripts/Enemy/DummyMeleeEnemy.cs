@@ -7,14 +7,14 @@ namespace CROW.Enemy
     public class DummyMeleeEnemy : EnemyBase
     {
         [Header("Attack Pattern Settings")]
-        [SerializeField] private float attackInterval = 1.25f;
-        [SerializeField] private float windupDuration = 0.22f;
-        [SerializeField] private float slashDuration = 0.15f;
+        [SerializeField] private float attackInterval = 0.90f;
+        [SerializeField] private float windupDuration = 0.17f;
+        [SerializeField] private float slashDuration = 0.12f;
         [SerializeField] private Vector2 slashOffset = new Vector2(0.76f, 0.90f);
 
         [Header("Movement & Sensing Settings")]
-        [SerializeField] private float patrolSpeed = 2.0f;
-        [SerializeField] private float chaseSpeed = 5.2f;
+        [SerializeField] private float patrolSpeed = 2.4f;
+        [SerializeField] private float chaseSpeed = 8.0f;
         [SerializeField] private float patrolRadius = 2.5f;
         [SerializeField] private float detectRangeFront = 8.0f;
         [SerializeField] private float detectRangeBack = 2.5f;

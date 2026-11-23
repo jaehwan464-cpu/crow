@@ -262,6 +262,111 @@ namespace Crow.Editor
             return summary;
         }
 
+        [MenuItem("Tools/CROW/Bake Extra Basic Slash Motions & VFX")]
+        public static void BakeExtraBasicSlashesMenu()
+        {
+            Debug.Log(BakeExtraBasicSlashes());
+        }
+
+        public static string BakeExtraBasicSlashes()
+        {
+            EnsureFolder(SheetsFolder);
+            EnsureFolder(AnimationsFolder);
+            AssetDatabase.Refresh();
+
+            MotionSpec[] allSpecs = BuildMotionSpecs();
+            var clips = new Dictionary<string, AnimationClip>();
+
+            foreach (string slashName in new[] { "CROW_Slash_2", "CROW_Slash_3", "CROW_Slash_4" })
+            {
+                ConfigureAndSliceSheetFile(
+                    Path.GetFullPath($"{SheetsFolder}/{slashName}.png"),
+                    SheetPixelsPerUnit,
+                    96,
+                    new Vector2(0.3333333f, 2.0f / FrameSize)
+                );
+                AssetDatabase.Refresh();
+                clips[slashName] = UpdateSingleAnimationClip(allSpecs.First(m => m.name == slashName));
+            }
+
+            foreach (string vfxName in new[] { "CROW_Thrust_VFX", "CROW_HorizSlash_VFX" })
+            {
+                ConfigureAndSliceSheetFile(
+                    Path.GetFullPath($"{SheetsFolder}/{vfxName}.png"),
+                    SheetPixelsPerUnit,
+                    128,
+                    new Vector2(0.25f, 0.5f),
+                    96
+                );
+                AssetDatabase.Refresh();
+            }
+
+            BuildOrUpdateAnimatorController(clips);
+
+            Sprite[] LoadOrderedVfx(string sheetName) =>
+                AssetDatabase.LoadAllAssetsAtPath($"{SheetsFolder}/{sheetName}.png")
+                    .OfType<Sprite>()
+                    .OrderBy(s =>
+                    {
+                        int idx = s.name.LastIndexOf('_');
+                        return (idx >= 0 && int.TryParse(s.name.Substring(idx + 1), out int n)) ? n : 0;
+                    })
+                    .ToArray();
+
+            Sprite[] stdVfx = LoadOrderedVfx("CROW_Slash_VFX");
+            Sprite[] thrustVfx = LoadOrderedVfx("CROW_Thrust_VFX");
+            Sprite[] horizVfx = LoadOrderedVfx("CROW_HorizSlash_VFX");
+
+            void WireAttackVfxProps(CROW.Player.PlayerAttack pa)
+            {
+                if (pa == null) return;
+                var so = new SerializedObject(pa);
+                void SetFrames(string propName, Sprite[] frames)
+                {
+                    SerializedProperty prop = so.FindProperty(propName);
+                    if (prop == null) return;
+                    prop.arraySize = frames.Length;
+                    for (int i = 0; i < frames.Length; i++)
+                    {
+                        prop.GetArrayElementAtIndex(i).objectReferenceValue = frames[i];
+                    }
+                }
+                if (stdVfx.Length > 0) SetFrames("slashVfxFrames", stdVfx);
+                SetFrames("thrustVfxFrames", thrustVfx);
+                SetFrames("horizSlashVfxFrames", horizVfx);
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+
+            string playerPrefabPath = "Assets/Prefabs/Player_CROW.prefab";
+            var prefabRoot = PrefabUtility.LoadPrefabContents(playerPrefabPath);
+            if (prefabRoot != null)
+            {
+                try
+                {
+                    WireAttackVfxProps(prefabRoot.GetComponentInChildren<CROW.Player.PlayerAttack>(true));
+                    PrefabUtility.SaveAsPrefabAsset(prefabRoot, playerPrefabPath);
+                }
+                finally
+                {
+                    PrefabUtility.UnloadPrefabContents(prefabRoot);
+                }
+            }
+
+            var playerObj = GameObject.FindGameObjectWithTag("Player") ?? GameObject.Find("Player_CROW");
+            if (playerObj != null)
+            {
+                var pa = playerObj.GetComponent<CROW.Player.PlayerAttack>();
+                WireAttackVfxProps(pa);
+                if (pa != null) EditorUtility.SetDirty(pa);
+                EditorSceneManager.MarkSceneDirty(playerObj.scene);
+                EditorSceneManager.SaveOpenScenes();
+            }
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            return $"[CrowRigAndMotionBaker] Baked CROW_Slash_2/3/4, CROW_Thrust_VFX ({thrustVfx.Length}), CROW_HorizSlash_VFX ({horizVfx.Length}), updated CROW_Animator.controller & PlayerAttack!";
+        }
+
         [MenuItem("Tools/CROW/Bake CROW_DashSlash Only")]
         public static void BakeDashSlashOnlyMenu()
         {
@@ -1344,50 +1449,32 @@ namespace Crow.Editor
                     frames = new PartPose[2]
                 },
 
-                // ⑦ CROW_Slash_2 (3 frames, 192x64 - Katana ZERO Upward 45 deg Diagonal Slash):
-                // F0: Instant explosive upward 45 deg slash with UpperArm + Forearm extended straight + upward cyan crescent smear
-                // F1: Extended upward diagonal follow-through as smear dissipates
-                // F2: Elastic knee-bent low combat stance landing
                 new MotionSpec
                 {
                     name = "CROW_Slash_2",
                     isCombat = true,
                     isLoop = false,
-                    bakeFromRig = true,
-                    fps = 15f,
-                    frames = new[]
-                    {
-                        // F0: Explosive upward 45 deg slash with straight extended arm + upward crescent smear
-                        new PartPose
-                        {
-                            torsoAngle = -18f, torsoOffsetX = -4f * px, torsoOffsetY = -5f * px, headAngle = 14f,
-                            rightThighAngle = 68f, rightKneeBend = -78f,
-                            leftThighAngle = -48f, leftKneeBend = -4f,
-                            rightUpperArmAngle = 114f, rightElbowBend = 0f,
-                            leftUpperArmAngle = -42f, leftElbowBend = 25f,
-                            katanaWorldAngle = 35f
-                        },
-                        // F1: Upward diagonal follow-through with dissipating crescent smear
-                        new PartPose
-                        {
-                            torsoAngle = -16f, torsoOffsetX = -4f * px, torsoOffsetY = -5f * px, headAngle = 12f,
-                            rightThighAngle = 64f, rightKneeBend = -74f,
-                            leftThighAngle = -46f, leftKneeBend = -8f,
-                            rightUpperArmAngle = 116f, rightElbowBend = 4f,
-                            leftUpperArmAngle = -36f, leftElbowBend = 28f,
-                            katanaWorldAngle = 38f
-                        },
-                        // F2: Elastic low combat stance landing
-                        new PartPose
-                        {
-                            torsoAngle = -22f, torsoOffsetX = -4f * px, torsoOffsetY = -4f * px, headAngle = 16f,
-                            rightThighAngle = 60f, rightKneeBend = -74f,
-                            leftThighAngle = -38f, leftKneeBend = -22f,
-                            rightUpperArmAngle = 82f, rightElbowBend = 14f,
-                            leftUpperArmAngle = -22f, leftElbowBend = 32f,
-                            katanaWorldAngle = 10f
-                        }
-                    }
+                    bakeFromRig = false,
+                    fps = 16f,
+                    frames = new PartPose[5]
+                },
+                new MotionSpec
+                {
+                    name = "CROW_Slash_3",
+                    isCombat = true,
+                    isLoop = false,
+                    bakeFromRig = false,
+                    fps = 16f,
+                    frames = new PartPose[5]
+                },
+                new MotionSpec
+                {
+                    name = "CROW_Slash_4",
+                    isCombat = true,
+                    isLoop = false,
+                    bakeFromRig = false,
+                    fps = 16f,
+                    frames = new PartPose[5]
                 },
 
                 // ⑧ CROW_Dash_Slash (3 frames, 192x64 - Katana ZERO Piercing Iaido Blitz):
@@ -2164,7 +2251,7 @@ namespace Crow.Editor
                 defaultBool = false
             });
 
-            foreach (string reqClip in new[] { "CROW_Idle", "CROW_Run", "CROW_Air", "CROW_Land", "CROW_Slash_1", "CROW_Slash_Up", "CROW_Slash_Down", "CROW_DashSlash", "CROW_Death", "CROW_Slide", "CROW_WallSlide", "CROW_WallJump", "CROW_Crouch" })
+            foreach (string reqClip in new[] { "CROW_Idle", "CROW_Run", "CROW_Air", "CROW_Land", "CROW_Slash_1", "CROW_Slash_2", "CROW_Slash_3", "CROW_Slash_4", "CROW_Slash_Up", "CROW_Slash_Down", "CROW_DashSlash", "CROW_Death", "CROW_Slide", "CROW_WallSlide", "CROW_WallJump", "CROW_Crouch" })
             {
                 if (!clips.ContainsKey(reqClip) || clips[reqClip] == null)
                 {
@@ -2190,6 +2277,9 @@ namespace Crow.Editor
             var stAir = AddState("CROW_Air", "CROW_Air", new Vector3(390, -140, 0));
             var stLand = AddState("CROW_Land", "CROW_Land", new Vector3(260, -140, 0));
             var stSlash1 = AddState("CROW_Slash_1", "CROW_Slash_1", new Vector3(160, 140, 0));
+            var stSlash2 = AddState("CROW_Slash_2", "CROW_Slash_2", new Vector3(160, 220, 0));
+            var stSlash3 = AddState("CROW_Slash_3", "CROW_Slash_3", new Vector3(390, 220, 0));
+            var stSlash4 = AddState("CROW_Slash_4", "CROW_Slash_4", new Vector3(620, 220, 0));
             var stSlashUp = AddState("CROW_Slash_Up", "CROW_Slash_Up", new Vector3(390, 140, 0));
             var stSlashDown = AddState("CROW_Slash_Down", "CROW_Slash_Down", new Vector3(620, 140, 0));
             var stDashSlash = AddState("CROW_DashSlash", "CROW_DashSlash", new Vector3(850, 140, 0));
@@ -2327,6 +2417,9 @@ namespace Crow.Editor
             ConfigureSlashState(stSlashUp, 1, allowEarlyAirExit: false);
             ConfigureSlashState(stSlashDown, 2, allowEarlyAirExit: false);
             ConfigureSlashState(stDashSlash, 3, allowEarlyAirExit: false);
+            ConfigureSlashState(stSlash2, 4, allowEarlyAirExit: true);
+            ConfigureSlashState(stSlash3, 5, allowEarlyAirExit: true);
+            ConfigureSlashState(stSlash4, 6, allowEarlyAirExit: true);
 
             var tAnyDeath = sm.AddAnyStateTransition(stDeath);
             tAnyDeath.hasExitTime = false;

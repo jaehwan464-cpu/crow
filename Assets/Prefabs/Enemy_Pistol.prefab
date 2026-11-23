@@ -1026,15 +1026,15 @@ MonoBehaviour:
   jumpCooldown: 0.8
   targetMemoryDuration: 3.5
   initialFacingDirection: -1
-  fireInterval: 1.55
-  windupDuration: 0.22
-  projectileSpeed: 14
+  fireInterval: 1.15
+  windupDuration: 0.17
+  projectileSpeed: 16.5
   respawnDelay: 2
   projectilePrefab: {fileID: 2525852923244993967, guid: dcca760a26f4cff49abfabdfe94b5f6b, type: 3}
   muzzleTransform: {fileID: 4197172773364084667}
-  patrolSpeed: 1.6
-  advanceSpeed: 4.6
-  retreatSpeed: 4.8
+  patrolSpeed: 2
+  advanceSpeed: 8
+  retreatSpeed: 8
   patrolRadius: 2
   detectRangeFront: 11
   detectRangeBack: 3
@@ -1067,7 +1067,7 @@ MonoBehaviour:
   visorBaseColor: {r: 0.9, g: 0.28, b: 1, a: 1}
   weaponBaseColor: {r: 0.72, g: 0.75, b: 0.84, a: 1}
   windupBlinkSpeed: 24
-  attackTweenDuration: 0.16
+  attackTweenDuration: 0.12
   groggyWobbleFrequency: 52
   groggyWobbleAngle: 5
   stunSpinSpeed: 360

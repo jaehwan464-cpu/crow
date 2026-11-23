@@ -13,6 +13,8 @@ namespace CROW.Player
         [Header("Overload Settings")]
         [SerializeField] private float overloadDuration = 5.0f;
         [SerializeField] private int remainingHealthAfterOverload = 1;
+        [SerializeField] private float basePostOverloadDelay = 8.5f;
+        [SerializeField] private float delayReductionPerSacrificedHp = 2.5f;
         [SerializeField] private float triggerHitStopDuration = 0.06f;
 
         [Header("Overload Effect Settings")]
@@ -24,6 +26,8 @@ namespace CROW.Player
 
         public bool IsOverloaded { get; private set; }
         public float RemainingTime { get; private set; }
+        public float CooldownRemaining { get; private set; }
+        public float LastPenaltyDuration { get; private set; }
         public float OverloadDuration => overloadDuration;
         public float NormalizedRemaining => overloadDuration > 0f ? Mathf.Clamp01(RemainingTime / overloadDuration) : 0f;
 
@@ -38,6 +42,8 @@ namespace CROW.Player
 
         private float ghostTimer;
         private float sparkTimer;
+        private float pendingPostOverloadDelay;
+        private bool wasCoolingDown;
 
         public static bool IsOverloadActiveOn(Transform root)
         {
@@ -59,6 +65,14 @@ namespace CROW.Player
             controls.Enable();
             controls.Newactionmap.Overload.performed -= OnOverloadPerformed;
             controls.Newactionmap.Overload.performed += OnOverloadPerformed;
+
+            if (!IsOverloaded && playerVisualFeedback != null)
+            {
+                bool isCooling = CooldownRemaining > 0f;
+                float denom = Mathf.Max(0.05f, LastPenaltyDuration);
+                float cdProgress = isCooling ? 1f - Mathf.Clamp01(CooldownRemaining / denom) : 1f;
+                playerVisualFeedback.SetOverloadCooldownAndReady(isCooling, cdProgress, CanActivateOverload());
+            }
         }
 
         private void OnDisable()
@@ -111,9 +125,8 @@ namespace CROW.Player
         public bool CanActivateOverload()
         {
             EnsureReferences();
-            if (IsOverloaded) return false;
+            if (IsOverloaded || CooldownRemaining > 0f) return false;
             if (playerHealth == null || playerHealth.IsDead) return false;
-            if (playerHealth.CurrentHealth < playerHealth.MaxHealth) return false;
             if (playerMovement != null && (playerMovement.IsInputBlocked || playerMovement.IsStunned || !playerMovement.CanMove))
             {
                 return false;
@@ -128,13 +141,19 @@ namespace CROW.Player
                 return false;
             }
 
+            int hpBefore = playerHealth.CurrentHealth;
+            int targetHp = Mathf.Clamp(remainingHealthAfterOverload, 1, playerHealth.MaxHealth);
+            int sacrificedHp = Mathf.Max(0, hpBefore - targetHp);
+            pendingPostOverloadDelay = Mathf.Max(0f, basePostOverloadDelay - (sacrificedHp * delayReductionPerSacrificedHp));
+            LastPenaltyDuration = pendingPostOverloadDelay;
+
             IsOverloaded = true;
             RemainingTime = overloadDuration;
             ghostTimer = 0f;
             sparkTimer = 0f;
 
-            // 체력 3칸 중 1칸만 남기고 과부하 돌입
-            playerHealth.ConsumeHealthForOverload(remainingHealthAfterOverload);
+            // 체력 1칸만 남기고 과부하 돌입 (차감된 체력에 비례해 종료 후 회복 대기/재사용 쿨타임 결정)
+            playerHealth.ConsumeHealthForOverload(remainingHealthAfterOverload, pendingPostOverloadDelay);
 
             if (TimeController.Instance != null)
             {
@@ -156,13 +175,43 @@ namespace CROW.Player
                 playerVisualFeedback.SetOverloadVisualProgress(true, 1f, RemainingTime);
             }
 
-            Debug.Log($"[PlayerSkill_Overload] 과부하 발동 ({overloadDuration:F1}초 / 잔여 체력: {playerHealth.CurrentHealth}/{playerHealth.MaxHealth})");
+            Debug.Log($"[PlayerSkill_Overload] 과부하 발동 ({overloadDuration:F1}초 / 소모 체력: {sacrificedHp} / 종료 후 회복대기·쿨타임: {pendingPostOverloadDelay:F1}초)");
             return true;
         }
 
         private void Update()
         {
-            if (!IsOverloaded) return;
+            if (!IsOverloaded)
+            {
+                if (CooldownRemaining > 0f)
+                {
+                    wasCoolingDown = true;
+                    CooldownRemaining = Mathf.Max(0f, CooldownRemaining - Time.deltaTime);
+                    float denom = Mathf.Max(0.05f, LastPenaltyDuration);
+                    float cdProgress = 1f - Mathf.Clamp01(CooldownRemaining / denom);
+
+                    if (CooldownRemaining <= 0f)
+                    {
+                        OnOverloadCooldownComplete();
+                    }
+                    else if (playerVisualFeedback != null)
+                    {
+                        playerVisualFeedback.SetOverloadCooldownAndReady(true, cdProgress, false);
+                    }
+                }
+                else
+                {
+                    if (wasCoolingDown)
+                    {
+                        OnOverloadCooldownComplete();
+                    }
+                    else if (playerVisualFeedback != null)
+                    {
+                        playerVisualFeedback.SetOverloadCooldownAndReady(false, 1f, CanActivateOverload());
+                    }
+                }
+                return;
+            }
 
             if (playerHealth == null || playerHealth.IsDead)
             {
@@ -227,27 +276,61 @@ namespace CROW.Player
 
             IsOverloaded = false;
             RemainingTime = 0f;
+            CooldownRemaining = pendingPostOverloadDelay;
+            wasCoolingDown = CooldownRemaining > 0f;
             ghostTimer = 0f;
             sparkTimer = 0f;
 
             if (playerVisualFeedback != null)
             {
                 playerVisualFeedback.SetOverloadVisualProgress(false, 0f, 0f);
+                if (wasCoolingDown)
+                {
+                    playerVisualFeedback.SetOverloadCooldownAndReady(true, 0f, false);
+                }
+                else
+                {
+                    playerVisualFeedback.SetOverloadCooldownAndReady(false, 1f, CanActivateOverload());
+                }
             }
 
-            Debug.Log("[PlayerSkill_Overload] 과부하 지속시간 종료 (자동 회복 대기 재개).");
+            Debug.Log($"[PlayerSkill_Overload] 과부하 지속시간 종료 (회복 대기·재사용 쿨타임 {CooldownRemaining:F1}초 시작).");
+        }
+
+        private void OnOverloadCooldownComplete()
+        {
+            wasCoolingDown = false;
+            Color accent = GetCurrentVisorAccent();
+            Vector2 centerPos = (Vector2)transform.position + Vector2.up * PlayerCenterOffsetY;
+
+            // 쿨타임 완료 & 다시 과부하 사용 가능 순간 시각 효과 (도트 외곽 섬광 + 스파크 버스트)
+            Hitbox.SpawnSparkEffect(centerPos, accent, 0.95f, 0.18f);
+            Hitbox.SpawnSparkEffect(centerPos + new Vector2(0f, 0.12f), Color.Lerp(accent, Color.white, 0.65f), 0.62f, 0.14f);
+
+            if (playerVisualFeedback != null)
+            {
+                playerVisualFeedback.SetOverloadCooldownAndReady(false, 1f, true);
+                playerVisualFeedback.TriggerOverloadReadyBurst();
+            }
+
+            Debug.Log("[PlayerSkill_Overload] 과부하 쿨타임 완료 — 다시 사용 가능!");
         }
 
         public void ResetSkillState()
         {
             IsOverloaded = false;
             RemainingTime = 0f;
+            CooldownRemaining = 0f;
+            LastPenaltyDuration = 0f;
+            pendingPostOverloadDelay = 0f;
+            wasCoolingDown = false;
             ghostTimer = 0f;
             sparkTimer = 0f;
 
             if (playerVisualFeedback != null)
             {
                 playerVisualFeedback.SetOverloadVisualProgress(false, 0f, 0f);
+                playerVisualFeedback.SetOverloadCooldownAndReady(false, 1f, true);
             }
         }
     }

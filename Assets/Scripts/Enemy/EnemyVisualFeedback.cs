@@ -38,7 +38,7 @@ namespace CROW.Enemy
 
         [Header("Procedural Feedback Settings")]
         [SerializeField] private float windupBlinkSpeed = 24f;
-        [SerializeField] private float attackTweenDuration = 0.16f;
+        [SerializeField] private float attackTweenDuration = 0.12f;
         [SerializeField] private float groggyWobbleFrequency = 52f;
         [SerializeField] private float groggyWobbleAngle = 5f;
         [SerializeField] private float stunSpinSpeed = 360f;

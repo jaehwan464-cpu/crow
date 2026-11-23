@@ -82,6 +82,12 @@ namespace CROW.Player
 
         private float dodgeBufferCounter;
 
+        private float sKeyRecentPressTimer;
+
+        private float lastHorizontalKeyDir;
+
+        private const float SimultaneousKeyGraceWindow = 0.08f;
+
         private bool isDodging;
 
         private Coroutine activeDodgeRoutine;
@@ -144,9 +150,9 @@ namespace CROW.Player
 
             if (playerSpriteRenderer == null)
             {
-                playerSpriteRenderer = (visualFeedback != null && visualFeedback.PlayerSpriteRenderer != null)
-                    ? visualFeedback.PlayerSpriteRenderer
-                    : (GetComponent<SpriteRenderer>() ?? GetComponentInChildren<SpriteRenderer>());
+                playerSpriteRenderer = visualFeedback != null ? visualFeedback.PlayerSpriteRenderer : null;
+                if (playerSpriteRenderer == null) playerSpriteRenderer = GetComponent<SpriteRenderer>();
+                if (playerSpriteRenderer == null) playerSpriteRenderer = GetComponentInChildren<SpriteRenderer>();
             }
 
 
@@ -281,17 +287,61 @@ namespace CROW.Player
 
             if (playerDashSkill == null) playerDashSkill = GetComponent<PlayerSkill_DashSlash>();
 
-            if (IsInputBlocked || (playerMovement != null && (playerMovement.IsStunned || !playerMovement.CanMove)) || (playerDashSkill != null && (playerDashSkill.IsAiming || playerDashSkill.IsPostDelay)))
+            // 돌진 베기 조준 중(IsAiming)에는 우클릭 조준 유지를 위해 회피를 막되,
+            // 돌진 베기 비처치 후딜(IsPostDelay) 중에는 방어적 회피 탈출을 허용한다.
+            if (IsInputBlocked || (playerMovement != null && (playerMovement.IsStunned || !playerMovement.CanMove)) || (playerDashSkill != null && playerDashSkill.IsAiming))
 
             {
 
                 dodgeBufferCounter = 0f;
 
+                sKeyRecentPressTimer = 0f;
+
                 return;
 
             }
 
+            if (sKeyRecentPressTimer > 0f)
 
+            {
+
+                sKeyRecentPressTimer = Mathf.Max(0f, sKeyRecentPressTimer - Time.unscaledDeltaTime);
+
+            }
+
+            // A/D 키 동시 겹침 시에도 방향 입력이 상쇄되지 않도록 최근 눌린 좌/우 방향을 추적
+
+            Keyboard kb = Keyboard.current;
+
+            bool aHeld = kb != null && kb.aKey.isPressed;
+
+            bool dHeld = kb != null && kb.dKey.isPressed;
+
+            bool aPressed = kb != null && kb.aKey.wasPressedThisFrame;
+
+            bool dPressed = kb != null && kb.dKey.wasPressedThisFrame;
+
+            bool sHeld = kb != null && kb.sKey.isPressed;
+
+            bool sPressedThisFrame = kb != null && kb.sKey.wasPressedThisFrame;
+
+            if (aPressed) lastHorizontalKeyDir = -1f;
+
+            if (dPressed) lastHorizontalKeyDir = 1f;
+
+            if (!aHeld && !dHeld) lastHorizontalKeyDir = 0f;
+
+            else if (aHeld && !dHeld) lastHorizontalKeyDir = -1f;
+
+            else if (dHeld && !aHeld) lastHorizontalKeyDir = 1f;
+
+            if (sPressedThisFrame)
+
+            {
+
+                sKeyRecentPressTimer = SimultaneousKeyGraceWindow;
+
+            }
 
             if (dodgeBufferCounter > 0f)
 
@@ -303,21 +353,32 @@ namespace CROW.Player
 
             }
 
-
-
-            // 방향키(A 또는 D)를 누르는 중에 S 키 입력 시 계단 포함 어느 지면에서든 회피(구르기) 발동
-            // (단독 S 입력은 PlayerMovement에서 앉기 또는 계단/발판 하향 관통으로 처리)
+            // 방향키(A 또는 D) + S 입력 시 계단·발판·평지 어디서든 회피 발동
+            // 1) A/D 홀드 중 S 입력 (A+D 동시 겹침 포함)
+            // 2) S를 누른 직후(0.08s 유예) 또는 S 홀드 상태에서 A/D를 누른 경우 (동시 입력 프레임 순서 오차 흡수)
             Vector2 moveInput = controls.Newactionmap.Newaction.ReadValue<Vector2>();
 
-            bool isHoldingHorizontal = Mathf.Abs(moveInput.x) > 0.1f;
+            bool anyHorizontalHeld = aHeld || dHeld || Mathf.Abs(moveInput.x) > 0.1f;
 
-            bool sPressedThisFrame = Keyboard.current != null && Keyboard.current.sKey.wasPressedThisFrame;
+            bool horizontalJustPressed = aPressed || dPressed;
 
+            bool dodgeComboTriggered = (anyHorizontalHeld && sPressedThisFrame) ||
 
+                                       ((sKeyRecentPressTimer > 0f || sHeld) && horizontalJustPressed);
 
-            if (isHoldingHorizontal && sPressedThisFrame)
+            if (dodgeComboTriggered)
 
             {
+
+                sKeyRecentPressTimer = 0f;
+
+                if (playerMovement != null)
+
+                {
+
+                    playerMovement.CancelPendingDropThrough();
+
+                }
 
                 dodgeBufferCounter = dodgeBufferTime;
 
@@ -363,25 +424,25 @@ namespace CROW.Player
 
             if (playerDashSkill == null) playerDashSkill = GetComponent<PlayerSkill_DashSlash>();
 
-            if (playerDashSkill != null && (playerDashSkill.IsAiming || playerDashSkill.IsPostDelay)) return;
-
-
-
-
+            if (playerDashSkill != null && playerDashSkill.IsAiming) return;
 
             // 공중 회피 차단: 오직 지상(IsGrounded)에서만 발동 (체공 중 누른 입력은 착지 시 버퍼로 발동)
 
             if (playerMovement != null)
-
             {
-
                 playerMovement.RefreshGrounded();
 
-                if (!playerMovement.IsGrounded || playerMovement.IsStaggered || playerMovement.IsStunned || !playerMovement.CanMove) return;
+                if (!playerMovement.IsGrounded || playerMovement.IsStunned || !playerMovement.CanMove) return;
 
+                playerMovement.CancelPendingDropThrough();
+                playerMovement.ClearCrouchForDodge();
+                playerMovement.IsStaggered = false;
             }
 
-            if (knockbackReceiver != null && knockbackReceiver.IsKnockedBack) return;
+            if (knockbackReceiver != null && knockbackReceiver.IsKnockedBack)
+            {
+                knockbackReceiver.ClearKnockback();
+            }
 
 
 
@@ -415,13 +476,29 @@ namespace CROW.Player
 
 
 
-            // 1. 회피 방향 결정 (이동 입력 우선, 무입력 시 바라보는 정면 방향)
+            // 1. 회피 방향 결정 (최근 눌린 A/D 키 우선 -> 이동 입력 -> 바라보는 정면 방향)
 
             Vector2 moveInput = controls.Newactionmap.Newaction.ReadValue<Vector2>();
 
             float dodgeDir;
 
-            if (Mathf.Abs(moveInput.x) > 0.01f)
+            if (Mathf.Abs(lastHorizontalKeyDir) > 0.01f)
+
+            {
+
+                dodgeDir = Mathf.Sign(lastHorizontalKeyDir);
+
+                if (playerMovement != null)
+
+                {
+
+                    playerMovement.FacingDirection = dodgeDir;
+
+                }
+
+            }
+
+            else if (Mathf.Abs(moveInput.x) > 0.01f)
 
             {
 
@@ -977,9 +1054,9 @@ namespace CROW.Player
         {
             if (playerSpriteRenderer == null)
             {
-                playerSpriteRenderer = (visualFeedback != null && visualFeedback.PlayerSpriteRenderer != null)
-                    ? visualFeedback.PlayerSpriteRenderer
-                    : (GetComponent<SpriteRenderer>() ?? GetComponentInChildren<SpriteRenderer>());
+                playerSpriteRenderer = visualFeedback != null ? visualFeedback.PlayerSpriteRenderer : null;
+                if (playerSpriteRenderer == null) playerSpriteRenderer = GetComponent<SpriteRenderer>();
+                if (playerSpriteRenderer == null) playerSpriteRenderer = GetComponentInChildren<SpriteRenderer>();
             }
 
             if (playerSpriteRenderer != null && playerSpriteRenderer.sprite != null)

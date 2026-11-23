@@ -52,8 +52,10 @@ namespace CROW.Player
         public float PostDelayDuration { get; private set; }
         public float PostDelayMoveSpeedMultiplier => postDelayMoveSpeedMultiplier;
         public int LastExecuteFrame { get; private set; } = -1;
+        public bool IsInputBlocked { get; set; }
 
         private PlayerMovement playerMovement;
+        private PlayerHealth playerHealth;
         private PlayerAttack playerAttack;
         private PlayerDodge playerDodge;
         private PlayerVisualFeedback playerVisualFeedback;
@@ -98,17 +100,19 @@ namespace CROW.Player
         private void EnsureReferences()
         {
             if (playerMovement == null) playerMovement = GetComponent<PlayerMovement>();
+            if (playerHealth == null) playerHealth = GetComponent<PlayerHealth>();
             if (playerAttack == null) playerAttack = GetComponent<PlayerAttack>();
             if (playerDodge == null) playerDodge = GetComponent<PlayerDodge>();
             if (playerVisualFeedback == null) playerVisualFeedback = GetComponent<PlayerVisualFeedback>();
             if (playerOverload == null) playerOverload = GetComponent<PlayerSkill_Overload>();
             if (knockbackReceiver == null) knockbackReceiver = GetComponent<KnockbackReceiver>();
-            if (animator == null) animator = GetComponent<Animator>() ?? GetComponentInChildren<Animator>();
+            if (animator == null) animator = GetComponent<Animator>();
+            if (animator == null) animator = GetComponentInChildren<Animator>();
             if (playerSpriteRenderer == null)
             {
-                playerSpriteRenderer = (playerVisualFeedback != null && playerVisualFeedback.PlayerSpriteRenderer != null)
-                    ? playerVisualFeedback.PlayerSpriteRenderer
-                    : (GetComponent<SpriteRenderer>() ?? GetComponentInChildren<SpriteRenderer>());
+                playerSpriteRenderer = playerVisualFeedback != null ? playerVisualFeedback.PlayerSpriteRenderer : null;
+                if (playerSpriteRenderer == null) playerSpriteRenderer = GetComponent<SpriteRenderer>();
+                if (playerSpriteRenderer == null) playerSpriteRenderer = GetComponentInChildren<SpriteRenderer>();
             }
             if (mainCamera == null) mainCamera = Camera.main;
 
@@ -215,7 +219,10 @@ namespace CROW.Player
 
         private void HandleAimingInput()
         {
-            if (playerMovement != null && (playerMovement.IsStunned || !playerMovement.CanMove))
+            bool blockedOrDead = IsInputBlocked
+                || (playerHealth != null && playerHealth.IsDead)
+                || (playerMovement != null && (playerMovement.IsInputBlocked || playerMovement.IsStunned || !playerMovement.CanMove));
+            if (blockedOrDead)
             {
                 if (IsAiming)
                 {
@@ -313,6 +320,10 @@ namespace CROW.Player
         private void StartAiming()
         {
             EnsureReferences();
+            if (IsInputBlocked || (playerHealth != null && playerHealth.IsDead) || (playerMovement != null && playerMovement.IsInputBlocked))
+            {
+                return;
+            }
             if (playerAttack != null && playerAttack.IsAttacking)
             {
                 playerAttack.CancelCurrentAttackState();
@@ -352,6 +363,11 @@ namespace CROW.Player
         private void ExecuteDashSlash(Vector2 startPos, Vector2 targetPos, Vector2 aimDir, float dashDistance)
         {
             EnsureReferences();
+            if (IsInputBlocked || (playerHealth != null && playerHealth.IsDead) || (playerMovement != null && playerMovement.IsInputBlocked))
+            {
+                CancelAiming();
+                return;
+            }
             LastExecuteFrame = Time.frameCount;
             CurrentCharges--;
             CancelAiming();
@@ -847,7 +863,8 @@ namespace CROW.Player
 
             if (sharedTrailMaterial == null)
             {
-                Shader sh = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
+                Shader sh = Shader.Find("Sprites/Default");
+                if (sh == null) sh = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
                 if (sh != null) sharedTrailMaterial = new Material(sh);
             }
 
@@ -1259,6 +1276,7 @@ namespace CROW.Player
         public void ResetSkillState()
         {
             EnsureReferences();
+            IsInputBlocked = false;
             CleanupDashEffects();
             CurrentCharges = maxCharges;
             ChargeTimer = 0f;

@@ -82,6 +82,9 @@ namespace CROW.Player
         private float coyoteTimeCounter;
         private float jumpBufferCounter;
         private float dropThroughTimer;
+        private bool pendingDropThrough;
+        private float pendingDropThroughTimer;
+        private const float DropThroughGraceWindow = 0.055f;
         private float stairEngageGraceTimer;
         private int wallContactDir;
         private int lastWallDir;
@@ -234,6 +237,14 @@ namespace CROW.Player
 
         public void ClearJumpBuffer() => jumpBufferCounter = 0f;
 
+        public void CancelPendingDropThrough()
+        {
+            pendingDropThrough = false;
+            pendingDropThroughTimer = 0f;
+        }
+
+        public void ClearCrouchForDodge() => SetCrouchState(false);
+
         public void DismountStair()
         {
             activeStair = null;
@@ -306,6 +317,8 @@ namespace CROW.Player
             ClearStun();
 
             dropThroughTimer = 0f;
+            pendingDropThrough = false;
+            pendingDropThroughTimer = 0f;
             activeStair = null;
             stairEngageGraceTimer = 0f;
             coyoteTimeCounter = 0f;
@@ -443,11 +456,44 @@ namespace CROW.Player
 
             // 단독 S키 입력 시 발판/계단 위면 하향 관통, 일반 지면이면 웅크리기(Crouch)
             // 방향키(A/D)와 함께 S를 누른 경우에는 회피(Dodge)에 우선권을 부여한다.
-            bool isHoldingHorizontal = Mathf.Abs(horizontalInput) > 0.1f;
+            // (동시 입력 시 S가 1~2프레임 먼저 들어와도 회피로 인식할 수 있도록 발판 하향 관통에 0.055초 동시 입력 유예를 둠)
+            bool rawHorizontalHeld = Keyboard.current != null && (Keyboard.current.aKey.isPressed || Keyboard.current.dKey.isPressed);
+            bool isHoldingHorizontal = rawHorizontalHeld || Mathf.Abs(horizontalInput) > 0.1f;
+            bool isDodgingNow = playerDodge != null && playerDodge.IsDodging;
             bool droppedThisFrame = false;
-            if (!IsDashing && !IsStaggered && !isHoldingHorizontal && verticalInput < -0.5f && dropThroughTimer <= 0f)
+
+            if (isHoldingHorizontal || isDodgingNow || IsDashing || IsStaggered || dropThroughTimer > 0f)
             {
-                droppedThisFrame = TryTriggerDropThrough();
+                CancelPendingDropThrough();
+            }
+            else
+            {
+                bool sJustPressed = Keyboard.current != null && Keyboard.current.sKey.wasPressedThisFrame;
+                bool sJustReleased = Keyboard.current != null && Keyboard.current.sKey.wasReleasedThisFrame;
+
+                if (sJustPressed && verticalInput < -0.5f)
+                {
+                    if (IsStandingOnOneWayPlatform() || activeStair != null)
+                    {
+                        pendingDropThrough = true;
+                        pendingDropThroughTimer = DropThroughGraceWindow;
+                    }
+                }
+                else if (verticalInput < -0.5f && !pendingDropThrough)
+                {
+                    // S키를 길게 누르고 있는 중 발판/계단에 도달한 경우 유예 없이 즉시 하향 관통
+                    droppedThisFrame = TryTriggerDropThrough();
+                }
+
+                if (pendingDropThrough)
+                {
+                    pendingDropThroughTimer -= Time.unscaledDeltaTime;
+                    if (sJustReleased || pendingDropThroughTimer <= 0f)
+                    {
+                        CancelPendingDropThrough();
+                        droppedThisFrame = TryTriggerDropThrough();
+                    }
+                }
             }
 
             UpdateCrouchState(droppedThisFrame);
@@ -482,6 +528,9 @@ namespace CROW.Player
                     animator.GetCurrentAnimatorStateInfo(0).IsName("CROW_Death") ||
                     animator.GetCurrentAnimatorStateInfo(0).IsName("CROW_DashSlash") ||
                     animator.GetCurrentAnimatorStateInfo(0).IsName("CROW_Slash_1") ||
+                    animator.GetCurrentAnimatorStateInfo(0).IsName("CROW_Slash_2") ||
+                    animator.GetCurrentAnimatorStateInfo(0).IsName("CROW_Slash_3") ||
+                    animator.GetCurrentAnimatorStateInfo(0).IsName("CROW_Slash_4") ||
                     animator.GetCurrentAnimatorStateInfo(0).IsName("CROW_Slash_Up") ||
                     animator.GetCurrentAnimatorStateInfo(0).IsName("CROW_Slash_Down"));
 
@@ -1281,8 +1330,9 @@ namespace CROW.Player
                 return;
             }
 
-            bool isHoldingHorizontal = Mathf.Abs(horizontalInput) > 0.1f;
-            bool wantsCrouch = verticalInput < -0.5f && !isHoldingHorizontal && !IsStandingOnOneWayPlatform() && !CanDescendStair(horizontalInput);
+            bool rawHorizontalHeld = Keyboard.current != null && (Keyboard.current.aKey.isPressed || Keyboard.current.dKey.isPressed);
+            bool isHoldingHorizontal = rawHorizontalHeld || Mathf.Abs(horizontalInput) > 0.1f;
+            bool wantsCrouch = verticalInput < -0.5f && !isHoldingHorizontal && !pendingDropThrough && !IsStandingOnOneWayPlatform() && !CanDescendStair(horizontalInput);
             if (wantsCrouch)
             {
                 SetCrouchState(true);
@@ -1582,8 +1632,10 @@ namespace CROW.Player
             if (playerAttack == null) playerAttack = GetComponent<PlayerAttack>();
             if (playerDodge == null) playerDodge = GetComponent<PlayerDodge>();
             if (visualFeedback == null) visualFeedback = GetComponent<PlayerVisualFeedback>();
-            if (animator == null) animator = GetComponent<Animator>() ?? GetComponentInChildren<Animator>();
-            if (spriteRenderer == null) spriteRenderer = GetComponent<SpriteRenderer>() ?? GetComponentInChildren<SpriteRenderer>();
+            if (animator == null) animator = GetComponent<Animator>();
+            if (animator == null) animator = GetComponentInChildren<Animator>();
+            if (spriteRenderer == null) spriteRenderer = GetComponent<SpriteRenderer>();
+            if (spriteRenderer == null) spriteRenderer = GetComponentInChildren<SpriteRenderer>();
             if (hurtboxCollider == null)
             {
                 Transform hb = transform.Find("Hurtbox");

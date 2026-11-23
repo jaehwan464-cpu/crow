@@ -19,21 +19,21 @@ namespace CROW.Enemy
 
         [Header("Shield Bash Settings")]
         [SerializeField] private float bashTriggerRange = 1.6f;
-        [SerializeField] private float bashWindupDuration = 0.18f;
-        [SerializeField] private float bashDashDuration = 0.2f;
-        [SerializeField] private float bashDashSpeed = 8.5f;
+        [SerializeField] private float bashWindupDuration = 0.14f;
+        [SerializeField] private float bashDashDuration = 0.18f;
+        [SerializeField] private float bashDashSpeed = 10.0f;
         [SerializeField] private float bashKnockbackForce = 8.0f;
         [SerializeField] private float bashStunDuration = 0.8f;
-        [SerializeField] private float bashPostDelayDuration = 1.15f;
+        [SerializeField] private float bashPostDelayDuration = 0.85f;
         [SerializeField] private GameObject bashHitboxObject;
 
         [Header("Movement, Patrol & Turn Settings")]
-        [SerializeField] private float patrolSpeed = 1.2f;
-        [SerializeField] private float chaseSpeed = 4.4f;
+        [SerializeField] private float patrolSpeed = 1.6f;
+        [SerializeField] private float chaseSpeed = 5.5f;
         [SerializeField] private float patrolRadius = 1.8f;
         [SerializeField] private float detectRangeFront = 8.5f;
         [SerializeField] private float detectRangeBack = 3.5f;
-        [SerializeField] private float turnAroundDelay = 0.50f;
+        [SerializeField] private float turnAroundDelay = 0.38f;
         [SerializeField] private float respawnDelay = 2.0f;
 
         private Hitbox bashHitbox;

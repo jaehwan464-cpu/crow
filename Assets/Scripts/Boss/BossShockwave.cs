@@ -59,9 +59,12 @@ namespace CROW.Boss
         {
             for (int i = s_ActiveShockwaves.Count - 1; i >= 0; i--)
             {
-                if (s_ActiveShockwaves[i] != null)
+                if (i >= s_ActiveShockwaves.Count) continue;
+                BossShockwave wave = s_ActiveShockwaves[i];
+                if (wave != null)
                 {
-                    Destroy(s_ActiveShockwaves[i].gameObject);
+                    wave.gameObject.SetActive(false);
+                    Destroy(wave.gameObject);
                 }
             }
             s_ActiveShockwaves.Clear();

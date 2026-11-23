@@ -210,6 +210,10 @@ namespace CROW.Combat
                     encounterCtrl.StartEncounter();
                 }
 
+                // 6.5. 리셋 과정에서 남아있을 수 있는 투사체/충격파 2차 회수
+                Projectile.DespawnAll();
+                BossShockwave.DespawnAll();
+
                 // 7. 카메라 보스룸 플레이어 위치로 즉각 스냅
                 if (CameraFollow.Instance != null)
                 {
@@ -309,6 +313,10 @@ namespace CROW.Combat
 
                 // 6. 봉쇄 격벽(탈출문 및 층별 격벽) 상태 일괄 초기화
                 LockdownDoor.ResetAllDoors();
+
+                // 6.5. 적/보스 리셋 완료 후 잔여 투사체/충격파 2차 회수 보장
+                Projectile.DespawnAll();
+                BossShockwave.DespawnAll();
 
                 // 7. 카메라 시작 지점으로 즉시 스냅
                 if (CameraFollow.Instance != null)

@@ -7,17 +7,17 @@ namespace CROW.Enemy
     public class DummyShooterEnemy : EnemyBase
     {
         [Header("Shooter Settings")]
-        [SerializeField] private float fireInterval = 1.55f;
-        [SerializeField] private float windupDuration = 0.22f;
-        [SerializeField] private float projectileSpeed = 14.0f;
+        [SerializeField] private float fireInterval = 1.15f;
+        [SerializeField] private float windupDuration = 0.17f;
+        [SerializeField] private float projectileSpeed = 16.5f;
         [SerializeField] private float respawnDelay = 2.0f;
         [SerializeField] private Projectile projectilePrefab;
         [SerializeField] private Transform muzzleTransform;
 
         [Header("Movement & Sensing Settings")]
-        [SerializeField] private float patrolSpeed = 1.6f;
-        [SerializeField] private float advanceSpeed = 4.6f;
-        [SerializeField] private float retreatSpeed = 4.8f;
+        [SerializeField] private float patrolSpeed = 2.0f;
+        [SerializeField] private float advanceSpeed = 8.0f;
+        [SerializeField] private float retreatSpeed = 8.0f;
         [SerializeField] private float patrolRadius = 2.0f;
         [SerializeField] private float detectRangeFront = 11.0f;
         [SerializeField] private float detectRangeBack = 3.0f;
@@ -266,7 +266,7 @@ namespace CROW.Enemy
             SetState(EnemyState.Attack);
             FireProjectileAtPlayer();
 
-            float recovery = 0.16f;
+            float recovery = 0.12f;
             while (recovery > 0f)
             {
                 if (IsDead || stunTimer > 0f)
