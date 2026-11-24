@@ -84,22 +84,22 @@ def save_np(arr, name):
 
 
 # ==============================================================================
-# 1. SLUM DESERT SKY & PARALLAX LAYERS (PPU=32 -> 512px = 16m, 640px = 20m)
+# 1. SLUM SEPIA SMOG SKY & PARALLAX LAYERS (Matched to Concept Reference)
 # ==============================================================================
 def gen_slum_sky():
-    # 64x448 = 2m x 14m at 32 PPU (taller than 10m camera height -> ZERO vertical repeat!)
+    # 64x448 = 2m x 14m at 32 PPU -> dusty sepia/smog sky gradient + warm haze
     w, h = 64, 448
     arr = make_canvas(w, h, (0, 0, 0, 255))
     palette = np.array([
-        [88,  150, 198],
-        [108, 166, 208],
-        [132, 182, 214],
-        [160, 198, 212],
-        [188, 208, 202],
-        [214, 212, 186],
-        [232, 206, 162],
-        [240, 190, 134],
-        [232, 170, 114],
+        [78,  70,  58],
+        [94,  84,  68],
+        [112, 100, 80],
+        [130, 114, 90],
+        [148, 128, 98],
+        [164, 140, 106],
+        [176, 150, 112],
+        [182, 154, 114],
+        [168, 138, 100],
     ], dtype=np.float32)
     y_norm = np.linspace(0.0, len(palette) - 1.001, h)[:, None]
     b = bayer_tile(h, w) * 0.72
@@ -107,93 +107,130 @@ def gen_slum_sky():
     arr[:, :, :3] = palette[idx]
     save_np(arr, "Slum_SkyGradient.png")
 
-    # Separate standalone non-tiled Desert Sun sprite (128x128 = 4m x 4m at 32 PPU)
+    # Dusty sun glow disc (128x128 = 4m x 4m)
     sun = make_canvas(128, 128)
     yy, xx = np.mgrid[0:128, 0:128]
     dist = np.sqrt((xx - 64) ** 2 + (yy - 64) ** 2)
-    sun[dist < 56, :4] = [255, 240, 198, 42]
-    sun[dist < 40, :4] = [255, 246, 212, 90]
-    sun[dist < 26, :4] = [255, 250, 224, 175]
-    sun[dist < 17, :4] = [255, 253, 238, 255]
+    sun[dist < 58, :4] = [224, 198, 148, 28]
+    sun[dist < 42, :4] = [232, 206, 158, 56]
+    sun[dist < 26, :4] = [240, 218, 174, 110]
+    sun[dist < 15, :4] = [246, 228, 190, 175]
     save_np(sun, "Slum_Sun.png")
+
+    # Diagonal sunbeams / god-rays overlay (384x320 = 12m x 10m)
+    rw, rh = 384, 320
+    rays = make_canvas(rw, rh)
+    yy, xx = np.mgrid[0:rh, 0:rw]
+    diag = (xx * 0.72 - yy * 0.68)
+    beam1 = np.exp(-((diag - 18) ** 2) / (2 * 24.0 ** 2))
+    beam2 = np.exp(-((diag - 96) ** 2) / (2 * 32.0 ** 2))
+    beam3 = np.exp(-((diag - 178) ** 2) / (2 * 18.0 ** 2))
+    vfade = np.clip(1.0 - (yy / float(rh)) * 0.85, 0.0, 1.0)
+    alpha = np.clip((beam1 * 0.8 + beam2 * 1.0 + beam3 * 0.65) * vfade, 0.0, 1.0) * 52.0
+    rays[:, :, :3] = [238, 214, 168]
+    rays[:, :, 3] = clamp_u8(alpha)
+    save_np(rays, "Slum_GodRays.png")
 
 
 def gen_slum_far_mesas():
+    # Dystopian industrial skyline + smoking chimneys + distant slum silhouettes (20m x 6m)
     w, h = 640, 192
     arr = make_canvas(w, h)
-    # Seamless mesa height profile using periodic sines + plateau clamping
-    xs = np.linspace(0, 2 * math.pi, w, endpoint=False)
-    ridge = (
-        92
-        - 28 * np.clip(np.sin(xs * 2.0 + 0.3) * 1.4, -0.7, 0.9)
-        - 16 * np.clip(np.cos(xs * 5.0 - 0.8) * 1.5, -0.8, 0.8)
-        - 8 * np.sin(xs * 9.0)
-    )
-    n_strata = hash2d(h, w, seed=22, scale=6)
-    n_rock = hash2d(h, w, seed=23, scale=3)
+    n_rock = hash2d(h, w, seed=22, scale=4)
 
-    # Distant industrial factory silhouette behind mesa gap around x=430..570
-    for x in range(440, 565):
-        top_y = 66 if 465 <= x <= 540 else 84
-        for sx in (455, 488, 524, 548):
-            if sx <= x <= sx + 10:
-                top_y = 26
-        for y in range(top_y, h):
-            # Subtle haze fade
-            col = np.array([154, 134, 118], dtype=np.float32) + (n_rock[y, x] - 0.5) * 10
-            if (x - 440) % 16 < 2:
-                col *= 0.88
-            arr[y, x, :3] = clamp_u8(col)
-            arr[y, x, 3] = 215
+    # Layer 1 (further smog silhouettes): tall factory stacks, pipes & industrial towers
+    xs = np.linspace(0, 2 * math.pi, w, endpoint=False)
+    ridge_far = 112 - 20 * np.sin(xs * 2.0 + 0.4) - 10 * np.cos(xs * 5.0)
+    stacks = [
+        (46, 18, 16), (92, 42, 12), (168, 30, 14), (242, 48, 11),
+        (338, 14, 18), (366, 34, 13), (446, 22, 16), (518, 44, 12), (586, 26, 15)
+    ]
+    blocks_far = [
+        (10, 68, 72), (82, 92, 60), (154, 78, 78), (232, 96, 68),
+        (316, 62, 86), (426, 74, 88), (508, 86, 64), (572, 70, 62)
+    ]
 
     for x in range(w):
-        top = int(ridge[x])
+        top = int(ridge_far[x])
+        for bx, by, bw in blocks_far:
+            if bx <= x <= bx + bw:
+                top = min(top, by)
+        for sx, sy, sw in stacks:
+            if sx <= x <= sx + sw:
+                top = min(top, sy)
+                # Chimney smoke plume drifting right
+        for y in range(max(0, top), h):
+            col = np.array([124, 110, 88], dtype=np.float32) + (n_rock[y, x] - 0.5) * 8
+            fade = min(1.0, max(0.0, (y - 95) / 96.0)) * 0.35
+            col = col * (1 - fade) + np.array([154, 132, 102]) * fade
+            arr[y, x, :3] = clamp_u8(col)
+            arr[y, x, 3] = 225
+
+    # Horizontal connecting pipes & tilted pylon silhouette
+    for px0, px1, py in [(48, 165, 86), (344, 460, 74), (520, 620, 92)]:
+        arr[py:py + 5, px0:px1, :4] = [112, 98, 78, 220]
+    im = Image.fromarray(arr, mode="RGBA")
+    dr = ImageDraw.Draw(im)
+    # Tilted rusted transmission tower silhouette (like Image 1 & 3)
+    for tx in (276, 560):
+        dr.line((tx - 16, 165, tx + 2, 74), fill=(92, 80, 64, 235), width=2)
+        dr.line((tx + 20, 165, tx + 2, 74), fill=(92, 80, 64, 235), width=2)
+        dr.line((tx - 16, 92, tx + 22, 88), fill=(92, 80, 64, 235), width=2)
+        dr.line((tx - 12, 116, tx + 16, 114), fill=(92, 80, 64, 235), width=2)
+        dr.line((tx - 12, 116, tx + 16, 140), fill=(92, 80, 64, 210), width=1)
+        dr.line((tx + 14, 116, tx - 14, 142), fill=(92, 80, 64, 210), width=1)
+    # Soft smoke plumes above main stacks
+    for sx, sy, sw in stacks[::2]:
+        for k in range(5):
+            cx = sx + sw // 2 + k * 9
+            cy = max(6, sy - 6 - k * 4)
+            r = 8 + k * 3
+            dr.ellipse((cx - r, cy - r // 2, cx + r, cy + r // 2), fill=(138, 122, 96, max(20, 95 - k * 18)))
+    arr = np.array(im)
+
+    # Layer 2 (closer slum shack/factory ridge silhouettes)
+    ridge_mid = 132 - 14 * np.sin(xs * 3.0 + 1.2) - 8 * np.cos(xs * 6.0)
+    for bx, by, bw in [(24, 108, 52), (190, 114, 48), (402, 104, 56)]:
+        for x in range(bx, bx + bw):
+            ridge_mid[x % w] = min(ridge_mid[x % w], by + (x % 9 < 3) * 3)
+    for x in range(w):
+        top = int(ridge_mid[x])
         for y in range(top, h):
-            depth = y - top
-            # Rock strata banding
-            band = math.sin(y * 0.22 + n_strata[y, x] * 2.5)
-            base = np.array([186, 138, 94], dtype=np.float32)
-            if depth < 4:
-                base = np.array([218, 174, 124], dtype=np.float32)  # Sunlit mesa cap
-            elif band > 0.35:
-                base = np.array([162, 114, 76], dtype=np.float32)
-            elif band < -0.4:
-                base = np.array([200, 152, 106], dtype=np.float32)
-            # Atmospheric fade near bottom
-            fade = min(1.0, max(0.0, (y - 125) / 67.0)) * 0.25
-            col = base * (1.0 - fade) + np.array([218, 186, 146]) * fade
-            col += (n_rock[y, x] - 0.5) * 14
+            col = np.array([104, 90, 72], dtype=np.float32) + (n_rock[y, x] - 0.5) * 10
             arr[y, x, :3] = clamp_u8(col)
             arr[y, x, 3] = 255
+
     save_np(arr, "Slum_DistantMesas.png")
 
 
 def gen_slum_mid_dunes():
+    # Rolling warm sepia desert sand dunes + leaning utility poles (20m x 3.5m)
     w, h = 640, 112
     arr = make_canvas(w, h)
     xs = np.linspace(0, 2 * math.pi, w, endpoint=False)
-    ridge = 48 - 14 * np.sin(xs * 3.0 + 1.1) - 8 * np.cos(xs * 7.0)
+    ridge = 48 - 16 * np.sin(xs * 3.0 + 0.9) - 9 * np.cos(xs * 5.0 - 0.5)
     n = hash2d(h, w, seed=31, scale=4)
     b = bayer_tile(h, w)
     for x in range(w):
         top = int(ridge[x])
+        slope = math.cos(xs[x] * 3.0 + 0.9) * 3.0
         for y in range(top, h):
             d = y - top
             if d < 3:
-                col = np.array([212, 166, 112], dtype=np.float32)
+                col = np.array([186, 152, 102], dtype=np.float32)
+            elif slope > 0.4 and d < 28:
+                col = np.array([144, 114, 74], dtype=np.float32)  # Shaded dune leeward side
             else:
-                t = min(1.0, d / 40.0)
-                col = np.array([178, 128, 78]) * (1 - t) + np.array([142, 98, 58]) * t
-            col += (n[y, x] - 0.5) * 14 + b[y, x] * 6
+                t = min(1.0, d / 44.0)
+                col = np.array([168, 134, 88]) * (1 - t) + np.array([134, 104, 68]) * t
+            col += (n[y, x] - 0.5) * 12 + b[y, x] * 6
             arr[y, x, :3] = clamp_u8(col)
             arr[y, x, 3] = 255
-    # Ruined telegraph poles in midground
-    for px in (95, 290, 485):
-        py_base = int(ridge[px]) + 8
-        arr[max(4, py_base - 44):py_base, px:px + 3, :3] = [92, 66, 46]
-        arr[max(4, py_base - 44):py_base, px:px + 3, 3] = 255
-        arr[max(4, py_base - 40):max(6, py_base - 38), px - 7:px + 10, :3] = [92, 66, 46]
-        arr[max(4, py_base - 40):max(6, py_base - 38), px - 7:px + 10, 3] = 255
+    # Small leaning poles & wire hint in midground dunes
+    for px in (110, 320, 520):
+        py_base = int(ridge[px]) + 10
+        arr[max(6, py_base - 40):py_base, px:px + 3, :4] = [76, 62, 46, 255]
+        arr[max(8, py_base - 36):max(10, py_base - 34), px - 6:px + 9, :4] = [76, 62, 46, 255]
     save_np(arr, "Slum_MidDunes.png")
 
 
@@ -244,17 +281,29 @@ def gen_ground_pair(prefix, top_hl, top_mid, earth_a, earth_b, stone_col, accent
 # 3. ONE-WAY PLATFORMS (128x24 = 4m x 0.75m, 32 PPU)
 # ==============================================================================
 def gen_platforms():
-    # Slum Corrugated Tin Roof
+    # Slum Weathered Corrugated Tin & Timber Roof (muted rust/sepia)
     arr = make_canvas(128, 24)
-    shade_rect_bevel(arr, 0, 1, 128, 14, (132, 76, 48), top_boost=1.28, bot_dim=0.68, noise_amp=16, seed=71)
+    shade_rect_bevel(arr, 0, 1, 128, 13, (112, 86, 66), top_boost=1.22, bot_dim=0.68, noise_amp=16, seed=71)
     for x in range(2, 128, 6):
-        arr[2:13, x:x + 2, :3] = clamp_u8(arr[2:13, x:x + 2, :3].astype(np.float32) * 0.72)
-        arr[2:13, x + 2:x + 3, :3] = clamp_u8(arr[2:13, x + 2:x + 3, :3].astype(np.float32) * 1.18)
-    # Wooden purlin beam & dark shadow lip underneath
-    shade_rect_bevel(arr, 2, 14, 126, 20, (78, 52, 34), top_boost=0.85, bot_dim=0.65, noise_amp=10, seed=72)
-    arr[0:1, :, :4] = [32, 22, 16, 255]
-    arr[20:22, 4:124, :4] = [24, 18, 14, 140]
+        arr[2:12, x:x + 2, :3] = clamp_u8(arr[2:12, x:x + 2, :3].astype(np.float32) * 0.72)
+        arr[2:12, x + 2:x + 3, :3] = clamp_u8(arr[2:12, x + 2:x + 3, :3].astype(np.float32) * 1.15)
+    # Timber plank edge & dark underside shadow
+    shade_rect_bevel(arr, 0, 13, 128, 20, (76, 56, 40), top_boost=0.88, bot_dim=0.62, noise_amp=10, seed=72)
+    arr[0:1, :, :4] = [26, 20, 16, 255]
+    arr[20:22, 2:126, :4] = [20, 16, 14, 150]
     save_np(arr, "Slum_RoofPlatform.png")
+
+    # Slum Cracked Concrete & Timber 2F Deck (like Image 2)
+    arr = make_canvas(128, 24)
+    shade_rect_bevel(arr, 0, 1, 128, 12, (124, 118, 108), top_boost=1.22, bot_dim=0.72, noise_amp=14, seed=77)
+    for cx in (18, 54, 96):
+        arr[2:11, cx:cx + 2, :3] = clamp_u8(arr[2:11, cx:cx + 2, :3] * 0.58)
+    # Sand drift specks on top & rusted timber beam underneath
+    arr[1:3, 8:42, :4] = [174, 146, 98, 255]
+    arr[1:3, 76:114, :4] = [166, 138, 92, 255]
+    shade_rect_bevel(arr, 2, 12, 126, 20, (82, 54, 38), top_boost=0.90, bot_dim=0.60, noise_amp=8, seed=78)
+    arr[0, :, :4] = [24, 20, 18, 255]
+    save_np(arr, "Slum_ConcreteBridgeSlab.png")
 
     # Factory Catwalk (Steel Grate + Yellow Hazard Edge)
     arr = make_canvas(128, 24)
@@ -372,9 +421,9 @@ def gen_slum_props():
     shade_rect_bevel(arr, 8, 18, 248, 31, (108, 62, 42), noise_amp=12, seed=142)
     shade_rect_bevel(arr, 186, 2, 224, 20, (82, 94, 98), noise_amp=10, seed=143)
     arr[12:18, 192:218, :4] = [44, 48, 52, 255]
-    # Striped orange/terracotta awning between 1F and 2F + deep shadow underneath!
+    # Striped weathered rust/ochre awning between 1F and 2F + deep shadow underneath!
     for x in range(6, 250):
-        col = (182, 84, 42) if ((x // 10) % 2 == 0) else (218, 166, 108)
+        col = (138, 76, 48) if ((x // 10) % 2 == 0) else (178, 146, 98)
         shade_rect_bevel(arr, x, 106, x + 1, 122, col, noise_amp=6, seed=144)
     arr[122:136, 12:244, :3] = clamp_u8(arr[122:136, 12:244, :3].astype(np.float32) * 0.45)
     # 2F Windows with shutters & AC box
@@ -404,8 +453,11 @@ def gen_slum_props():
         shade_rect_bevel(arr, wx, 48, wx + 46, 86, (24, 20, 18), noise_amp=4, seed=154)
         arr[48:86, wx + 22:wx + 25, :4] = [68, 50, 36, 255]
     shade_rect_bevel(arr, 94, 146, 164, 223, (22, 18, 15), noise_amp=4, seed=155)
-    # External pipe running down left side
-    shade_rect_bevel(arr, 18, 36, 26, 220, (86, 88, 92), noise_amp=8, seed=156)
+    # External pipe running down left side + subtle slum alley neon sign (Image 2 accent)
+    shade_rect_bevel(arr, 18, 36, 26, 220, (74, 78, 82), noise_amp=8, seed=156)
+    shade_rect_bevel(arr, 232, 42, 246, 78, (28, 34, 38), noise_amp=4, seed=157)
+    arr[46:54, 235:243, :4] = [110, 224, 238, 255]
+    arr[58:72, 236:242, :4] = [226, 86, 92, 255]
     add_pixel_outline(arr)
     save_np(arr, "Slum_TwoStoryBuilding_B.png")
 
@@ -648,14 +700,230 @@ def gen_factory_and_boss_assets():
     save_np(arr, "Boss_RoboticArm.png")
 
 
+def gen_slum_reference_landmarks():
+    # 1. Giant Rusted Pipe (256x80 = 8m x 2.5m) - Image 1 & 3
+    arr = make_canvas(256, 80)
+    n = hash2d(80, 256, seed=301, scale=3)
+    for y in range(18, 66):
+        t = (y - 18) / 48.0
+        # Cylindrical shading: bright upper rim, deep rust-grey underside
+        shade = math.sin(t * math.pi)
+        base = np.array([76, 82, 86], dtype=np.float32) * (0.55 + 0.55 * shade)
+        if 22 <= y <= 27:
+            base *= 1.18
+        for x in range(12, 244):
+            col = base.copy() + (n[y, x] - 0.5) * 14
+            if n[y, x] > 0.60:
+                col = col * 0.65 + np.array([138, 76, 46]) * 0.35  # Rust patches
+            arr[y, x, :3] = clamp_u8(col)
+            arr[y, x, 3] = 255
+    # Bolted pipe flange rings
+    for fx in (34, 108, 184):
+        shade_rect_bevel(arr, fx, 14, fx + 10, 70, (98, 78, 62), noise_amp=10, seed=fx)
+        for ry in range(18, 66, 9):
+            arr[ry:ry + 3, fx + 3:fx + 7, :4] = [36, 30, 26, 255]
+    # Broken jagged right end + sand pile along bottom
+    arr[22:62, 236:244, :4] = [24, 20, 18, 255]
+    for x in range(6, 250):
+        sh = int(8 + 6 * math.sin(x * 0.04) ** 2)
+        arr[80 - sh:80, x, :4] = [158, 128, 86, 255]
+    add_pixel_outline(arr)
+    save_np(arr, "Slum_RustPipe.png")
+
+    # 2. Collapsed Concrete Overpass / Broken Viaduct Landmark (256x160 = 8m x 5m) - Image 1
+    arr = make_canvas(256, 160)
+    im = Image.fromarray(arr, mode="RGBA")
+    dr = ImageDraw.Draw(im)
+    # Right concrete column supporting upper broken deck
+    dr.rectangle((210, 46, 236, 158), fill=(104, 106, 106, 255))
+    dr.rectangle((226, 46, 236, 158), fill=(72, 74, 76, 255))
+    # Upper diagonal collapsed slab (top-right -> center jagged break)
+    dr.polygon([(128, 74), (242, 18), (248, 44), (144, 96)], fill=(116, 114, 108, 255))
+    dr.polygon([(136, 86), (246, 32), (248, 48), (146, 102)], fill=(78, 78, 76, 255))
+    # Lower fallen concrete ramp on left-center resting in sand
+    dr.polygon([(18, 148), (112, 92), (132, 118), (52, 156)], fill=(118, 114, 106, 255))
+    dr.polygon([(40, 152), (124, 104), (134, 122), (60, 158)], fill=(82, 80, 76, 255))
+    # Bent twisted rebar rods across the fracture gap!
+    for rx1, ry1, rx2, ry2 in [(112, 96, 134, 78), (118, 106, 140, 86), (124, 112, 142, 94), (108, 92, 128, 72)]:
+        dr.line((rx1, ry1, (rx1 + rx2) // 2, ry1 - 6, rx2, ry2), fill=(48, 42, 38, 255), width=2)
+    # Yellow/amber searchlight beacon on upper slab edge
+    dr.ellipse((194, 24, 206, 36), fill=(246, 218, 132, 255))
+    arr = np.array(im)
+    n = hash2d(160, 256, seed=305, scale=4)
+    concrete = arr[:, :, 3] > 200
+    arr[concrete, :3] = clamp_u8(arr[concrete, :3].astype(np.float32) + (n[concrete] - 0.5)[:, None] * 18)
+    add_pixel_outline(arr)
+    save_np(arr, "Slum_BrokenOverpass.png")
+
+    # 3. Buried Desert Bus Wreck (256x96 = 8m x 3m) - Image 3
+    arr = make_canvas(256, 96)
+    im = Image.fromarray(arr, mode="RGBA")
+    dr = ImageDraw.Draw(im)
+    # Tilted bus hull half-buried in sand
+    dr.polygon([(18, 78), (22, 24), (224, 16), (236, 48), (236, 82)], fill=(128, 116, 102, 255))
+    dr.polygon([(20, 48), (232, 42), (236, 56), (18, 62)], fill=(122, 68, 46, 255))  # Rusted side stripe
+    # Dark empty broken windows
+    for wx in range(34, 206, 30):
+        dr.rectangle((wx, 26, wx + 22, 43), fill=(28, 24, 22, 255))
+    # Partially buried wheels & sand drift over bottom
+    dr.ellipse((54, 64, 86, 92), fill=(32, 30, 28, 255))
+    dr.ellipse((178, 62, 210, 90), fill=(32, 30, 28, 255))
+    arr = np.array(im)
+    n = hash2d(96, 256, seed=310, scale=3)
+    rust = (arr[:, :, 3] > 200) & (n > 0.62)
+    arr[rust, :3] = clamp_u8(arr[rust, :3] * 0.72 + np.array([120, 68, 42]) * 0.28)
+    for x in range(8, 248):
+        sh = int(14 + 7 * math.sin(x * 0.035) ** 2)
+        arr[96 - sh:96, x, :4] = [158, 130, 88, 255]
+    add_pixel_outline(arr)
+    save_np(arr, "Slum_BuriedBus.png")
+
+    # 4. Buried Flatbed Truck Wreck (192x88 = 6m x 2.75m) - Image 3
+    arr = make_canvas(192, 88)
+    im = Image.fromarray(arr, mode="RGBA")
+    dr = ImageDraw.Draw(im)
+    dr.polygon([(14, 72), (18, 36), (40, 20), (76, 20), (80, 72)], fill=(116, 78, 56, 255))  # Cab
+    dr.rectangle((42, 26, 70, 44), fill=(26, 22, 20, 255))  # Cab window
+    dr.rectangle((80, 46, 178, 72), fill=(98, 74, 52, 255))  # Cargo bed
+    for sx in range(84, 176, 16):
+        dr.rectangle((sx, 36, sx + 4, 48), fill=(82, 58, 40, 255))
+    dr.ellipse((26, 56, 56, 84), fill=(30, 28, 26, 255))
+    dr.ellipse((128, 56, 158, 84), fill=(30, 28, 26, 255))
+    arr = np.array(im)
+    for x in range(6, 186):
+        sh = int(10 + 5 * math.cos(x * 0.05) ** 2)
+        arr[88 - sh:88, x, :4] = [158, 130, 88, 255]
+    add_pixel_outline(arr)
+    save_np(arr, "Slum_BuriedTruck.png")
+
+    # 5. Multi-Tier Scrap Watchtower Complex (256x224 = 8m x 7m) - Image 3
+    arr = make_canvas(256, 224)
+    # 1F corrugated shed left + timber supports right
+    shade_rect_bevel(arr, 18, 128, 152, 222, (112, 92, 74), noise_amp=18, seed=320)
+    for x in range(22, 150, 8):
+        arr[132:220, x:x + 2, :3] = clamp_u8(arr[132:220, x:x + 2, :3] * 0.75)
+    shade_rect_bevel(arr, 18, 114, 158, 128, (124, 72, 48), noise_amp=12, seed=321)  # 1F sloped roof
+    shade_rect_bevel(arr, 96, 162, 134, 222, (24, 20, 18), noise_amp=4, seed=322)  # Dark doorway
+    # Scaffold framing & timber watchtower legs up to 2F & 3F
+    for px in (158, 224, 108):
+        shade_rect_bevel(arr, px, 60, px + 7, 222, (82, 62, 44), noise_amp=10, seed=px)
+    # 2F railing balcony
+    shade_rect_bevel(arr, 102, 106, 236, 116, (94, 70, 48), noise_amp=10, seed=323)
+    for rx in range(106, 234, 12):
+        shade_rect_bevel(arr, rx, 86, rx + 4, 108, (86, 64, 44), noise_amp=6, seed=rx)
+    shade_rect_bevel(arr, 102, 84, 236, 89, (104, 78, 54), noise_amp=8, seed=324)
+    # 3F guard shack on upper platform (Y=18..76)
+    shade_rect_bevel(arr, 86, 68, 228, 76, (88, 66, 46), noise_amp=8, seed=325)
+    shade_rect_bevel(arr, 124, 16, 214, 70, (118, 96, 78), noise_amp=16, seed=326)
+    shade_rect_bevel(arr, 118, 6, 222, 18, (104, 64, 44), noise_amp=12, seed=327)
+    shade_rect_bevel(arr, 134, 26, 166, 68, (22, 18, 16), noise_amp=4, seed=328)
+    # Subtle green power box LED on guard shack
+    shade_rect_bevel(arr, 196, 34, 210, 50, (72, 82, 86), noise_amp=6, seed=329)
+    arr[39:43, 200:206, :4] = [120, 236, 146, 255]
+    # Decorative vertical ladder connecting 2F -> 3F & 1F -> 2F
+    for lx in (176, 188):
+        arr[68:156, lx:lx + 3, :4] = [56, 48, 42, 255]
+    for ly in range(74, 154, 8):
+        arr[ly:ly + 2, 176:191, :4] = [84, 72, 62, 255]
+    add_pixel_outline(arr)
+    save_np(arr, "Slum_WatchtowerComplex.png")
+
+    # 6. Towering Industrial Outer Fortress Wall (256x256 = 8m x 8m) - Image 1 right
+    arr = make_canvas(256, 256)
+    shade_rect_bevel(arr, 4, 8, 252, 255, (64, 72, 80), noise_amp=14, seed=340)
+    # Heavy vertical concrete/steel buttress ribs
+    for bx in (20, 88, 156, 224):
+        shade_rect_bevel(arr, bx, 0, bx + 20, 255, (78, 86, 94), noise_amp=10, seed=bx)
+    # Exhaust fan grill & pipes & glowing wall floodlights
+    shade_rect_bevel(arr, 114, 52, 146, 84, (36, 40, 46), noise_amp=6, seed=341)
+    for fx in range(118, 144, 6):
+        arr[56:80, fx:fx + 2, :4] = [58, 64, 70, 255]
+    shade_rect_bevel(arr, 44, 96, 220, 104, (48, 54, 62), noise_amp=6, seed=342)
+    arr[118:128, 186:198, :4] = [242, 214, 134, 255]
+    add_pixel_outline(arr)
+    save_np(arr, "Slum_OuterWall.png")
+
+    # 7. Chain-Link Wire Fence (128x64 = 4m x 2m) - Image 1 & 3
+    arr = make_canvas(128, 64)
+    for px in (4, 62, 120):
+        shade_rect_bevel(arr, px, 2, px + 4, 63, (88, 84, 78), noise_amp=6, seed=px)
+    arr[4:7, 4:124, :4] = [88, 84, 78, 255]
+    for y in range(8, 60):
+        for x in range(8, 120):
+            if ((x + y) % 8 == 0) or ((x - y) % 8 == 0):
+                arr[y, x, :4] = [108, 102, 94, 210]
+    save_np(arr, "Slum_ChainFence.png")
+
+    # 8. Steel/Wood Scaffold Frame (128x112 = 4m x 3.5m) - Image 1, 2, 3
+    arr = make_canvas(128, 112)
+    im = Image.fromarray(arr, mode="RGBA")
+    dr = ImageDraw.Draw(im)
+    for px in (8, 58, 114):
+        dr.rectangle((px, 4, px + 5, 111), fill=(92, 68, 48, 255))
+    for py in (6, 56, 102):
+        dr.rectangle((6, py, 122, py + 5), fill=(106, 78, 54, 255))
+    dr.line((12, 12, 58, 54), fill=(76, 56, 40, 255), width=3)
+    dr.line((62, 58, 114, 100), fill=(76, 56, 40, 255), width=3)
+    arr = np.array(im)
+    add_pixel_outline(arr)
+    save_np(arr, "Slum_Scaffold.png")
+
+    # 9. Decorative Vertical Ladder (32x128 = 1m x 4m, non-climbable visual)
+    arr = make_canvas(32, 128)
+    shade_rect_bevel(arr, 6, 2, 10, 127, (84, 78, 72), noise_amp=6, seed=350)
+    shade_rect_bevel(arr, 22, 2, 26, 127, (84, 78, 72), noise_amp=6, seed=351)
+    for ry in range(10, 122, 12):
+        shade_rect_bevel(arr, 8, ry, 24, ry + 3, (116, 106, 94), noise_amp=6, seed=ry)
+    add_pixel_outline(arr)
+    save_np(arr, "Slum_LadderDecor.png")
+
+    # 10. Sandbags & Supply Crate Pile (128x48 = 4m x 1.5m)
+    arr = make_canvas(128, 48)
+    for sx, sy in [(6, 34), (28, 34), (50, 34), (16, 24), (38, 24)]:
+        shade_rect_bevel(arr, sx, sy, sx + 21, sy + 12, (148, 126, 92), top_boost=1.18, bot_dim=0.72, noise_amp=12, seed=sx + sy)
+    # Wood crate with X brace on right
+    shade_rect_bevel(arr, 78, 12, 118, 46, (118, 84, 52), noise_amp=14, seed=360)
+    im = Image.fromarray(arr, mode="RGBA")
+    dr = ImageDraw.Draw(im)
+    dr.line((82, 16, 114, 42), fill=(84, 58, 36, 255), width=3)
+    dr.line((114, 16, 82, 42), fill=(84, 58, 36, 255), width=3)
+    arr = np.array(im)
+    add_pixel_outline(arr)
+    save_np(arr, "Slum_SandbagsCrate.png")
+
+    # 11. Concrete Support Pillar (64x160 = 2m x 5m) - clean industrial column
+    arr = make_canvas(64, 160)
+    shade_rect_bevel(arr, 6, 0, 58, 160, (98, 98, 96), noise_amp=16, seed=365)
+    arr[:, 46:58, :3] = clamp_u8(arr[:, 46:58, :3] * 0.72)
+    for cy in (34, 92, 134):
+        arr[cy:cy + 2, 10:42, :3] = clamp_u8(arr[cy:cy + 2, 10:42, :3] * 0.55)
+    add_pixel_outline(arr)
+    save_np(arr, "Slum_ConcreteWallPillar.png")
+
+    # 12. Bottom Foreground Scrap Silhouettes (256x48 = 8m x 1.5m) - bottom frame like all 3 images
+    arr = make_canvas(256, 48)
+    im = Image.fromarray(arr, mode="RGBA")
+    dr = ImageDraw.Draw(im)
+    dr.polygon([(0, 48), (0, 22), (34, 16), (62, 28), (108, 14), (154, 30), (194, 12), (236, 24), (256, 18), (256, 48)], fill=(30, 26, 22, 255))
+    dr.ellipse((44, 16, 74, 46), fill=(24, 22, 20, 255))
+    dr.ellipse((53, 25, 65, 37), fill=(52, 46, 40, 255))
+    dr.ellipse((188, 18, 216, 46), fill=(24, 22, 20, 255))
+    dr.line((12, 34, 48, 8), fill=(58, 52, 46, 255), width=3)
+    dr.line((128, 38, 174, 10), fill=(58, 52, 46, 255), width=3)
+    arr = np.array(im)
+    add_pixel_outline(arr, (16, 14, 12, 255))
+    save_np(arr, "Slum_ForegroundDebris.png")
+
+
 if __name__ == "__main__":
     gen_slum_sky()
     gen_slum_far_mesas()
     gen_slum_mid_dunes()
-    gen_ground_pair("Slum", (174, 132, 86), (146, 104, 66), (104, 72, 46), (78, 52, 34), (118, 92, 66), seed=51)
+    gen_ground_pair("Slum", (166, 138, 94), (136, 108, 72), (92, 72, 48), (66, 52, 36), (112, 94, 72), seed=51)
     gen_ground_pair("Factory", (74, 80, 90), (56, 60, 68), (42, 46, 54), (30, 34, 40), (62, 68, 76), accent_stripe=(222, 168, 34), seed=61)
     gen_ground_pair("Military", (84, 98, 96), (56, 66, 68), (38, 46, 50), (26, 32, 36), (68, 78, 84), accent_stripe=(178, 46, 42), seed=71)
     gen_platforms()
     gen_slum_props()
+    gen_slum_reference_landmarks()
     gen_factory_and_boss_assets()
     print("Generated 32-PPU pixel-art sprites successfully.")

@@ -35,6 +35,7 @@ namespace CROW.Environment
     /// - 각 구역의 적을 모두 처치해야 다음 구역 경계(또는 스테이지 출구)가 개방됩니다.
     /// - 사망 또는 R 재시작 시 현재 진행 중인 구역의 체크포인트에서 시작하며, 이미 클리어한 이전 구역의 적은 부활하지 않습니다.
     /// </summary>
+    [DefaultExecutionOrder(20)]
     public class StageSectorManager : MonoBehaviour
     {
         private static StageSectorManager instance;
@@ -56,6 +57,8 @@ namespace CROW.Environment
         [SerializeField] private string nextSceneName = "";
         [SerializeField] private bool isBossStage = false;
         [SerializeField] private bool useCameraStageBounds = true;
+        [SerializeField] private bool lockCameraToActiveSector = false;
+        [SerializeField] private float playerCameraEdgeMargin = 0.45f;
         [SerializeField] private Vector2 stageCameraBoundsMin = new Vector2(-10f, -4f);
         [SerializeField] private Vector2 stageCameraBoundsMax = new Vector2(120f, 24f);
 
@@ -76,6 +79,9 @@ namespace CROW.Environment
         private string activeBannerText = "";
 
         private PlayerMovement playerMovement;
+        private Rigidbody2D playerRb;
+        private float activeCameraLockMinX;
+        private float activeCameraLockMaxX;
         private static readonly Color LockedColor = new Color(1.0f, 0.22f, 0.20f, 0.95f);
         private static readonly Color UnlockedColor = new Color(0.20f, 1.0f, 0.48f, 0.95f);
 
@@ -192,14 +198,15 @@ namespace CROW.Environment
             if (sectors.Count > 0 && playerMovement != null)
             {
                 playerMovement.SetSpawnPosition(sectors[0].checkpointSpawnPosition);
-            }
-
-            if (useCameraStageBounds && !isBossStage && CameraFollow.Instance != null)
-            {
-                CameraFollow.Instance.SetBounds(true, stageCameraBoundsMin, stageCameraBoundsMax);
+                playerRb = playerMovement.GetComponent<Rigidbody2D>();
             }
 
             RefreshSectorLocksAndAdvanceIfEmpty();
+            RecalculateSectorCameraLockBounds(resetMinToActiveSector: true);
+            if (useCameraStageBounds && !isBossStage && CameraFollow.Instance != null)
+            {
+                CameraFollow.Instance.SnapToTarget();
+            }
             LockdownDoor.BumpUnlockVersion();
         }
 
@@ -299,7 +306,9 @@ namespace CROW.Environment
                         UpdateExitStatusVisuals(true);
                         activeBannerText = string.IsNullOrEmpty(nextSceneName)
                             ? "모든 구역 클리어!"
-                            : $"★ 스테이지 적 전멸! 출구로 이동하세요 ★";
+                            : (nextSceneName == "02_Slum_Late"
+                                ? "★ 모든 구역 클리어! 오른쪽 다음 구역으로 이동하세요 ★"
+                                : "★ 스테이지 적 전멸! 공장 입구로 이동하세요 ★");
                         sectorClearBannerTimer = 4.0f;
                     }
                 }
@@ -316,6 +325,7 @@ namespace CROW.Environment
 
             if (anySectorUnlockedThisCall)
             {
+                RecalculateSectorCameraLockBounds(resetMinToActiveSector: false);
                 LockdownDoor.BumpUnlockVersion();
             }
         }
@@ -438,10 +448,124 @@ namespace CROW.Environment
 
             if (useCameraStageBounds && !isBossStage && CameraFollow.Instance != null)
             {
-                CameraFollow.Instance.SetBounds(true, stageCameraBoundsMin, stageCameraBoundsMax);
+                RecalculateSectorCameraLockBounds(resetMinToActiveSector: true);
+                CameraFollow.Instance.SnapToTarget();
             }
 
             LockdownDoor.BumpUnlockVersion();
+        }
+
+        private void RecalculateSectorCameraLockBounds(bool resetMinToActiveSector)
+        {
+            if (!useCameraStageBounds || isBossStage || CameraFollow.Instance == null)
+            {
+                return;
+            }
+
+            if (!lockCameraToActiveSector || sectors == null || sectors.Count == 0)
+            {
+                activeCameraLockMinX = stageCameraBoundsMin.x;
+                activeCameraLockMaxX = stageCameraBoundsMax.x;
+                CameraFollow.Instance.SetBounds(true, stageCameraBoundsMin, stageCameraBoundsMax);
+                return;
+            }
+
+            int clampedIdx = Mathf.Clamp(activeSectorIndex, 0, sectors.Count - 1);
+            var cur = sectors[clampedIdx];
+            if (resetMinToActiveSector)
+            {
+                activeCameraLockMinX = Mathf.Max(stageCameraBoundsMin.x, cur.boundsMin.x);
+            }
+
+            activeCameraLockMaxX = stageAllCleared
+                ? stageCameraBoundsMax.x
+                : Mathf.Min(stageCameraBoundsMax.x, cur.boundsMax.x);
+
+            CameraFollow.Instance.SetBounds(
+                true,
+                new Vector2(activeCameraLockMinX, stageCameraBoundsMin.y),
+                new Vector2(activeCameraLockMaxX, stageCameraBoundsMax.y));
+        }
+
+        private void UpdateSectorCameraLockAndClampPlayer()
+        {
+            if (!lockCameraToActiveSector || !useCameraStageBounds || isBossStage || sectors == null || sectors.Count == 0)
+            {
+                return;
+            }
+
+            if (playerMovement == null)
+            {
+                playerMovement = UnityEngine.Object.FindFirstObjectByType<PlayerMovement>();
+                if (playerMovement == null) return;
+                playerRb = playerMovement.GetComponent<Rigidbody2D>();
+            }
+            if (playerRb == null) playerRb = playerMovement.GetComponent<Rigidbody2D>();
+
+            if (!stageAllCleared && activeSectorIndex >= 0 && activeSectorIndex < sectors.Count)
+            {
+                var cur = sectors[activeSectorIndex];
+                float targetMinX = Mathf.Max(stageCameraBoundsMin.x, cur.boundsMin.x);
+                if (activeCameraLockMinX < targetMinX && playerMovement.transform.position.x >= targetMinX + 1.5f)
+                {
+                    UnityEngine.Camera mainCam = UnityEngine.Camera.main;
+                    if (mainCam != null && mainCam.orthographic)
+                    {
+                        float halfW = mainCam.orthographicSize * mainCam.aspect;
+                        float camLeft = mainCam.transform.position.x - halfW;
+                        activeCameraLockMinX = Mathf.Max(activeCameraLockMinX, Mathf.Min(targetMinX, camLeft));
+                    }
+                    activeCameraLockMinX = Mathf.MoveTowards(activeCameraLockMinX, targetMinX, 32f * Time.deltaTime);
+                    if (CameraFollow.Instance != null)
+                    {
+                        CameraFollow.Instance.SetBounds(
+                            true,
+                            new Vector2(activeCameraLockMinX, stageCameraBoundsMin.y),
+                            new Vector2(activeCameraLockMaxX, stageCameraBoundsMax.y));
+                    }
+                }
+            }
+
+            float minAllowedX = activeCameraLockMinX + playerCameraEdgeMargin;
+            if (!stageAllCleared && activeSectorIndex >= 0 && activeSectorIndex < sectors.Count)
+            {
+                float sectorMinX = Mathf.Max(stageCameraBoundsMin.x, sectors[activeSectorIndex].boundsMin.x);
+                if (playerMovement.transform.position.x >= sectorMinX + 1.5f)
+                {
+                    minAllowedX = Mathf.Max(minAllowedX, sectorMinX + playerCameraEdgeMargin);
+                }
+            }
+            float maxAllowedX = activeCameraLockMaxX - playerCameraEdgeMargin;
+
+            if (minAllowedX > maxAllowedX) return;
+
+            Vector3 pos = playerMovement.transform.position;
+            float clampedX = Mathf.Clamp(pos.x, minAllowedX, maxAllowedX);
+            if (!Mathf.Approximately(clampedX, pos.x))
+            {
+                pos.x = clampedX;
+                playerMovement.transform.position = pos;
+                if (playerRb != null)
+                {
+                    playerRb.position = new Vector2(clampedX, playerRb.position.y);
+                    Vector2 vel = playerRb.linearVelocity;
+                    if ((clampedX <= minAllowedX + 0.001f && vel.x < 0f) ||
+                        (clampedX >= maxAllowedX - 0.001f && vel.x > 0f))
+                    {
+                        playerRb.linearVelocity = new Vector2(0f, vel.y);
+                    }
+                }
+            }
+        }
+
+        private void FixedUpdate()
+        {
+            UpdateSectorCameraLockAndClampPlayer();
+        }
+
+        private void LateUpdate()
+        {
+            UpdateSectorCameraLockAndClampPlayer();
         }
 
         private void Update()

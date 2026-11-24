@@ -102,37 +102,7 @@ namespace CROW.CameraSystem
                 focusPoint = Vector3.Lerp(target.position, secondaryTarget.position, secondaryWeight);
             }
 
-            Vector3 targetPosition = focusPoint + offset;
-
-            // 보스룸 등 제한 구역 내 바운드 클램프 (화면 밖 맵 이탈 방지)
-            if (useBounds && targetCamera != null)
-            {
-                float camHalfHeight = targetCamera.orthographicSize;
-                float camHalfWidth = camHalfHeight * targetCamera.aspect;
-
-                float minX = boundsMin.x + camHalfWidth;
-                float maxX = boundsMax.x - camHalfWidth;
-                float minY = boundsMin.y + camHalfHeight;
-                float maxY = boundsMax.y - camHalfHeight;
-
-                if (minX >= maxX)
-                {
-                    targetPosition.x = (boundsMin.x + boundsMax.x) * 0.5f;
-                }
-                else
-                {
-                    targetPosition.x = Mathf.Clamp(targetPosition.x, minX, maxX);
-                }
-
-                if (minY >= maxY)
-                {
-                    targetPosition.y = (boundsMin.y + boundsMax.y) * 0.5f;
-                }
-                else
-                {
-                    targetPosition.y = Mathf.Clamp(targetPosition.y, minY, maxY);
-                }
-            }
+            Vector3 targetPosition = ClampTargetToBounds(focusPoint + offset);
 
             if (!initializedPosition)
             {
@@ -141,6 +111,15 @@ namespace CROW.CameraSystem
             }
 
             smoothedPosition = Vector3.SmoothDamp(smoothedPosition, targetPosition, ref currentVelocity, smoothTime);
+
+            if (useBounds && targetCamera != null)
+            {
+                float camHalfWidth = targetCamera.orthographicSize * targetCamera.aspect;
+                float minReach = target.position.x - (camHalfWidth - 0.55f);
+                float maxReach = target.position.x + (camHalfWidth - 0.55f);
+                smoothedPosition.x = Mathf.Clamp(smoothedPosition.x, minReach, maxReach);
+                smoothedPosition = ClampTargetToBounds(smoothedPosition);
+            }
 
             Vector2 shakeOffset = Vector2.zero;
             if (shakeTimer > 0f)
@@ -160,6 +139,23 @@ namespace CROW.CameraSystem
             }
 
             transform.position = smoothedPosition + new Vector3(shakeOffset.x, shakeOffset.y, 0f);
+        }
+
+        private Vector3 ClampTargetToBounds(Vector3 pos)
+        {
+            if (!useBounds || targetCamera == null) return pos;
+
+            float camHalfHeight = targetCamera.orthographicSize;
+            float camHalfWidth = camHalfHeight * targetCamera.aspect;
+
+            float minX = boundsMin.x + camHalfWidth;
+            float maxX = boundsMax.x - camHalfWidth;
+            float minY = boundsMin.y + camHalfHeight;
+            float maxY = boundsMax.y - camHalfHeight;
+
+            pos.x = minX >= maxX ? (boundsMin.x + boundsMax.x) * 0.5f : Mathf.Clamp(pos.x, minX, maxX);
+            pos.y = minY >= maxY ? (boundsMin.y + boundsMax.y) * 0.5f : Mathf.Clamp(pos.y, minY, maxY);
+            return pos;
         }
 
         public void SetBounds(bool enabled, Vector2 min, Vector2 max, Transform secondary = null, float weight = 0.35f)
@@ -209,7 +205,7 @@ namespace CROW.CameraSystem
 
             if (target != null)
             {
-                smoothedPosition = target.position + offset;
+                smoothedPosition = ClampTargetToBounds(target.position + offset);
                 transform.position = smoothedPosition;
                 initializedPosition = true;
             }

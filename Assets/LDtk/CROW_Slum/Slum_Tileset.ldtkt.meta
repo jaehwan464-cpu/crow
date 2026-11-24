@@ -1,0 +1,3856 @@
+fileFormatVersion: 2
+guid: 0545433b8e40f1a4bb090526d88995ca
+ScriptedImporter:
+  internalIDToNameTable: []
+  externalObjects: {}
+  serializedVersion: 2
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+  script: {fileID: 11500000, guid: f3268c876daf4890b6af6cd462063137, type: 3}
+  _reimportOnDependencyChange: 1
+  _pixelsPerUnit: 64
+  _overrideTexture: {instanceID: 0}
+  _sprites:
+  - name: Slum_Tileset_0
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 960
+      width: 64
+      height: 64
+    spriteID: 906eaed5bc8d0684ab8b0b59bdba9cd9
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_1
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 64
+      y: 960
+      width: 64
+      height: 64
+    spriteID: ee92b1d53acf16e41a26d6d7a7e6408d
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_2
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 128
+      y: 960
+      width: 64
+      height: 64
+    spriteID: b2c0dd0adffdf6442a9e8e6fe2493327
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_3
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 192
+      y: 960
+      width: 64
+      height: 64
+    spriteID: f8e3aa6ff7e3d214fa0562d008257fc9
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_4
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 256
+      y: 960
+      width: 64
+      height: 64
+    spriteID: 6d04d1f2fe801cb40a74b111b9426917
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_5
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 320
+      y: 960
+      width: 64
+      height: 64
+    spriteID: 121c6fc931c620f4983b7ad5a6d76cff
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_6
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 384
+      y: 960
+      width: 64
+      height: 64
+    spriteID: 25045dd1da110b04fb0fcbdc7c5e9c0d
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_7
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 448
+      y: 960
+      width: 64
+      height: 64
+    spriteID: c17865bbaee8cef4e9432f227d40ec03
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_8
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 512
+      y: 960
+      width: 64
+      height: 64
+    spriteID: a48a3c22607a46046a7984434fb327ab
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_9
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 576
+      y: 960
+      width: 64
+      height: 64
+    spriteID: 18f345f887ca0b244bb17fe0ebee2c53
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_10
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 640
+      y: 960
+      width: 64
+      height: 64
+    spriteID: 96115599f33e2e04d9f44806afd9e773
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_11
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 704
+      y: 960
+      width: 64
+      height: 64
+    spriteID: a9959a9c5ffb2a74381856edc9803f4f
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_12
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 768
+      y: 960
+      width: 64
+      height: 64
+    spriteID: dde843947590af04db21643665c8e2d0
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_13
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 832
+      y: 960
+      width: 64
+      height: 64
+    spriteID: 1aa9f739e7e64fd429af842395a35275
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_14
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 896
+      y: 960
+      width: 64
+      height: 64
+    spriteID: 8b3de4dafb0d5594a8aa7849a2bc8d60
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_15
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 960
+      y: 960
+      width: 64
+      height: 64
+    spriteID: c991066f68f6d03438ce26873ac19d89
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_16
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 896
+      width: 64
+      height: 64
+    spriteID: 14347717cdfd2ea499c8c7dd084d036a
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_17
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 64
+      y: 896
+      width: 64
+      height: 64
+    spriteID: c1edec8d3918300459fe1c8d020e0b21
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_18
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 128
+      y: 896
+      width: 64
+      height: 64
+    spriteID: 99fa2f973877788459b1c09455c48412
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_19
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 192
+      y: 896
+      width: 64
+      height: 64
+    spriteID: e74ac450fd3adae40a9fe917f2aa5467
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_20
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 256
+      y: 896
+      width: 64
+      height: 64
+    spriteID: e76aa75762466444a95129a0cd49cb14
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_21
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 320
+      y: 896
+      width: 64
+      height: 64
+    spriteID: 1aab4adb6f4dc604b8694b5aded4d318
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_22
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 384
+      y: 896
+      width: 64
+      height: 64
+    spriteID: f461d416a242acd4f8a14f10544ed3d2
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_23
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 448
+      y: 896
+      width: 64
+      height: 64
+    spriteID: 774650c96377c98469c97244d742d75e
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_24
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 512
+      y: 896
+      width: 64
+      height: 64
+    spriteID: 43bb790dea2790e489b8d712b4a400b8
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_25
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 576
+      y: 896
+      width: 64
+      height: 64
+    spriteID: 92c9425c0a8f83f42812637938365b88
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_26
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 640
+      y: 896
+      width: 64
+      height: 64
+    spriteID: bc83b73b9f5c6204e82ed97941e31e9a
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_27
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 704
+      y: 896
+      width: 64
+      height: 64
+    spriteID: a9d3811358454fd448cf5ced74a27c13
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_28
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 768
+      y: 896
+      width: 64
+      height: 64
+    spriteID: 9077a480a732ab44f85362e44a0c6653
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_29
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 832
+      y: 896
+      width: 64
+      height: 64
+    spriteID: 858eb0ea9b8611b459f25b2daa0e0073
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_30
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 896
+      y: 896
+      width: 64
+      height: 64
+    spriteID: c779c838f9ff4d2469170802cc2702b9
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_31
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 960
+      y: 896
+      width: 64
+      height: 64
+    spriteID: 30f7ecf4d06fc89459b4bdbe8ffa6fa5
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_32
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 832
+      width: 64
+      height: 64
+    spriteID: 4e183c32f4e2e4c43addc445e4abe06d
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_33
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 64
+      y: 832
+      width: 64
+      height: 64
+    spriteID: c1f30d5fe18a44c448ad8b1654f69642
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_34
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 128
+      y: 832
+      width: 64
+      height: 64
+    spriteID: 59002df525370e340967367f1ecfad38
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_35
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 192
+      y: 832
+      width: 64
+      height: 64
+    spriteID: dc05d0fa9427c624dbfdd55ed086d61d
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_36
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 256
+      y: 832
+      width: 64
+      height: 64
+    spriteID: 9ec057ad9eb8f0043969d9ba2d72c8f0
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_37
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 320
+      y: 832
+      width: 64
+      height: 64
+    spriteID: 6786a0e7ffb76a748b213d6f42b98eca
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_38
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 384
+      y: 832
+      width: 64
+      height: 64
+    spriteID: ad3995b3854a3034ab5403d3bb365f5f
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_39
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 448
+      y: 832
+      width: 64
+      height: 64
+    spriteID: 963841f5d71706044931a384f18fa737
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_40
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 512
+      y: 832
+      width: 64
+      height: 64
+    spriteID: cf71992a0fccc9c42816abc936a9207f
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_41
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 576
+      y: 832
+      width: 64
+      height: 64
+    spriteID: 392cf21653b4c234499b3d6059384154
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_42
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 640
+      y: 832
+      width: 64
+      height: 64
+    spriteID: 7fa650c28e00e6d4b8ab96ff98d4d903
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_43
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 704
+      y: 832
+      width: 64
+      height: 64
+    spriteID: a7998d8e07edbda4d86fba9bb17c0c16
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_44
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 768
+      y: 832
+      width: 64
+      height: 64
+    spriteID: 68dbf770278fe4b4c946ae1133c4c24f
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_45
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 832
+      y: 832
+      width: 64
+      height: 64
+    spriteID: 9f581e1a71bc04747bc723033ee7c602
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_46
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 896
+      y: 832
+      width: 64
+      height: 64
+    spriteID: 77feeab8f33df4e4aba32c632940d2e7
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_47
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 960
+      y: 832
+      width: 64
+      height: 64
+    spriteID: 334cf5dab9bbd7541b722ebae1ecd8f8
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_48
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 768
+      width: 64
+      height: 64
+    spriteID: ea2737810173ff546afa2c8fd8a58487
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_49
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 64
+      y: 768
+      width: 64
+      height: 64
+    spriteID: 593558f085e619b4198be831b1cb55ac
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_50
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 128
+      y: 768
+      width: 64
+      height: 64
+    spriteID: bfc572f05d31edf4996d569faacd20ed
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_51
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 192
+      y: 768
+      width: 64
+      height: 64
+    spriteID: 121b5dea5e100a548b843767725f5c98
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_52
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 256
+      y: 768
+      width: 64
+      height: 64
+    spriteID: e5226a2598d5e1246920c327346a1ede
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_53
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 320
+      y: 768
+      width: 64
+      height: 64
+    spriteID: ffe3a9e208bad63468bc504c8905a87a
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_54
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 384
+      y: 768
+      width: 64
+      height: 64
+    spriteID: 5d7244fa1c41cfc48861e9ae3539112e
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_55
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 448
+      y: 768
+      width: 64
+      height: 64
+    spriteID: 9f605ff06254bba4091ad7831dc0dcaf
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_56
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 512
+      y: 768
+      width: 64
+      height: 64
+    spriteID: bfb28914845c855468d66309c28993a0
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_57
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 576
+      y: 768
+      width: 64
+      height: 64
+    spriteID: 266edfc7346891241a0bbbbe97667ba1
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_58
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 640
+      y: 768
+      width: 64
+      height: 64
+    spriteID: cd8623021da24a940b43647c1aab0653
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_59
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 704
+      y: 768
+      width: 64
+      height: 64
+    spriteID: 5074cda4ad2fe5e48990173e2d2fa4dc
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_60
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 768
+      y: 768
+      width: 64
+      height: 64
+    spriteID: b1a0de9beefb61e41b7b6ef8e1e9eaa0
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_61
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 832
+      y: 768
+      width: 64
+      height: 64
+    spriteID: b2a44be2c31149e4596a27b84f6e91c9
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_62
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 896
+      y: 768
+      width: 64
+      height: 64
+    spriteID: 24a60b38ee88a8c46a0cf590f656d75d
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_63
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 960
+      y: 768
+      width: 64
+      height: 64
+    spriteID: aed310aec17e4e148a17b29c2b2ac797
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_64
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 704
+      width: 64
+      height: 64
+    spriteID: ea6138c41ce7f0d4aaa88e0c1c3727d2
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_65
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 64
+      y: 704
+      width: 64
+      height: 64
+    spriteID: 8cfd2c14d62ec774aa7918109f616584
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_66
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 128
+      y: 704
+      width: 64
+      height: 64
+    spriteID: d90ba630f3fcd654a8337a35d978c9c3
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_67
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 192
+      y: 704
+      width: 64
+      height: 64
+    spriteID: 43a3ef73833b1354dbe57a745e201726
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_68
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 256
+      y: 704
+      width: 64
+      height: 64
+    spriteID: fc5072de433b6c9489fb5211fdfeaafe
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_69
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 320
+      y: 704
+      width: 64
+      height: 64
+    spriteID: 936eff587d42dd9469ada632380bd755
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_70
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 384
+      y: 704
+      width: 64
+      height: 64
+    spriteID: 7b178105d17c81e49a48f592a2fa0b82
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_71
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 448
+      y: 704
+      width: 64
+      height: 64
+    spriteID: d55a41a466b18df47a9ad719a0933801
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_72
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 512
+      y: 704
+      width: 64
+      height: 64
+    spriteID: a164662a10b8c8e48a1baf779474a05c
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_73
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 576
+      y: 704
+      width: 64
+      height: 64
+    spriteID: 8350767d730a5d7438892ea1e0235364
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_74
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 640
+      y: 704
+      width: 64
+      height: 64
+    spriteID: 985602a9d6cc6964c806a8c25c68d7cf
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_75
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 704
+      y: 704
+      width: 64
+      height: 64
+    spriteID: 77f2b06d7e934e74e916bf71b38f8a15
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_76
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 768
+      y: 704
+      width: 64
+      height: 64
+    spriteID: 75991cae9586dbc4286320520c284d7f
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_77
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 832
+      y: 704
+      width: 64
+      height: 64
+    spriteID: 593c5645aafbb9140b68c41471c73f4b
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_78
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 896
+      y: 704
+      width: 64
+      height: 64
+    spriteID: bf3dc18caa40ab4449e5a10498ad5006
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_79
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 960
+      y: 704
+      width: 64
+      height: 64
+    spriteID: 5a0fe2393d8442644a40350a8dd1efbc
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_80
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 640
+      width: 64
+      height: 64
+    spriteID: 930b25388d8e12441a8e8f4645c27cd9
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_81
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 64
+      y: 640
+      width: 64
+      height: 64
+    spriteID: b51104f4bfbf91b4daef5e26b70e25ec
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_82
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 128
+      y: 640
+      width: 64
+      height: 64
+    spriteID: b65e4c4302b9e4043b5200f5f5e988f8
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_83
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 192
+      y: 640
+      width: 64
+      height: 64
+    spriteID: 2f356f3b4a614b941a38b4d143329332
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_84
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 256
+      y: 640
+      width: 64
+      height: 64
+    spriteID: 817f322c7a529064098e0cee6a4f91c8
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_85
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 320
+      y: 640
+      width: 64
+      height: 64
+    spriteID: dfc3d0fdc479bdc46835b2f523a18ef8
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_86
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 384
+      y: 640
+      width: 64
+      height: 64
+    spriteID: 855252fbe77418c48b185358186c51aa
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_87
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 448
+      y: 640
+      width: 64
+      height: 64
+    spriteID: 8a02f7b5741914a4190b5f6943775753
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_88
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 512
+      y: 640
+      width: 64
+      height: 64
+    spriteID: 2f634b5dd47c5204885027fcaea38ffd
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_89
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 576
+      y: 640
+      width: 64
+      height: 64
+    spriteID: 9ac5ad46e13ce3b40b1637c32176fc75
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_90
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 640
+      y: 640
+      width: 64
+      height: 64
+    spriteID: 02e496a2c2015b2499a19e3a4f82929c
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_91
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 704
+      y: 640
+      width: 64
+      height: 64
+    spriteID: e7535ed8e2837964e8edb133eb1777e8
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_92
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 768
+      y: 640
+      width: 64
+      height: 64
+    spriteID: 28647e5621d16564a9c774d4394222a6
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_93
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 832
+      y: 640
+      width: 64
+      height: 64
+    spriteID: b689a619d3dd7c943a58be62e3ed73a2
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_94
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 896
+      y: 640
+      width: 64
+      height: 64
+    spriteID: f53b1ec9f647be9468017fc4075d2093
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_95
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 960
+      y: 640
+      width: 64
+      height: 64
+    spriteID: b56729457cc78ac4dba31cd7dc338276
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_96
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 576
+      width: 64
+      height: 64
+    spriteID: 34e3e500d6fbb494c814574d3c628639
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_97
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 64
+      y: 576
+      width: 64
+      height: 64
+    spriteID: 2275d5abd17dfa04cbc35a6526c01b57
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_98
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 128
+      y: 576
+      width: 64
+      height: 64
+    spriteID: 61d82debcb29f8449a9a23945adb5870
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_99
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 192
+      y: 576
+      width: 64
+      height: 64
+    spriteID: 3f92d46a1d88187438c0f06c32d1b8a8
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_100
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 256
+      y: 576
+      width: 64
+      height: 64
+    spriteID: 252e399b31402bd478c1163ef4e7a2b6
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_101
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 320
+      y: 576
+      width: 64
+      height: 64
+    spriteID: a113afd43deed9b4f8ede58763bb0ba6
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_102
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 384
+      y: 576
+      width: 64
+      height: 64
+    spriteID: f61b720cd222e9a46bc7f4bc67b5307b
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_103
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 448
+      y: 576
+      width: 64
+      height: 64
+    spriteID: c9caa7e6cd46fa64f8b2b0b93ad82fb3
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_104
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 512
+      y: 576
+      width: 64
+      height: 64
+    spriteID: e27700e7071704b48a4f168267dcdb68
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_105
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 576
+      y: 576
+      width: 64
+      height: 64
+    spriteID: b8c9d6764a98fe04faf06f0b251d20df
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_106
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 640
+      y: 576
+      width: 64
+      height: 64
+    spriteID: f5ac018498c38bc478dc3a3ba03b1dae
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_107
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 704
+      y: 576
+      width: 64
+      height: 64
+    spriteID: 7e418e97cfc9df441854165a62a7947d
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_108
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 768
+      y: 576
+      width: 64
+      height: 64
+    spriteID: 4ad1dfa354c5fb74daed25a4857c991f
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_109
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 832
+      y: 576
+      width: 64
+      height: 64
+    spriteID: 5c134cbdfed312542b0f796933719668
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_110
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 896
+      y: 576
+      width: 64
+      height: 64
+    spriteID: effe313b7a77f944b9565e8de6f6d8a0
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_111
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 960
+      y: 576
+      width: 64
+      height: 64
+    spriteID: 9b4855ecbc76cb44a8ae242d769e7e94
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_112
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 512
+      width: 64
+      height: 64
+    spriteID: 66033c9b8693ce04ab08abfb17f64af8
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_113
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 64
+      y: 512
+      width: 64
+      height: 64
+    spriteID: fad7b5399c4c43f4682e9560899d5e46
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_114
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 128
+      y: 512
+      width: 64
+      height: 64
+    spriteID: e2120ace28a37a640a2d7cb66830d3f1
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_115
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 192
+      y: 512
+      width: 64
+      height: 64
+    spriteID: f73f0fae3cae8c843b34d8a31e0666a5
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_116
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 256
+      y: 512
+      width: 64
+      height: 64
+    spriteID: f70424448a0986b47ae545af2826b7c7
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_117
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 320
+      y: 512
+      width: 64
+      height: 64
+    spriteID: b5638ad33ebf84a41bf393c6b2f1d96c
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_118
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 384
+      y: 512
+      width: 64
+      height: 64
+    spriteID: 49e2c66789a650b4a835cfab4933eb95
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_119
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 448
+      y: 512
+      width: 64
+      height: 64
+    spriteID: 4862de594487a7d4f8e37b13ac62cb90
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_120
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 512
+      y: 512
+      width: 64
+      height: 64
+    spriteID: 8ca4e77474256a44989eba6c62349ba8
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_121
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 576
+      y: 512
+      width: 64
+      height: 64
+    spriteID: dc3bcf22bd0d3a840923d0754f3b921a
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_122
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 640
+      y: 512
+      width: 64
+      height: 64
+    spriteID: 0030ece49bf6066469493ae3850b6b47
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_123
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 704
+      y: 512
+      width: 64
+      height: 64
+    spriteID: abc3bd461709c5b4f97c51c1a0f5e477
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_124
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 768
+      y: 512
+      width: 64
+      height: 64
+    spriteID: 680f43c1cd1976643a972ae89fececba
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_125
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 832
+      y: 512
+      width: 64
+      height: 64
+    spriteID: 425dc1f3ad1e51544828dc2f64b0e497
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_126
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 896
+      y: 512
+      width: 64
+      height: 64
+    spriteID: ade3f90eaf6928e4fac7748a638d3c58
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_127
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 960
+      y: 512
+      width: 64
+      height: 64
+    spriteID: c85944aab06d4b942823fac83b982a2d
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_128
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 448
+      width: 64
+      height: 64
+    spriteID: 1c3a4251779297d45baabab0353488b4
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_129
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 64
+      y: 448
+      width: 64
+      height: 64
+    spriteID: c1d3352b32ff3454783474ee41f02682
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_130
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 128
+      y: 448
+      width: 64
+      height: 64
+    spriteID: 73185d01e1f43794b8786f9c6b61c33c
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_131
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 192
+      y: 448
+      width: 64
+      height: 64
+    spriteID: ffae73d1e0fe72e42a0554d738164b7c
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_132
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 256
+      y: 448
+      width: 64
+      height: 64
+    spriteID: d3d4a1ce2e7530548bc97f0b549acd9d
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_133
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 320
+      y: 448
+      width: 64
+      height: 64
+    spriteID: 5418276573027c644b703889243213ac
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_134
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 384
+      y: 448
+      width: 64
+      height: 64
+    spriteID: bb8aee2901ef2594da5e21d58d2762c2
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_135
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 448
+      y: 448
+      width: 64
+      height: 64
+    spriteID: 97fc2de16f894bb49bfe851a82e6a16b
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_136
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 512
+      y: 448
+      width: 64
+      height: 64
+    spriteID: ae438371f1a4bda4cadb3f5555ce28b4
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_137
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 576
+      y: 448
+      width: 64
+      height: 64
+    spriteID: b67ffdc0db1cff24388397aebe6da6a8
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_138
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 640
+      y: 448
+      width: 64
+      height: 64
+    spriteID: 39d9779c1e68ebc4993a0e349a76d865
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_139
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 704
+      y: 448
+      width: 64
+      height: 64
+    spriteID: 22c06693fbc9e814baf55769cb42b59c
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_140
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 768
+      y: 448
+      width: 64
+      height: 64
+    spriteID: 00a2daef9ae1d7f48aa2b01d780e42fb
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_141
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 832
+      y: 448
+      width: 64
+      height: 64
+    spriteID: af3989e7cd06a544e851e49fc45f1cc4
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_142
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 896
+      y: 448
+      width: 64
+      height: 64
+    spriteID: c9029ebf862555e4981f9d2e8a667040
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_143
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 960
+      y: 448
+      width: 64
+      height: 64
+    spriteID: 534b923c7986cbf41b809768e5c988d8
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_144
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 384
+      width: 64
+      height: 64
+    spriteID: b7e1490c36657c6449b2d64f6781e21b
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_145
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 64
+      y: 384
+      width: 64
+      height: 64
+    spriteID: a04b802937d8c8941a9f15007fd9a03e
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_146
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 128
+      y: 384
+      width: 64
+      height: 64
+    spriteID: 80488588163a3f6459b131f3b1bec41f
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_147
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 192
+      y: 384
+      width: 64
+      height: 64
+    spriteID: e353b723a6e251049b1285236022f770
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_148
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 256
+      y: 384
+      width: 64
+      height: 64
+    spriteID: fdd21682842fcd843bee1dcbec8f2383
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_149
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 320
+      y: 384
+      width: 64
+      height: 64
+    spriteID: 68be8e9849bc4814c80c4dbc5ceb6105
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_150
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 384
+      y: 384
+      width: 64
+      height: 64
+    spriteID: 034dbfaf98cea7b4a9a3a0af814f6ed6
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_151
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 448
+      y: 384
+      width: 64
+      height: 64
+    spriteID: 463676aa59ee4b149b952601fcc700ab
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_152
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 512
+      y: 384
+      width: 64
+      height: 64
+    spriteID: ccf48ba16b4d7e040b06b6ad896b5e10
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_153
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 576
+      y: 384
+      width: 64
+      height: 64
+    spriteID: c4d63e6635c9ebc4695d535031f0439c
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_154
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 640
+      y: 384
+      width: 64
+      height: 64
+    spriteID: e8c835e591a01b84a95a46ad82ab5ca0
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_155
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 704
+      y: 384
+      width: 64
+      height: 64
+    spriteID: e989020fef6fa0142a5b0cc3165a32f9
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_156
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 768
+      y: 384
+      width: 64
+      height: 64
+    spriteID: d3c7d5668c6f0344db6bdee3748e63b7
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_157
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 832
+      y: 384
+      width: 64
+      height: 64
+    spriteID: 2e4973bd676ce4a49a3bf2fd8c040f64
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_158
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 896
+      y: 384
+      width: 64
+      height: 64
+    spriteID: b25be121cb5a9504e8707fd0fa7bdf88
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_159
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 960
+      y: 384
+      width: 64
+      height: 64
+    spriteID: f207d8747e8a2a248aa8c1e27b2742e1
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_160
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 320
+      width: 64
+      height: 64
+    spriteID: 58dfad39e1d054e479eb7ba65abcaf02
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_161
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 64
+      y: 320
+      width: 64
+      height: 64
+    spriteID: cf4f54a887ba0e940918ffc4171e429a
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_162
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 128
+      y: 320
+      width: 64
+      height: 64
+    spriteID: 50a5ee9b2db68014ca2d142ed8cfb142
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_163
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 192
+      y: 320
+      width: 64
+      height: 64
+    spriteID: 4dc42b660d82cb546b29b29ed297881d
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_164
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 256
+      y: 320
+      width: 64
+      height: 64
+    spriteID: 8155ce702b50a194983b60d429bb39dc
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_165
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 320
+      y: 320
+      width: 64
+      height: 64
+    spriteID: a5969473a10648e4fabb6bd1672039f5
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_166
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 384
+      y: 320
+      width: 64
+      height: 64
+    spriteID: 02732b5707ef99b479e1a90895bf5ac3
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_167
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 448
+      y: 320
+      width: 64
+      height: 64
+    spriteID: 67301744802ffd14584fcbfa7d4fee0c
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_168
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 512
+      y: 320
+      width: 64
+      height: 64
+    spriteID: 985b5d5c888b44048876e2fb356fe9ae
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_169
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 576
+      y: 320
+      width: 64
+      height: 64
+    spriteID: b2a9ee6094e9c274eb2f7db65fddb0ae
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_170
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 640
+      y: 320
+      width: 64
+      height: 64
+    spriteID: 328d99d29846eea48bb2171785324bda
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_171
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 704
+      y: 320
+      width: 64
+      height: 64
+    spriteID: a0ce5e3be059f214481d5748b719b446
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_172
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 768
+      y: 320
+      width: 64
+      height: 64
+    spriteID: ae0aeafbc4b425449b6a7ff2b202d707
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_173
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 832
+      y: 320
+      width: 64
+      height: 64
+    spriteID: f76db431e7fe2394c96c86d47014ec70
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_174
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 896
+      y: 320
+      width: 64
+      height: 64
+    spriteID: 45daa4a44a9b0654899fabf5125e8cc5
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_175
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 960
+      y: 320
+      width: 64
+      height: 64
+    spriteID: f248df36f64b7a94383041e97784fb89
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_176
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 256
+      width: 64
+      height: 64
+    spriteID: 286c7a40f3a5abd408b662ab04fafdb7
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_177
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 64
+      y: 256
+      width: 64
+      height: 64
+    spriteID: 2242bb0e7f0494d44ad88ad010f4b98f
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_178
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 128
+      y: 256
+      width: 64
+      height: 64
+    spriteID: 8825baff9c0eeda48b739277b8457bdd
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_179
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 192
+      y: 256
+      width: 64
+      height: 64
+    spriteID: 8f2cbafff195641409fdeb850e8b2391
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_180
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 256
+      y: 256
+      width: 64
+      height: 64
+    spriteID: 491663a520a50aa45b08dc1fafe46edd
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_181
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 320
+      y: 256
+      width: 64
+      height: 64
+    spriteID: 1c50457b6e88a174ab54a64038b43b72
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_182
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 384
+      y: 256
+      width: 64
+      height: 64
+    spriteID: 81a1ee07743315944a75efe327d1b3cf
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_183
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 448
+      y: 256
+      width: 64
+      height: 64
+    spriteID: b0ee4bf4d2e450441952d790a239f8d7
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_184
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 512
+      y: 256
+      width: 64
+      height: 64
+    spriteID: 93f8b7d638729c4419652ed8370b2e16
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_185
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 576
+      y: 256
+      width: 64
+      height: 64
+    spriteID: 6d2f9c0475a57e04fa27bb5e5fa0e81e
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_186
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 640
+      y: 256
+      width: 64
+      height: 64
+    spriteID: 8a3cd625ee3893b46b5770de2b52c3be
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_187
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 704
+      y: 256
+      width: 64
+      height: 64
+    spriteID: f102e6462b2d194428cdea7a726fa91f
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_188
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 768
+      y: 256
+      width: 64
+      height: 64
+    spriteID: 8ac5bdafdce2a7f4b8ae1fe80250bc50
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_189
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 832
+      y: 256
+      width: 64
+      height: 64
+    spriteID: 6840d38e3ff4ef44b83be421a9988383
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_190
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 896
+      y: 256
+      width: 64
+      height: 64
+    spriteID: dcd3225719285364a8a75246e46fa185
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_191
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 960
+      y: 256
+      width: 64
+      height: 64
+    spriteID: 4e1d7736704368445b669b496655cb6b
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_192
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 192
+      width: 64
+      height: 64
+    spriteID: 83608ec044068244fb6818ba050a2a71
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_193
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 64
+      y: 192
+      width: 64
+      height: 64
+    spriteID: a08c3b940a31dd9428876431f5b08274
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_194
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 128
+      y: 192
+      width: 64
+      height: 64
+    spriteID: 00ce287cf76b4b846b9bf7fffab575ee
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_195
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 192
+      y: 192
+      width: 64
+      height: 64
+    spriteID: 1c5ba37006a3d954cbca41ccd82bf6d6
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_196
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 256
+      y: 192
+      width: 64
+      height: 64
+    spriteID: 591f64f859523894db6bc8f9353674da
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_197
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 320
+      y: 192
+      width: 64
+      height: 64
+    spriteID: 29caec4bb42d39144a0b7f2a543cf21c
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_198
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 384
+      y: 192
+      width: 64
+      height: 64
+    spriteID: 5658dddaa6650584f8c94b970b19c0f0
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_199
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 448
+      y: 192
+      width: 64
+      height: 64
+    spriteID: 96f9c772526331b4ba165a23f9c63c75
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_200
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 512
+      y: 192
+      width: 64
+      height: 64
+    spriteID: 3c994213580484f4dbd33333d01bd220
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_201
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 576
+      y: 192
+      width: 64
+      height: 64
+    spriteID: 7990d547dc323db4b95c7108abeb2472
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_202
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 640
+      y: 192
+      width: 64
+      height: 64
+    spriteID: 5eab0f55430161747a1b1fb5e2342a37
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_203
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 704
+      y: 192
+      width: 64
+      height: 64
+    spriteID: 2e99e6a85306c9743ae755544add3d19
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_204
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 768
+      y: 192
+      width: 64
+      height: 64
+    spriteID: 6926e90091dc0184eaa04cae64fbb0d2
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_205
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 832
+      y: 192
+      width: 64
+      height: 64
+    spriteID: 34e46a75f578e3a4cb5e6eadea455ad4
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_206
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 896
+      y: 192
+      width: 64
+      height: 64
+    spriteID: 520b1e3b64caa2c42bae789223e36672
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_207
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 960
+      y: 192
+      width: 64
+      height: 64
+    spriteID: 220aed2e8b3c4ca47a68dd6eb7e82cec
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_208
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 128
+      width: 64
+      height: 64
+    spriteID: 9d5774d72ae7ff04e9b85eabef7ef1b2
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_209
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 64
+      y: 128
+      width: 64
+      height: 64
+    spriteID: 573c167928e441141985128997c3b352
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_210
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 128
+      y: 128
+      width: 64
+      height: 64
+    spriteID: 5c2c91d363a277e4e912ce4d66a73462
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_211
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 192
+      y: 128
+      width: 64
+      height: 64
+    spriteID: 781dfe3a29e7b2d43a9c32cb64d8eefe
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_212
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 256
+      y: 128
+      width: 64
+      height: 64
+    spriteID: 821b8fd9415679145aec716f16a762dc
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_213
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 320
+      y: 128
+      width: 64
+      height: 64
+    spriteID: 776f28bf37b0a1442b29a6e6c57c212e
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_214
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 384
+      y: 128
+      width: 64
+      height: 64
+    spriteID: cf73c33e28c7ac849ba028ace2f37d14
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_215
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 448
+      y: 128
+      width: 64
+      height: 64
+    spriteID: 5816583f283460b4989e642cf2145cfa
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_216
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 512
+      y: 128
+      width: 64
+      height: 64
+    spriteID: fce52ea95f8a15b4db49a9c1ec503758
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_217
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 576
+      y: 128
+      width: 64
+      height: 64
+    spriteID: 5337ff4a697933b4cb814c9268a9fa1d
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_218
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 640
+      y: 128
+      width: 64
+      height: 64
+    spriteID: 966282f1348320a4c932fd2ebaa4817b
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_219
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 704
+      y: 128
+      width: 64
+      height: 64
+    spriteID: b1ff033b152bb1d43a883b7d81e85327
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_220
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 768
+      y: 128
+      width: 64
+      height: 64
+    spriteID: dd6a36b5baa988343a04fa264b702c35
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_221
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 832
+      y: 128
+      width: 64
+      height: 64
+    spriteID: 1a724a3caf8a39a45a80c1cf4afb3c78
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_222
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 896
+      y: 128
+      width: 64
+      height: 64
+    spriteID: dd120bc29d2cc924280fed4b365c7a8d
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_223
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 960
+      y: 128
+      width: 64
+      height: 64
+    spriteID: f127e79ac4692a94580f82eb603d878a
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_224
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 64
+      width: 64
+      height: 64
+    spriteID: 85ff8c7feae84c449af0328814be59dd
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_225
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 64
+      y: 64
+      width: 64
+      height: 64
+    spriteID: 5db8f6f336dd0534588d2f226873e380
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_226
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 128
+      y: 64
+      width: 64
+      height: 64
+    spriteID: 16ced18c4b4de614e86a2fd4b3ebaf46
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_227
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 192
+      y: 64
+      width: 64
+      height: 64
+    spriteID: 10306dc0b5100ef499de24a1acf66ea9
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_228
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 256
+      y: 64
+      width: 64
+      height: 64
+    spriteID: 5146c283d740fcb40b72c53198b0dcc0
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_229
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 320
+      y: 64
+      width: 64
+      height: 64
+    spriteID: 39971c143d26ad843b968e596ff24f78
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_230
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 384
+      y: 64
+      width: 64
+      height: 64
+    spriteID: 3f597c7a41bebc84088122e296521175
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_231
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 448
+      y: 64
+      width: 64
+      height: 64
+    spriteID: 4f8af6e5b0f23494fa4eccde6de04538
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_232
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 512
+      y: 64
+      width: 64
+      height: 64
+    spriteID: b35fc1bc9c05c1d409767231fc9005ef
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_233
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 576
+      y: 64
+      width: 64
+      height: 64
+    spriteID: acec07c647dbcb343a676314fe3d186f
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_234
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 640
+      y: 64
+      width: 64
+      height: 64
+    spriteID: 1d0fc4a294071f843a226b576d5d550e
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_235
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 704
+      y: 64
+      width: 64
+      height: 64
+    spriteID: 12ca053750cbb6b46b9b4199c141430c
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_236
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 768
+      y: 64
+      width: 64
+      height: 64
+    spriteID: df64af6240293be469fa07f81326d61f
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_237
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 832
+      y: 64
+      width: 64
+      height: 64
+    spriteID: 64b75fbf4a889584b97f6c9dabba01f2
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_238
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 896
+      y: 64
+      width: 64
+      height: 64
+    spriteID: 75c4eb2f55ba5df418f1b79a7b42538b
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_239
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 960
+      y: 64
+      width: 64
+      height: 64
+    spriteID: 7b0df9876e3c57c48ab7fc390a72fdf5
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_240
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 64
+      height: 64
+    spriteID: 9e52d692bedc7184eb647850ca976494
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_241
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 64
+      y: 0
+      width: 64
+      height: 64
+    spriteID: d9efbefd9b66adf4facec2204bbbf819
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_242
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 128
+      y: 0
+      width: 64
+      height: 64
+    spriteID: b615edf1ae75b0946a6f1c1db6ded25e
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_243
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 192
+      y: 0
+      width: 64
+      height: 64
+    spriteID: 1a18f81a5879a4e44a33cfad58f34851
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_244
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 256
+      y: 0
+      width: 64
+      height: 64
+    spriteID: 9acbd36144ec1e745916323d466caed1
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_245
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 320
+      y: 0
+      width: 64
+      height: 64
+    spriteID: 70c4f8240047af442a13581cdce62d5b
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_246
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 384
+      y: 0
+      width: 64
+      height: 64
+    spriteID: 6694286161a6dfb45bb032bbeeb8c69f
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_247
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 448
+      y: 0
+      width: 64
+      height: 64
+    spriteID: 9cb8ea9191472b74689799f7d6e77ec8
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_248
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 64
+      height: 64
+    spriteID: fa24ca2a94897724197e0aefa63f36fb
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_249
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 576
+      y: 0
+      width: 64
+      height: 64
+    spriteID: 3df4d38e3553ed049a6d6d63c1896cc6
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_250
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 640
+      y: 0
+      width: 64
+      height: 64
+    spriteID: 1e930109c3370b84da54242488ddbb27
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_251
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 704
+      y: 0
+      width: 64
+      height: 64
+    spriteID: 58c25f5bc6d18ca4c8f14ee36bc51245
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_252
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 768
+      y: 0
+      width: 64
+      height: 64
+    spriteID: 762539428b2adc64da360092eacdf448
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_253
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 832
+      y: 0
+      width: 64
+      height: 64
+    spriteID: e65694acc13766b4b8eebe3cdf1ce412
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_254
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 896
+      y: 0
+      width: 64
+      height: 64
+    spriteID: adfeee5c8bf173f47b401371ad35ada3
+    spriteOutline: []
+    tessellationDetail: 0
+  - name: Slum_Tileset_255
+    originalName: 
+    pivot: {x: 0.5, y: 0.5}
+    alignment: 0
+    border: {x: 0, y: 0, z: 0, w: 0}
+    customData: 
+    rect:
+      serializedVersion: 2
+      x: 960
+      y: 0
+      width: 64
+      height: 64
+    spriteID: 29a4e97ee9f277c4ea61bbe011706c5c
+    spriteOutline: []
+    tessellationDetail: 0
+  _secondaryTextures: []
+  _artifacts: {instanceID: 0}

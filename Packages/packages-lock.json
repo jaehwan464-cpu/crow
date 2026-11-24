@@ -1,5 +1,16 @@
 {
   "dependencies": {
+    "com.cammin.ldtkunity": {
+      "version": "https://github.com/Cammin/LDtkToUnity.git?path=/Assets/LDtkUnity",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {
+        "com.unity.2d.sprite": "1.0.0",
+        "com.unity.modules.physics2d": "1.0.0",
+        "com.unity.modules.tilemap": "1.0.0"
+      },
+      "hash": "a2604d28a7d28bdf6a65231adde74dfbb0821e83"
+    },
     "com.unity.2d.animation": {
       "version": "13.0.4",
       "depth": 0,

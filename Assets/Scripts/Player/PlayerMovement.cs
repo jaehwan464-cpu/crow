@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Tilemaps;
 using CROW.Combat;
 using CROW.Environment;
 
@@ -1498,6 +1499,31 @@ namespace CROW.Player
         {
             if (col == null || !col.usedByEffector) return false;
             if (StairPlatform.IsStairCollider(col)) return false;
+
+            Tilemap tm = col.GetComponent<Tilemap>();
+            if (tm != null)
+            {
+                float feetY = transform.position.y;
+                float halfW = bodyCollider != null ? bodyCollider.size.x * 0.5f : 0.25f;
+                float cellHeight = Mathf.Abs(tm.cellSize.y * tm.transform.lossyScale.y);
+                float checkY = feetY - 0.08f;
+
+                for (int s = -1; s <= 1; s++)
+                {
+                    float sampleX = transform.position.x + s * halfW;
+                    Vector3Int cell = tm.WorldToCell(new Vector3(sampleX, checkY, 0f));
+                    if (tm.HasTile(cell))
+                    {
+                        float cellTopY = tm.CellToWorld(cell).y + cellHeight;
+                        if (cellTopY <= feetY + 0.05f)
+                        {
+                            return false;
+                        }
+                    }
+                }
+                return true;
+            }
+
             return col.bounds.max.y > transform.position.y + 0.05f;
         }
         #endregion

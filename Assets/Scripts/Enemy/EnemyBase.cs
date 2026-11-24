@@ -2,6 +2,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Tilemaps;
 using CROW.Combat;
 using CROW.Player;
 
@@ -139,6 +140,9 @@ namespace CROW.Enemy
         protected Vector2 currentJumpTarget;
         protected float currentJumpHeightDelta;
         protected Collider2D currentTargetJumpPlatform;
+        protected bool hasAirborneJumpDestinationX;
+        protected float airborneJumpDestinationX;
+        private static bool s_HasTowerDoors;
 
         [Header("Target Tracking Settings")]
         [SerializeField] protected float targetMemoryDuration = 3.5f;
@@ -520,6 +524,9 @@ namespace CROW.Enemy
             CacheStairs();
             CacheOneWayPlatforms();
 
+            var towerDoorCheck = CROW.Environment.EnemyStairDoor.GetCachedDoors();
+            s_HasTowerDoors = towerDoorCheck != null && towerDoorCheck.Length > 0;
+
             var allCols = UnityEngine.Object.FindObjectsByType<Collider2D>(FindObjectsSortMode.None);
             int gMask = GetGroundLayer().value;
 
@@ -533,6 +540,45 @@ namespace CROW.Enemy
                 if (((1 << c.gameObject.layer) & gMask) == 0) continue;
                 if (CROW.Environment.StairPlatform.IsStairCollider(c) || c.GetComponent<CROW.Environment.StairPlatform>() != null) continue;
 
+                // LDtk/Unity Tilemap solid terrain: extract every exposed horizontal plateau segment rather than 1 overall Bounds
+                var tm = c.GetComponent<Tilemap>();
+                if (tm != null && !c.usedByEffector)
+                {
+                    tm.CompressBounds();
+                    BoundsInt cb = tm.cellBounds;
+                    Vector3 cellSz = tm.cellSize;
+                    float scaleX = tm.transform.lossyScale.x;
+                    float scaleY = tm.transform.lossyScale.y;
+                    for (int cy = cb.yMin; cy < cb.yMax; cy++)
+                    {
+                        int spanStart = int.MinValue;
+                        for (int cx = cb.xMin; cx <= cb.xMax; cx++)
+                        {
+                            bool topExposed = cx < cb.xMax &&
+                                              tm.HasTile(new Vector3Int(cx, cy, 0)) &&
+                                              !tm.HasTile(new Vector3Int(cx, cy + 1, 0));
+                            if (topExposed && spanStart == int.MinValue)
+                            {
+                                spanStart = cx;
+                            }
+                            else if (!topExposed && spanStart != int.MinValue)
+                            {
+                                float sx = tm.CellToWorld(new Vector3Int(spanStart, cy, 0)).x;
+                                float ex = tm.CellToWorld(new Vector3Int(cx, cy, 0)).x;
+                                float ty = tm.CellToWorld(new Vector3Int(spanStart, cy + 1, 0)).y;
+                                float minX = Mathf.Min(sx, ex);
+                                float maxX = Mathf.Max(sx, ex);
+                                if (maxX - minX >= 0.4f)
+                                {
+                                    rawSurfaces.Add((minX, maxX, ty));
+                                }
+                                spanStart = int.MinValue;
+                            }
+                        }
+                    }
+                    continue;
+                }
+
                 Bounds b = c.bounds;
                 // 천장(Y >= 110.0m 또는 Ceiling 오브젝트), 방폭문(Lockdown_) 및 수직 벽면(높이 > 2.0m & 폭 < 1.8m) 제외
                 if (b.max.y >= 110.0f || c.gameObject.name.Contains("Ceiling") || c.gameObject.name.StartsWith("Lockdown_")) continue;
@@ -541,7 +587,7 @@ namespace CROW.Enemy
                 // 타워 구역(X < 101.5m)에서는 방폭문/계단실 영역 진입을 막되, 1층(Y < 4.0m)은 시작 지점(Wall_Left)까지 추격 허용
                 float nodeMinX = b.min.x;
                 float nodeMaxX = b.max.x;
-                if (nodeMaxX <= 101.6f)
+                if (s_HasTowerDoors && nodeMaxX <= 101.6f)
                 {
                     nodeMinX = Mathf.Max(nodeMinX, GetTowerWestMinX(b.max.y));
                     nodeMaxX = Mathf.Min(nodeMaxX, 84.8f);
@@ -812,7 +858,7 @@ namespace CROW.Enemy
             for (int u = 0; u < s_NavNodes.Length; u++)
             {
                 var upper = s_NavNodes[u];
-                if (upper.floorIndex <= 1) continue;
+                if (s_HasTowerDoors && upper.floorIndex <= 1) continue;
 
                 // 좌측 끝단 낙하
                 float leftDropX = upper.minX - 0.45f;
@@ -848,6 +894,54 @@ namespace CROW.Enemy
                         exitX = rightDropX,
                         cost = dy * 0.9f + 0.5f
                     });
+                }
+            }
+
+            // 3-D. 지형 단차 상향 점프(Step-Up) 링크 (계단식 고저차 지형 등반용)
+            for (int u = 0; u < s_NavNodes.Length; u++)
+            {
+                var upper = s_NavNodes[u];
+                for (int l = 0; l < s_NavNodes.Length; l++)
+                {
+                    if (u == l) continue;
+                    var lower = s_NavNodes[l];
+                    if (lower.floorIndex != upper.floorIndex) continue;
+
+                    float dy = upper.surfaceY - lower.surfaceY;
+                    if (dy < 0.35f || dy > maxJumpHeight) continue;
+
+                    // lower 우측 끝단 -> upper 좌측 단차 위로 점프
+                    if (lower.maxX <= upper.minX + 0.35f && upper.minX - lower.maxX <= 1.6f)
+                    {
+                        float jumpFromX = Mathf.Max(lower.minX + 0.3f, lower.maxX - 0.65f);
+                        float landX = Mathf.Min(upper.maxX - 0.3f, upper.minX + 0.65f);
+                        links.Add(new NavLink
+                        {
+                            type = NavLinkType.JumpOneWay,
+                            fromNode = l,
+                            toNode = u,
+                            entryMinX = jumpFromX,
+                            entryMaxX = jumpFromX,
+                            exitX = landX,
+                            cost = dy * 1.2f + 0.8f
+                        });
+                    }
+                    // lower 좌측 끝단 -> upper 우측 단차 위로 점프
+                    if (lower.minX >= upper.maxX - 0.35f && lower.minX - upper.maxX <= 1.6f)
+                    {
+                        float jumpFromX = Mathf.Min(lower.maxX - 0.3f, lower.minX + 0.65f);
+                        float landX = Mathf.Max(upper.minX + 0.3f, upper.maxX - 0.65f);
+                        links.Add(new NavLink
+                        {
+                            type = NavLinkType.JumpOneWay,
+                            fromNode = l,
+                            toNode = u,
+                            entryMinX = jumpFromX,
+                            entryMaxX = jumpFromX,
+                            exitX = landX,
+                            cost = dy * 1.2f + 0.8f
+                        });
+                    }
                 }
             }
 
@@ -1091,7 +1185,7 @@ namespace CROW.Enemy
             int playerNode = GetNodeForActor(playerTransform.position, ref lastPlayerNodeId);
             if (enemyNode < 0 || playerNode < 0)
             {
-                return Mathf.Abs(playerTransform.position.y - transform.position.y) > 1.0f;
+                return Mathf.Abs(playerTransform.position.y - transform.position.y) > 0.55f;
             }
 
             return enemyNode != playerNode;
@@ -1421,6 +1515,7 @@ namespace CROW.Enemy
                 {
                     isJumping = false;
                     hasJumpTarget = false;
+                    hasAirborneJumpDestinationX = false;
                     currentTargetJumpPlatform = null;
                 }
             }
@@ -1512,7 +1607,7 @@ namespace CROW.Enemy
                 else exitOffsetDir = (FacingDirection != 0f) ? FacingDirection : 1f; // 중앙 문: 현재 진행방향으로 출현
 
                 float exitX = exit.EntryX + (exitOffsetDir * 0.85f);
-                if (exitX < 101.0f) exitX = Mathf.Clamp(exitX, GetTowerWestMinX(exit.FloorY) + 0.3f, 84.5f);
+                if (s_HasTowerDoors && exitX < 101.0f) exitX = Mathf.Clamp(exitX, GetTowerWestMinX(exit.FloorY) + 0.3f, 84.5f);
                 transform.position = new Vector3(exitX, exit.FloorY, transform.position.z);
                 if (rb != null)
                 {
@@ -1657,7 +1752,7 @@ namespace CROW.Enemy
             // - 1층(Y < 4.0m): X=[-1.2, 84.8] (서쪽 시작 지점 Wall_Left 앞까지 추격 허용)
             // - 일반 윗층(2F~11F): X=[14.2, 84.8] (서쪽 계단실/방폭문 X=13.0, 동쪽 X=86.0 안쪽)
             // - 최상층(12F, Y > 50.0m): X=[14.2, 100.8] (보스룸 방폭문 X=101.5 앞까지 접근 허용하되 문 관통 방지)
-            if (!IsDead && transform.position.x < 101.2f)
+            if (s_HasTowerDoors && !IsDead && transform.position.x < 101.2f)
             {
                 float curX = transform.position.x;
                 float minX = GetTowerWestMinX(transform.position.y);
@@ -1948,10 +2043,59 @@ namespace CROW.Enemy
 
             float pushDir = Mathf.Sign(pushSum);
             float projectedX = myX + pushDir * 0.45f;
-            if (myX < 101.0f && (projectedX < GetTowerWestMinX(myY) + 0.3f || projectedX > 84.5f)) return 0f;
+            if (s_HasTowerDoors && myX < 101.0f && (projectedX < GetTowerWestMinX(myY) + 0.3f || projectedX > 84.5f)) return 0f;
             if (!HasGroundAhead(pushDir, 0.35f) || HasWallAhead(pushDir, 0.35f)) return 0f;
 
             return Mathf.Clamp(pushSum, -1.8f, 1.8f);
+        }
+
+        private bool TryMeasureClimbableStepAhead(float dirX, out float stepDy, out float landX)
+        {
+            stepDy = 0f;
+            landX = transform.position.x;
+            EnsureComponents();
+            float dir = dirX >= 0f ? 1f : -1f;
+            float halfW = bodyCollider != null ? bodyCollider.size.x * 0.5f : 0.3f;
+
+            // 1. 앞쪽 지형 턱(단차 벽) 감지 (지면 0.35m 높이에서 전방 탐지)
+            Vector2 wallOrigin = (Vector2)transform.position + new Vector2(0f, 0.35f);
+            float probeDist = halfW + 0.75f;
+            int wallHits = Physics2D.RaycastNonAlloc(wallOrigin, new Vector2(dir, 0f), s_WallHitBuffer, probeDist, GetGroundLayer());
+            float hitX = 0f;
+            bool foundWall = false;
+            for (int i = 0; i < wallHits; i++)
+            {
+                var h = s_WallHitBuffer[i];
+                if (h.collider == null || h.collider.isTrigger || h.collider == bodyCollider) continue;
+                if (h.collider.usedByEffector || CROW.Environment.StairPlatform.IsStairCollider(h.collider)) continue;
+                if (bodyCollider != null && Physics2D.GetIgnoreCollision(bodyCollider, h.collider)) continue;
+                hitX = h.point.x;
+                foundWall = true;
+                break;
+            }
+            if (!foundWall) return false;
+
+            // 2. 벽 너머 턱 꼭대기 높이 측정
+            float probeTopX = hitX + dir * 0.35f;
+            float maxScanY = transform.position.y + maxJumpHeight + 0.2f;
+            Vector2 topOrigin = new Vector2(probeTopX, maxScanY);
+            int downHits = Physics2D.RaycastNonAlloc(topOrigin, Vector2.down, s_GroundHitBuffer, maxJumpHeight + 0.1f, GetGroundLayer());
+            float bestTopY = float.MinValue;
+            for (int i = 0; i < downHits; i++)
+            {
+                var h = s_GroundHitBuffer[i];
+                if (h.collider == null || h.collider.isTrigger || h.collider == bodyCollider) continue;
+                if (h.distance <= 0.01f) continue; // 천장/벽 내부 시작 제외
+                if (h.point.y > bestTopY) bestTopY = h.point.y;
+            }
+            if (bestTopY <= transform.position.y + 0.25f) return false;
+
+            float dy = bestTopY - transform.position.y;
+            if (dy > maxJumpHeight) return false;
+
+            stepDy = dy;
+            landX = hitX + dir * 0.65f;
+            return true;
         }
 
         private void CheckAndExecuteChaseJump(float targetVx)
@@ -1960,29 +2104,58 @@ namespace CROW.Enemy
             if (jumpCooldownTimer > 0f) return;
             if (!CheckIsGrounded()) return;
 
-            // 1) NavMesh가 지정한 목표 상부 발판/점프 지점을 향한 도약
+            // 1) NavMesh가 지정한 목표 상부 발판/지형 단차 점프 지점을 향한 도약
             if (hasJumpTarget)
             {
                 float distX = Mathf.Abs(transform.position.x - currentJumpTarget.x);
-                if (distX <= 0.35f)
+                if (distX <= 0.45f)
                 {
                     if (!HasSolidCeilingAbove(currentJumpHeightDelta))
                     {
-                        float dxToTarget = currentJumpTarget.x - transform.position.x;
-                        float jumpVx = Mathf.Abs(dxToTarget) > 0.1f ? Mathf.Sign(dxToTarget) * 1.5f : 0f;
+                        float targetAimX = hasAirborneJumpDestinationX ? airborneJumpDestinationX : currentJumpTarget.x;
+                        float dxToTarget = targetAimX - transform.position.x;
+                        float jumpVx = Mathf.Abs(dxToTarget) > 0.1f ? Mathf.Sign(dxToTarget) * Mathf.Clamp(Mathf.Abs(dxToTarget) * 3.5f, 3.0f, 6.2f) : 0f;
+                        if (hasAirborneJumpDestinationX)
+                        {
+                            currentJumpTarget = new Vector2(airborneJumpDestinationX, currentJumpTarget.y);
+                        }
                         TryJump(currentJumpHeightDelta, jumpVx);
                         return;
                     }
                 }
             }
 
-            // 2) 동일 층 추격 중 낭떠러지/발판 틈새를 마주쳤을 때 도약 점프
-            if (currentState == EnemyState.Chase && !hasJumpTarget && desiredStair == null && Mathf.Abs(targetVx) > 0.2f)
+            // 2) 추격 중 전방에 오를 수 있는 지형 단차(벽)나 틈새가 있을 때 반응형 점프
+            if (currentState == EnemyState.Chase && !hasJumpTarget && desiredStair == null)
             {
-                float dir = Mathf.Sign(targetVx);
-                if (!HasGroundAhead(dir, 0.4f, 0.8f))
+                float dir = Mathf.Abs(targetVx) > 0.2f
+                    ? Mathf.Sign(targetVx)
+                    : (playerTransform != null && Mathf.Abs(playerTransform.position.x - transform.position.x) > 0.25f
+                        ? Mathf.Sign(playerTransform.position.x - transform.position.x)
+                        : 0f);
+
+                if (dir != 0f)
                 {
-                    TryJump(1.2f, targetVx);
+                    bool playerNotFarBelow = playerTransform == null || playerTransform.position.y >= transform.position.y - 0.5f;
+                    if (playerNotFarBelow && TryMeasureClimbableStepAhead(dir, out float stepDy, out float landX))
+                    {
+                        if (!HasSolidCeilingAbove(stepDy))
+                        {
+                            hasJumpTarget = true;
+                            hasAirborneJumpDestinationX = true;
+                            airborneJumpDestinationX = landX;
+                            currentJumpTarget = new Vector2(landX, transform.position.y + stepDy);
+                            currentJumpHeightDelta = stepDy;
+                            currentTargetJumpPlatform = null;
+                            TryJump(stepDy, dir * Mathf.Max(Mathf.Abs(targetVx), 5.0f));
+                            return;
+                        }
+                    }
+
+                    if (Mathf.Abs(targetVx) > 0.2f && !HasGroundAhead(dir, 0.4f, 0.8f))
+                    {
+                        TryJump(1.2f, targetVx);
+                    }
                 }
             }
         }
@@ -2029,11 +2202,12 @@ namespace CROW.Enemy
                 return stairClimbingUp ? ascendDir : -ascendDir;
             }
 
-            // 2. 이미 원웨이 발판 점프 체공 중인 경우: 착지 전까지 점프 목표 X좌표 중앙 유지 (천장 모서리 충돌 방지)
+            // 2. 이미 원웨이 발판/단차 점프 체공 중인 경우: 착지 전까지 점프 목표 X좌표 유지 (천장/턱 모서리 충돌 방지)
             if (isJumping && hasJumpTarget)
             {
                 desiredStairDoor = null;
-                float jumpDx = currentJumpTarget.x - enemyPos.x;
+                float steerX = hasAirborneJumpDestinationX ? airborneJumpDestinationX : currentJumpTarget.x;
+                float jumpDx = steerX - enemyPos.x;
                 return Mathf.Abs(jumpDx) > 0.12f ? Mathf.Sign(jumpDx) : 0f;
             }
 
@@ -2162,8 +2336,10 @@ namespace CROW.Enemy
 
                     hasJumpTarget = true;
                     currentJumpTarget = new Vector2(jumpX, targetY);
-                    currentJumpHeightDelta = Mathf.Max(1.2f, targetY - enemyPos.y);
+                    currentJumpHeightDelta = Mathf.Max(0.8f, targetY - enemyPos.y);
                     currentTargetJumpPlatform = link.platform;
+                    hasAirborneJumpDestinationX = Mathf.Abs(link.exitX - jumpX) > 0.25f;
+                    airborneJumpDestinationX = link.exitX;
 
                     float jumpDx = jumpX - enemyPos.x;
                     return Mathf.Abs(jumpDx) > 0.12f ? Mathf.Sign(jumpDx) : 0f;

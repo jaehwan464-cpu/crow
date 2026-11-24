@@ -1,0 +1,48 @@
+fileFormatVersion: 2
+guid: a6a85a3942ba6e74eaa0c5e273cc8c61
+ScriptedImporter:
+  internalIDToNameTable: []
+  externalObjects: {}
+  serializedVersion: 2
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+  script: {fileID: 11500000, guid: aaa16bfc62c086f4fb45da87b6acf9b1, type: 3}
+  _reimportOnDependencyChange: 1
+  _jsonFile: {fileID: -164016180542632921, guid: a6a85a3942ba6e74eaa0c5e273cc8c61, type: 3}
+  _pixelsPerUnit: 64
+  _customLevelPrefab: {instanceID: 0}
+  _intGridValueColorsVisible: 0
+  _useCompositeCollider: 1
+  _geometryType: 0
+  _createBackgroundColor: 0
+  _createLevelBoundsTrigger: 0
+  _useParallax: 1
+  _scaleEntities: 1
+  _intGridValues:
+  - _key: Ground_1
+    _asset: {fileID: 11400000, guid: 8668a800064b43f4998be68286d8caaf, type: 2}
+  - _key: Ground_2
+    _asset: {fileID: 11400000, guid: 8668a800064b43f4998be68286d8caaf, type: 2}
+  - _key: Ground_3
+    _asset: {fileID: 11400000, guid: 8668a800064b43f4998be68286d8caaf, type: 2}
+  - _key: Ground_4
+    _asset: {fileID: 11400000, guid: 8668a800064b43f4998be68286d8caaf, type: 2}
+  - _key: OneWay_Platforms_1
+    _asset: {fileID: 11400000, guid: 0c9ef114c3b7c6f4bad1cd37e5041234, type: 2}
+  - _key: OneWay_Platforms_2
+    _asset: {fileID: 11400000, guid: 0c9ef114c3b7c6f4bad1cd37e5041234, type: 2}
+  _entities:
+  - _key: Enemy_Knife
+    _asset: {fileID: 4813194920631575873, guid: c458c9821710bf84f9aa4d2ada42262b, type: 3}
+  - _key: Enemy_Baton
+    _asset: {fileID: 2470446671550608905, guid: c2906b8a5704d8a4d82e40a1e5c8e333, type: 3}
+  - _key: Enemy_Pistol
+    _asset: {fileID: 7256473153105193514, guid: 7727638533790844fa3793f9f22f0cba, type: 3}
+  - _key: SectorGate
+    _asset: {fileID: 8309062916178587760, guid: b3b9ed14368765740a96728f21e2cae9, type: 3}
+  _enumGenerate: 0
+  _enumPath: 
+  _enumNamespace: 
+  _useLayerCustomSortingOrders: 0
+  _layerCustomSortingOrders: []
