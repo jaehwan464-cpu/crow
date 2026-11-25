@@ -16,7 +16,7 @@ namespace CROW.Player
         [SerializeField] private float moveSpeed = 8f;
 
         [Header("Jump & Drop-Through Settings")]
-        [SerializeField] private float jumpForce = 14f;
+        [SerializeField] private float jumpForce = 16.2f;
         [SerializeField] private float jumpCutMultiplier = 1f;
         [SerializeField] private float coyoteTime = 0.15f;
         [SerializeField] private float jumpBufferTime = 0.15f;

@@ -1526,7 +1526,7 @@
             {
               "__identifier": "PlayerSpawn",
               "__grid": [
-                4,
+                0,
                 18
               ],
               "__pivot": [
@@ -1542,16 +1542,16 @@
                 "h": 64
               },
               "__smartColor": "#28D2F5",
-              "iid": "011b4945-8ff6-5fe6-8ee1-634ac3aed8b0",
+              "iid": "bf4c2247-a800-5bef-8b98-9f71f311c3cb",
               "width": 64,
               "height": 128,
               "defUid": 20,
               "px": [
-                288,
+                32,
                 1152
               ],
               "fieldInstances": [],
-              "__worldX": 288,
+              "__worldX": 32,
               "__worldY": 1152
             },
             {
@@ -2027,7 +2027,7 @@
             {
               "__identifier": "Enemy_Knife",
               "__grid": [
-                110,
+                117,
                 16
               ],
               "__pivot": [
@@ -2043,12 +2043,12 @@
                 "h": 64
               },
               "__smartColor": "#DC4137",
-              "iid": "cb805107-8fbe-5d59-9f3e-77613d4006cb",
+              "iid": "e158a90a-357f-5f4d-ba48-a48b8924c5c5",
               "width": 64,
               "height": 96,
               "defUid": 21,
               "px": [
-                7072,
+                7520,
                 1024
               ],
               "fieldInstances": [
@@ -2068,13 +2068,13 @@
                   ]
                 }
               ],
-              "__worldX": 7072,
+              "__worldX": 7520,
               "__worldY": 1024
             },
             {
               "__identifier": "Enemy_Pistol",
               "__grid": [
-                117,
+                120,
                 13
               ],
               "__pivot": [
@@ -2090,12 +2090,12 @@
                 "h": 64
               },
               "__smartColor": "#E1AF37",
-              "iid": "0c16eb54-70ba-5d64-b297-95cedf578978",
+              "iid": "29dcddac-64d8-5a91-b434-2c3899ba247b",
               "width": 64,
               "height": 96,
               "defUid": 23,
               "px": [
-                7520,
+                7712,
                 832
               ],
               "fieldInstances": [
@@ -2115,7 +2115,7 @@
                   ]
                 }
               ],
-              "__worldX": 7520,
+              "__worldX": 7712,
               "__worldY": 832
             },
             {
@@ -2356,7 +2356,7 @@
             {
               "__identifier": "Enemy_Baton",
               "__grid": [
-                165,
+                173,
                 15
               ],
               "__pivot": [
@@ -2372,12 +2372,12 @@
                 "h": 64
               },
               "__smartColor": "#55A55F",
-              "iid": "4a028853-acbe-5f01-ac24-182c7bda16bc",
+              "iid": "66c2fe35-74f5-559c-96ca-fa119254805c",
               "width": 64,
               "height": 96,
               "defUid": 22,
               "px": [
-                10592,
+                11104,
                 960
               ],
               "fieldInstances": [
@@ -2397,13 +2397,13 @@
                   ]
                 }
               ],
-              "__worldX": 10592,
+              "__worldX": 11104,
               "__worldY": 960
             },
             {
               "__identifier": "Enemy_Pistol",
               "__grid": [
-                174,
+                176,
                 12
               ],
               "__pivot": [
@@ -2419,12 +2419,12 @@
                 "h": 64
               },
               "__smartColor": "#E1AF37",
-              "iid": "697919df-ad34-56ef-a520-7bb28b26cb31",
+              "iid": "15e0c39b-7ea0-5dcc-b692-c8cc9aec3b0a",
               "width": 64,
               "height": 96,
               "defUid": 23,
               "px": [
-                11168,
+                11296,
                 768
               ],
               "fieldInstances": [
@@ -2444,7 +2444,7 @@
                   ]
                 }
               ],
-              "__worldX": 11168,
+              "__worldX": 11296,
               "__worldY": 768
             },
             {
@@ -2685,7 +2685,7 @@
             {
               "__identifier": "Enemy_Knife",
               "__grid": [
-                220,
+                229,
                 16
               ],
               "__pivot": [
@@ -2701,12 +2701,12 @@
                 "h": 64
               },
               "__smartColor": "#DC4137",
-              "iid": "fead9445-109e-5c98-a521-bd954002da16",
+              "iid": "0e20059d-b849-5808-aaa5-52083a5b48f3",
               "width": 64,
               "height": 96,
               "defUid": 21,
               "px": [
-                14112,
+                14688,
                 1024
               ],
               "fieldInstances": [
@@ -2726,13 +2726,13 @@
                   ]
                 }
               ],
-              "__worldX": 14112,
+              "__worldX": 14688,
               "__worldY": 1024
             },
             {
               "__identifier": "Enemy_Pistol",
               "__grid": [
-                229,
+                232,
                 12
               ],
               "__pivot": [
@@ -2748,12 +2748,12 @@
                 "h": 64
               },
               "__smartColor": "#E1AF37",
-              "iid": "58755016-59c6-5c84-86c6-42fdec4349cb",
+              "iid": "276ccfe6-8969-5ab3-9fb8-047a32addbba",
               "width": 64,
               "height": 96,
               "defUid": 23,
               "px": [
-                14688,
+                14880,
                 768
               ],
               "fieldInstances": [
@@ -2773,7 +2773,7 @@
                   ]
                 }
               ],
-              "__worldX": 14688,
+              "__worldX": 14880,
               "__worldY": 768
             },
             {
@@ -48904,7 +48904,7 @@
             {
               "__identifier": "PlayerSpawn",
               "__grid": [
-                4,
+                0,
                 17
               ],
               "__pivot": [
@@ -48920,22 +48920,22 @@
                 "h": 64
               },
               "__smartColor": "#28D2F5",
-              "iid": "ca63e85d-11c4-5362-84b8-381622e6d356",
+              "iid": "03e23d20-4bb7-5956-ae6f-605970d7517b",
               "width": 64,
               "height": 128,
               "defUid": 20,
               "px": [
-                288,
+                32,
                 1088
               ],
               "fieldInstances": [],
-              "__worldX": 288,
+              "__worldX": 32,
               "__worldY": 1888
             },
             {
               "__identifier": "Enemy_Knife",
               "__grid": [
-                10,
+                13,
                 17
               ],
               "__pivot": [
@@ -48951,12 +48951,12 @@
                 "h": 64
               },
               "__smartColor": "#DC4137",
-              "iid": "a76db3d5-caa8-5bef-9ca4-fb20c9c9b54f",
+              "iid": "90b29e98-1c6a-53e7-8456-444d4b392b5c",
               "width": 64,
               "height": 96,
               "defUid": 21,
               "px": [
-                672,
+                864,
                 1088
               ],
               "fieldInstances": [
@@ -48976,7 +48976,7 @@
                   ]
                 }
               ],
-              "__worldX": 672,
+              "__worldX": 864,
               "__worldY": 1888
             },
             {
@@ -49640,7 +49640,7 @@
             {
               "__identifier": "Enemy_Baton",
               "__grid": [
-                112,
+                117,
                 15
               ],
               "__pivot": [
@@ -49656,12 +49656,12 @@
                 "h": 64
               },
               "__smartColor": "#55A55F",
-              "iid": "5cd07a3c-35b8-55c1-827a-35f68dad3cb1",
+              "iid": "f5db3134-5b27-56ec-98e9-06c93fdcd478",
               "width": 64,
               "height": 96,
               "defUid": 22,
               "px": [
-                7200,
+                7520,
                 960
               ],
               "fieldInstances": [
@@ -49681,7 +49681,7 @@
                   ]
                 }
               ],
-              "__worldX": 7200,
+              "__worldX": 7520,
               "__worldY": 1760
             },
             {
@@ -50016,7 +50016,7 @@
             {
               "__identifier": "Enemy_Knife",
               "__grid": [
-                168,
+                173,
                 14
               ],
               "__pivot": [
@@ -50032,12 +50032,12 @@
                 "h": 64
               },
               "__smartColor": "#DC4137",
-              "iid": "7dccccd2-ae16-54fb-a1c5-6bab5da4ff61",
+              "iid": "5ef62e52-e7ec-5e71-87cc-1105cb15e1d8",
               "width": 64,
               "height": 96,
               "defUid": 21,
               "px": [
-                10784,
+                11104,
                 896
               ],
               "fieldInstances": [
@@ -50057,7 +50057,7 @@
                   ]
                 }
               ],
-              "__worldX": 10784,
+              "__worldX": 11104,
               "__worldY": 1696
             },
             {
@@ -50392,7 +50392,7 @@
             {
               "__identifier": "Enemy_Knife",
               "__grid": [
-                221,
+                229,
                 16
               ],
               "__pivot": [
@@ -50408,12 +50408,12 @@
                 "h": 64
               },
               "__smartColor": "#DC4137",
-              "iid": "24ddd63d-1f1c-5943-b695-70b0817fb279",
+              "iid": "6e04dd20-9038-52cd-bbf6-0a17e5fb7a57",
               "width": 64,
               "height": 96,
               "defUid": 21,
               "px": [
-                14176,
+                14688,
                 1024
               ],
               "fieldInstances": [
@@ -50433,13 +50433,13 @@
                   ]
                 }
               ],
-              "__worldX": 14176,
+              "__worldX": 14688,
               "__worldY": 1824
             },
             {
               "__identifier": "Enemy_Pistol",
               "__grid": [
-                230,
+                232,
                 12
               ],
               "__pivot": [
@@ -50455,12 +50455,12 @@
                 "h": 64
               },
               "__smartColor": "#E1AF37",
-              "iid": "af50f987-e905-5db3-8dd8-cd47ed1c4255",
+              "iid": "5dcfefe0-67c2-5c02-8857-14b6efb06850",
               "width": 64,
               "height": 96,
               "defUid": 23,
               "px": [
-                14752,
+                14880,
                 768
               ],
               "fieldInstances": [
@@ -50480,7 +50480,7 @@
                   ]
                 }
               ],
-              "__worldX": 14752,
+              "__worldX": 14880,
               "__worldY": 1568
             },
             {

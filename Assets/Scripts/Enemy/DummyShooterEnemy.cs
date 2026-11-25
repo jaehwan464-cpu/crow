@@ -457,10 +457,10 @@ namespace CROW.Enemy
             stunTimer = 0f;
             fireTimer = 0f;
             targetVelocityX = 0f;
-            patrolWaitTimer = 0f;
-            patrolDir = 1f;
+            patrolWaitTimer = 0.5f;
+            patrolDir = initialFacingDirection >= 0f ? 1f : -1f;
 
-            FaceTowardsPlayer();
+            SetFacing(initialFacingDirection);
             SetState(EnemyState.Idle, true);
         }
     }

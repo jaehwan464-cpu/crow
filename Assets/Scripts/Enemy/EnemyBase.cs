@@ -241,6 +241,7 @@ namespace CROW.Enemy
         private int cachedUnlockVersion = -1;
         private bool cachedFloorUnlocked = true;
         private float spawnSettleTimer = 0.6f;
+        private float respawnAggroGraceTimer = 0f;
         private CROW.Environment.StairPlatform lastAppliedActiveStair;
         private bool stairsCollisionInitialized;
         private readonly List<Collider2D> stairOrJumpIgnoredPlatforms = new List<Collider2D>(8);
@@ -293,6 +294,16 @@ namespace CROW.Enemy
 
         public bool UpdateTargetMemory(bool seesPlayer)
         {
+            if (respawnAggroGraceTimer > 0f)
+            {
+                respawnAggroGraceTimer -= Time.deltaTime;
+                if (respawnAggroGraceTimer > 0f)
+                {
+                    targetMemoryTimer = 0f;
+                    return false;
+                }
+            }
+
             if (!IsFloorUnlockedCached())
             {
                 targetMemoryTimer = 0f;
@@ -397,7 +408,7 @@ namespace CROW.Enemy
 
         protected virtual void HandleAlertBroadcast(Vector2 origin, float radius)
         {
-            if (IsDead || !gameObject.activeInHierarchy) return;
+            if (IsDead || !gameObject.activeInHierarchy || respawnAggroGraceTimer > 0f) return;
             if (!CROW.Environment.LockdownDoor.IsFloorUnlocked(transform.position.y)) return;
             if (!CROW.Environment.StageSectorManager.IsPositionUnlocked(transform.position)) return;
 
@@ -2590,6 +2601,7 @@ namespace CROW.Enemy
 
         public bool CanSeePlayer(float frontRange, float backRange, float maxVerticalDelta = 5.5f)
         {
+            if (respawnAggroGraceTimer > 0f) return false;
             FindPlayerIfNeeded();
             if (playerTransform == null) return false;
             if (!IsFloorUnlockedCached()) return false;
@@ -2721,11 +2733,13 @@ namespace CROW.Enemy
             lastEnemyNodeId = -1;
             lastPlayerNodeId = -1;
             targetMemoryTimer = 0f;
+            lastKnownPlayerPosition = safePos;
             hasAwakenedFromWork = false;
             workSparkTimer = 0.25f;
             isJumping = false;
             jumpCooldownTimer = 0f;
             hasJumpTarget = false;
+            hasAirborneJumpDestinationX = false;
             currentTargetJumpPlatform = null;
             RestoreDroppedPlatforms();
             RestoreStairOrJumpIgnoredPlatforms();
@@ -2735,6 +2749,7 @@ namespace CROW.Enemy
             stairDoorCooldownTimer = 0f;
             cachedUnlockVersion = -1;
             spawnSettleTimer = 0.6f;
+            respawnAggroGraceTimer = 1.0f;
             lastAppliedActiveStair = null;
             stairsCollisionInitialized = false;
             UpdateStairCollisions();

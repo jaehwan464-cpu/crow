@@ -81,6 +81,9 @@ namespace CROW.Player
         private static int GroundLayer => s_GroundLayer != -1 ? s_GroundLayer : (s_GroundLayer = LayerMask.GetMask("Ground"));
         private static readonly RaycastHit2D[] s_EnemyAimHits = new RaycastHit2D[16];
         private static readonly RaycastHit2D[] s_GroundAimHits = new RaycastHit2D[16];
+        private static readonly RaycastHit2D[] s_GroundRayHits = new RaycastHit2D[16];
+        private static readonly RaycastHit2D[] s_FloorProbeHits = new RaycastHit2D[8];
+        private static readonly float[] s_FloorProbeXOffsets = { 0f, -0.16f, 0.16f };
         private static readonly RaycastHit2D[] s_SliceEnemyHits = new RaycastHit2D[32];
         private static readonly System.Collections.Generic.HashSet<IDamageable> s_DamagedEntities = new System.Collections.Generic.HashSet<IDamageable>();
 
@@ -441,7 +444,7 @@ namespace CROW.Player
                         blockedShield.NotifyDashSlashBlocked(impactPoint);
                     }
 
-                    HandleDashArrival(shieldStopCenter, aimDir, killCount, hitCount);
+                    HandleDashArrival(shieldStopCenter, aimDir, startFeet, killCount, hitCount);
                 }
                 else
                 {
@@ -463,21 +466,22 @@ namespace CROW.Player
                     Vector2 stopCenter = startPos + aimDir * stopDist;
                     if (isFloorHit && closestSolidWall.collider != null)
                     {
-                        float floorTopY = Mathf.Max(closestSolidWall.point.y, closestSolidWall.collider.bounds.max.y);
+                        // Do NOT use collider.bounds.max.y here: CompositeCollider2D's bounds spans the entire tilemap height!
+                        float floorTopY = closestSolidWall.point.y;
                         float minCenterY = floorTopY + 0.02f + PlayerCenterOffsetY;
                         if (stopCenter.y < minCenterY) stopCenter.y = minCenterY;
                     }
-                    HandleDashArrival(stopCenter, aimDir, killCount, hitCount);
+                    HandleDashArrival(stopCenter, aimDir, startFeet, killCount, hitCount);
                 }
                 else
                 {
-                    HandleSolidWallCollision(startPos, aimDir, closestSolidWall);
+                    HandleSolidWallCollision(startPos, aimDir, startFeet, closestSolidWall);
                 }
             }
             else
             {
                 int killCount = SliceEnemiesAlongPath(startPos, aimAngle, aimDir, dashDistance, out int hitCount);
-                HandleDashArrival(targetPos, aimDir, killCount, hitCount);
+                HandleDashArrival(targetPos, aimDir, startFeet, killCount, hitCount);
             }
 
             if (playerAttack != null)
@@ -528,38 +532,71 @@ namespace CROW.Player
             closestSolidWall = default;
             int hitCount = Physics2D.BoxCastNonAlloc(startPos, new Vector2(0.35f, 0.35f), 0f, aimDir, s_GroundAimHits, dashDistance, GroundLayer);
             bool hitSolidWall = false;
+            bool skippedOverlap = false;
 
+            EvaluateSolidHits(s_GroundAimHits, hitCount, playerFeet, aimDir, 0.02f, ref hitSolidWall, ref closestSolidWall, ref skippedOverlap);
+
+            // Physics2D returns only one closest hit per CompositeCollider2D: if the box started touching an edge (distance <= 0.02),
+            // cast a center-line ray slightly ahead so distant floors/walls on the same CompositeCollider2D are never skipped.
+            if (skippedOverlap && dashDistance > 0.05f)
+            {
+                const float nudge = 0.04f;
+                int rayCount = Physics2D.RaycastNonAlloc(startPos + aimDir * nudge, aimDir, s_GroundRayHits, dashDistance - nudge, GroundLayer);
+                bool unusedOverlap = false;
+                EvaluateSolidHits(s_GroundRayHits, rayCount, playerFeet, aimDir, 0.005f, ref hitSolidWall, ref closestSolidWall, ref unusedOverlap, nudge);
+            }
+
+            return hitSolidWall;
+        }
+
+        private static void EvaluateSolidHits(
+            RaycastHit2D[] hits,
+            int hitCount,
+            Vector2 playerFeet,
+            Vector2 aimDir,
+            float minDistance,
+            ref bool hitSolidWall,
+            ref RaycastHit2D closestSolidWall,
+            ref bool skippedOverlap,
+            float distanceOffset = 0f)
+        {
             for (int i = 0; i < hitCount; i++)
             {
-                Collider2D col = s_GroundAimHits[i].collider;
+                Collider2D col = hits[i].collider;
                 if (col == null || col.isTrigger) continue;
 
                 // 1. 하강 이동이 가능한 일방향 관통 발판(PlatformEffector2D) 및 계단(StairPlatform)은 관통 허용
                 if (col.usedByEffector || CROW.Environment.StairPlatform.IsStairCollider(col)) continue;
 
-                // 2. 이미 겹쳐 있는 콜라이더(distance <= 0.02f)는 시작 위치 자체의 오버랩이므로 충돌 제외
-                if (s_GroundAimHits[i].distance <= 0.02f) continue;
+                // 2. 이미 겹쳐 있는 콜라이더(distance <= minDistance)는 시작 위치 자체의 오버랩이므로 충돌 제외
+                if (hits[i].distance <= minDistance)
+                {
+                    skippedOverlap = true;
+                    continue;
+                }
 
                 // 3. 지표면 법선(normal)이 대시 진행 방향(-aimDir)과 마주보는지 확인
-                float opposition = Vector2.Dot(s_GroundAimHits[i].normal, -aimDir);
+                float opposition = Vector2.Dot(hits[i].normal, -aimDir);
                 if (opposition <= 0.15f) continue;
 
-                // 4. 지상에서 수평/완만한 대시 시 현재 서 있는 바닥 타일 이음새 오감지 방지:
-                // 표면이 상향(normal.y > 0.7f)이고, 콜라이더 상단이 발 높이 이하(col.bounds.max.y <= playerFeet.y + 0.15f)이며,
-                // 하향 각도가 급격하지 않은 경우(aimDir.y >= -0.45f)는 주행 바닥면이므로 장애물로 간주하지 않음
-                if (s_GroundAimHits[i].normal.y > 0.7f && col.bounds.max.y <= playerFeet.y + 0.15f && aimDir.y >= -0.45f)
+                // 4. 지상에서 수평 대시 시 현재 서 있는 바닥 타일 이음새 오감지 방지 (실질적 하향 조준은 항상 바닥 감지)
+                if (hits[i].normal.y > 0.7f && hits[i].point.y <= playerFeet.y + 0.12f && aimDir.y >= -0.05f)
                 {
                     continue;
                 }
 
-                if (!hitSolidWall || s_GroundAimHits[i].distance < closestSolidWall.distance)
+                RaycastHit2D candidate = hits[i];
+                if (distanceOffset > 0f)
                 {
-                    closestSolidWall = s_GroundAimHits[i];
+                    candidate.distance += distanceOffset;
+                }
+
+                if (!hitSolidWall || candidate.distance < closestSolidWall.distance)
+                {
+                    closestSolidWall = candidate;
                     hitSolidWall = true;
                 }
             }
-
-            return hitSolidWall;
         }
 
         private int SliceEnemiesAlongPath(Vector2 startPos, float aimAngle, Vector2 aimDir, float effectiveSliceDist, out int hitCount, IDamageable ignoredDamageable = null)
@@ -706,11 +743,56 @@ namespace CROW.Player
             StartPostDelay(stunFrontShieldDuration);
         }
 
-        private void HandleSolidWallCollision(Vector2 startPos, Vector2 aimDir, RaycastHit2D closestSolidWall)
+        private Vector2 ClampFeetAboveSolidGround(Vector2 desiredFeet, Vector2 startFeet, Vector2 aimDir)
+        {
+            float probeTopY = Mathf.Max(startFeet.y, desiredFeet.y) + 0.35f;
+            float probeBottomY = desiredFeet.y - 0.12f;
+            float probeDistance = probeTopY - probeBottomY;
+            if (probeDistance <= 0.05f) return desiredFeet;
+
+            float bestFloorY = float.NegativeInfinity;
+            bool foundFloor = false;
+
+            for (int xIdx = 0; xIdx < s_FloorProbeXOffsets.Length; xIdx++)
+            {
+                if (xIdx > 0 && foundFloor) break;
+
+                Vector2 origin = new Vector2(desiredFeet.x + s_FloorProbeXOffsets[xIdx], probeTopY);
+                int hitCount = Physics2D.RaycastNonAlloc(origin, Vector2.down, s_FloorProbeHits, probeDistance, GroundLayer);
+                for (int i = 0; i < hitCount; i++)
+                {
+                    Collider2D col = s_FloorProbeHits[i].collider;
+                    if (col == null || col.isTrigger) continue;
+                    if (col.usedByEffector || CROW.Environment.StairPlatform.IsStairCollider(col)) continue;
+                    if (s_FloorProbeHits[i].distance <= 0.002f) continue;
+                    if (s_FloorProbeHits[i].normal.y <= 0.7f) continue;
+                    if (aimDir.y > 0.05f && s_FloorProbeHits[i].point.y > startFeet.y + 0.20f) continue;
+
+                    if (!foundFloor || s_FloorProbeHits[i].point.y > bestFloorY)
+                    {
+                        bestFloorY = s_FloorProbeHits[i].point.y;
+                        foundFloor = true;
+                    }
+                }
+            }
+
+            if (foundFloor)
+            {
+                float minFeetY = bestFloorY + 0.02f;
+                if (desiredFeet.y < minFeetY)
+                {
+                    desiredFeet.y = minFeetY;
+                }
+            }
+
+            return desiredFeet;
+        }
+
+        private void HandleSolidWallCollision(Vector2 startPos, Vector2 aimDir, Vector2 startFeet, RaycastHit2D closestSolidWall)
         {
             float wallStopDist = Mathf.Max(0.1f, closestSolidWall.distance - 0.4f);
             Vector2 wallStopCenter = startPos + aimDir * wallStopDist;
-            Vector2 wallStopFeet = wallStopCenter - Vector2.up * PlayerCenterOffsetY;
+            Vector2 wallStopFeet = ClampFeetAboveSolidGround(wallStopCenter - Vector2.up * PlayerCenterOffsetY, startFeet, aimDir);
             transform.position = new Vector3(wallStopFeet.x, wallStopFeet.y, transform.position.z);
             if (TryGetComponent<Rigidbody2D>(out Rigidbody2D rb))
             {
@@ -733,22 +815,9 @@ namespace CROW.Player
             StartPostDelay(stunSolidDuration);
         }
 
-        private void HandleDashArrival(Vector2 targetPos, Vector2 aimDir, int killCount, int hitCount)
+        private void HandleDashArrival(Vector2 targetPos, Vector2 aimDir, Vector2 startFeet, int killCount, int hitCount)
         {
-            Vector2 targetFeet = targetPos - Vector2.up * PlayerCenterOffsetY;
-
-            // 하향/수평 대시 도착 시 발 위치(targetFeet)가 일반 고체 바닥 콜라이더 내부로 파고들지 않도록 지면 높이 보정
-            RaycastHit2D groundHit = Physics2D.Raycast(targetPos, Vector2.down, PlayerCenterOffsetY + 0.05f, GroundLayer);
-            if (groundHit.collider != null && !groundHit.collider.isTrigger &&
-                !groundHit.collider.usedByEffector && !CROW.Environment.StairPlatform.IsStairCollider(groundHit.collider) &&
-                groundHit.normal.y > 0.7f)
-            {
-                float surfaceY = groundHit.point.y + 0.02f;
-                if (targetFeet.y < surfaceY)
-                {
-                    targetFeet.y = surfaceY;
-                }
-            }
+            Vector2 targetFeet = ClampFeetAboveSolidGround(targetPos - Vector2.up * PlayerCenterOffsetY, startFeet, aimDir);
 
             transform.position = new Vector3(targetFeet.x, targetFeet.y, transform.position.z);
             if (TryGetComponent<Rigidbody2D>(out Rigidbody2D rb))

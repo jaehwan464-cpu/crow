@@ -25,6 +25,8 @@ namespace CROW.Environment
         public float openSlideOffset = 2.8f;
 
         [NonSerialized] public readonly List<EnemyBase> sectorEnemies = new List<EnemyBase>();
+        [NonSerialized] public readonly List<EnemyBase> ambushEnemies = new List<EnemyBase>();
+        [NonSerialized] public bool ambushTriggered;
         [NonSerialized] public bool isCleared;
         [NonSerialized] public Vector3 initialBarrierLocalPos;
         [NonSerialized] public bool initialPosCached;
@@ -171,6 +173,8 @@ namespace CROW.Environment
             {
                 var s = sectors[i];
                 s.sectorEnemies.Clear();
+                s.ambushEnemies.Clear();
+                s.ambushTriggered = false;
                 s.isCleared = false;
                 if (s.barrierVisualTransform != null && !s.initialPosCached)
                 {
@@ -187,7 +191,13 @@ namespace CROW.Environment
                 int sectorIdx = FindSectorIndexForPosition(e.transform.position);
                 if (sectorIdx >= 0 && sectorIdx < sectors.Count)
                 {
-                    sectors[sectorIdx].sectorEnemies.Add(e);
+                    var sec = sectors[sectorIdx];
+                    sec.sectorEnemies.Add(e);
+                    if (e.GetComponent<SlumAmbushMember>() != null || e.name.Contains("_Ambush"))
+                    {
+                        sec.ambushEnemies.Add(e);
+                        e.gameObject.SetActive(false);
+                    }
                 }
             }
 
@@ -242,7 +252,69 @@ namespace CROW.Environment
 
         private void HandleEnemyDied(EnemyBase deadEnemy)
         {
+            CheckAndTriggerActiveSectorAmbush();
             RefreshSectorLocksAndAdvanceIfEmpty();
+        }
+
+        private void CheckAndTriggerActiveSectorAmbush()
+        {
+            if (isBossStage || sectors == null || activeSectorIndex < 0 || activeSectorIndex >= sectors.Count) return;
+
+            var s = sectors[activeSectorIndex];
+            if (s.isCleared || s.ambushTriggered || s.ambushEnemies == null || s.ambushEnemies.Count == 0) return;
+
+            int totalInitial = 0;
+            int aliveInitial = 0;
+            for (int i = 0; i < s.sectorEnemies.Count; i++)
+            {
+                EnemyBase e = s.sectorEnemies[i];
+                if (e == null || s.ambushEnemies.Contains(e)) continue;
+                totalInitial++;
+                if (e.gameObject.activeInHierarchy && !e.IsDead)
+                {
+                    aliveInitial++;
+                }
+            }
+
+            if (playerMovement == null)
+            {
+                playerMovement = UnityEngine.Object.FindFirstObjectByType<PlayerMovement>();
+            }
+
+            float midX = Mathf.Lerp(s.boundsMin.x, s.boundsMax.x, 0.50f);
+            bool passedMidpoint = playerMovement != null && playerMovement.transform.position.x >= midX;
+            bool halfInitialDefeated = totalInitial == 0 || aliveInitial <= (totalInitial / 2);
+
+            if (passedMidpoint || halfInitialDefeated)
+            {
+                TriggerSectorAmbush(s);
+            }
+        }
+
+        private void TriggerSectorAmbush(StageSectorDefinition s)
+        {
+            if (s == null || s.ambushTriggered) return;
+            s.ambushTriggered = true;
+
+            int spawned = 0;
+            for (int i = 0; i < s.ambushEnemies.Count; i++)
+            {
+                EnemyBase e = s.ambushEnemies[i];
+                if (e == null) continue;
+                e.gameObject.SetActive(true);
+                e.ResetEnemy();
+                spawned++;
+                if (Application.isPlaying)
+                {
+                    Hitbox.SpawnSparkEffect((Vector2)e.transform.position + new Vector2(0f, 0.7f), new Color(0.88f, 0.74f, 0.50f, 1f), 0.58f, 0.16f);
+                }
+            }
+
+            if (spawned > 0)
+            {
+                activeBannerText = $"⚠ [{s.sectorName}] 매복 적 {spawned}명 출현!";
+                sectorClearBannerTimer = 2.2f;
+            }
         }
 
         private void HandleBossDied()
@@ -273,11 +345,33 @@ namespace CROW.Environment
             for (int i = 0; i < sectors.Count; i++)
             {
                 var s = sectors[i];
+                if (!s.isCleared && !s.ambushTriggered && i == activeSectorIndex && s.ambushEnemies != null && s.ambushEnemies.Count > 0)
+                {
+                    // Never allow a sector to clear before its 1/3 ambush wave has spawned
+                    bool anyInitialAlive = false;
+                    for (int j = 0; j < s.sectorEnemies.Count; j++)
+                    {
+                        EnemyBase e = s.sectorEnemies[j];
+                        if (e == null || s.ambushEnemies.Contains(e)) continue;
+                        if (e.gameObject.activeInHierarchy && !e.IsDead)
+                        {
+                            anyInitialAlive = true;
+                            break;
+                        }
+                    }
+                    if (!anyInitialAlive)
+                    {
+                        TriggerSectorAmbush(s);
+                    }
+                }
+
                 bool allDead = true;
                 for (int j = 0; j < s.sectorEnemies.Count; j++)
                 {
                     EnemyBase e = s.sectorEnemies[j];
-                    if (e != null && e.gameObject.activeInHierarchy && !e.IsDead)
+                    if (e == null) continue;
+                    bool isWaitingInAmbush = !s.ambushTriggered && s.ambushEnemies != null && s.ambushEnemies.Contains(e);
+                    if (isWaitingInAmbush || (e.gameObject.activeInHierarchy && !e.IsDead))
                     {
                         allDead = false;
                         break;
@@ -304,11 +398,14 @@ namespace CROW.Environment
                     {
                         stageAllCleared = true;
                         UpdateExitStatusVisuals(true);
+                        bool hasGatePanel = SlumFactoryGateController.Instance != null;
                         activeBannerText = string.IsNullOrEmpty(nextSceneName)
                             ? "모든 구역 클리어!"
                             : (nextSceneName == "02_Slum_Late"
                                 ? "★ 모든 구역 클리어! 오른쪽 다음 구역으로 이동하세요 ★"
-                                : "★ 스테이지 적 전멸! 공장 입구로 이동하세요 ★");
+                                : (hasGatePanel
+                                    ? "★ 스테이지 적 전멸! 공장 입구 제어 패널에서 [E] 키로 정문을 여세요 ★"
+                                    : "★ 스테이지 적 전멸! 공장 입구로 이동하세요 ★"));
                         sectorClearBannerTimer = 4.0f;
                     }
                 }
@@ -409,14 +506,24 @@ namespace CROW.Environment
                     }
 
                     s.isCleared = false;
+                    s.ambushTriggered = false;
                     for (int j = 0; j < s.sectorEnemies.Count; j++)
                     {
                         EnemyBase e = s.sectorEnemies[j];
                         if (e == null) continue;
                         if (!e.gameObject.activeSelf) e.gameObject.SetActive(true);
                         e.ResetEnemy();
+                        if (s.ambushEnemies != null && s.ambushEnemies.Contains(e))
+                        {
+                            e.gameObject.SetActive(false);
+                        }
                     }
                     SetSectorBarrierLocked(s, s.sectorEnemies.Count > 0);
+                }
+
+                if (SlumFactoryGateController.Instance != null)
+                {
+                    SlumFactoryGateController.Instance.ResetGateState();
                 }
 
                 UpdateExitStatusVisuals(stageAllCleared);
@@ -579,6 +686,8 @@ namespace CROW.Environment
                 sectorClearBannerTimer -= Time.unscaledDeltaTime;
             }
 
+            CheckAndTriggerActiveSectorAmbush();
+
             if (bossDefeated && Keyboard.current != null && Keyboard.current.digit1Key.wasPressedThisFrame)
             {
                 LoadNextSceneByName("01_Slum_Early");
@@ -586,6 +695,11 @@ namespace CROW.Environment
             }
 
             if (isBossStage || !stageAllCleared || isTransitioningScene || string.IsNullOrEmpty(nextSceneName))
+            {
+                return;
+            }
+
+            if (SlumFactoryGateController.Instance != null && !SlumFactoryGateController.Instance.IsGateFullyOpen)
             {
                 return;
             }
@@ -636,7 +750,10 @@ namespace CROW.Environment
                 currentSectorLabel = s.sectorName;
                 for (int i = 0; i < s.sectorEnemies.Count; i++)
                 {
-                    if (s.sectorEnemies[i] != null && s.sectorEnemies[i].gameObject.activeInHierarchy && !s.sectorEnemies[i].IsDead)
+                    EnemyBase e = s.sectorEnemies[i];
+                    if (e == null) continue;
+                    bool isWaitingInAmbush = !s.ambushTriggered && s.ambushEnemies != null && s.ambushEnemies.Contains(e);
+                    if (isWaitingInAmbush || (e.gameObject.activeInHierarchy && !e.IsDead))
                     {
                         aliveInSector++;
                     }

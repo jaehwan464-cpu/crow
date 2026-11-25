@@ -513,8 +513,8 @@ namespace CROW.Enemy
             groggyTimer = 0f;
             attackTimer = 0f;
             targetVelocityX = 0f;
-            patrolWaitTimer = 0f;
-            patrolDir = 1f;
+            patrolWaitTimer = 0.5f;
+            patrolDir = initialFacingDirection >= 0f ? 1f : -1f;
 
             currentGuardCount = maxGuardCount;
             NotifyArmorState(currentGuardCount > 0);
@@ -524,7 +524,7 @@ namespace CROW.Enemy
                 meleeHitboxObject.SetActive(false);
             }
 
-            FaceTowardsPlayer();
+            SetFacing(initialFacingDirection);
             SetState(EnemyState.Idle, true);
         }
     }
