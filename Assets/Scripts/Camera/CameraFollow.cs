@@ -25,6 +25,8 @@ namespace CROW.CameraSystem
 
         [Header("Follow Settings")]
         [SerializeField] private float smoothTime = 0.15f;
+        [SerializeField] private float defaultOrthoSize = 5.0f;
+        [SerializeField] private float zoomSmoothSpeed = 4.5f;
 
         [Header("Arena Bounds & Framing")]
         [SerializeField] private UnityEngine.Camera targetCamera;
@@ -41,6 +43,8 @@ namespace CROW.CameraSystem
         private float currentIntensity;
         private float shakeDuration;
         private float shakeTimer;
+        private float targetOrthoSize = 5.0f;
+        private int activeZoomZoneCount = 0;
 
         public bool UseBounds => useBounds;
         public Vector2 BoundsMin => boundsMin;
@@ -60,6 +64,11 @@ namespace CROW.CameraSystem
             {
                 targetCamera = GetComponent<UnityEngine.Camera>();
                 if (targetCamera == null) targetCamera = UnityEngine.Camera.main;
+            }
+            if (targetCamera != null && targetCamera.orthographic && targetCamera.orthographicSize > 0.1f)
+            {
+                defaultOrthoSize = targetCamera.orthographicSize;
+                targetOrthoSize = defaultOrthoSize;
             }
 
             FindTargetIfNeeded();
@@ -94,6 +103,18 @@ namespace CROW.CameraSystem
             {
                 targetCamera = GetComponent<UnityEngine.Camera>();
                 if (targetCamera == null) targetCamera = UnityEngine.Camera.main;
+            }
+
+            if (targetCamera != null && targetCamera.orthographic)
+            {
+                float desiredOrtho = activeZoomZoneCount > 0 ? targetOrthoSize : defaultOrthoSize;
+                if (!Mathf.Approximately(targetCamera.orthographicSize, desiredOrtho))
+                {
+                    targetCamera.orthographicSize = Mathf.MoveTowards(
+                        targetCamera.orthographicSize,
+                        desiredOrtho,
+                        zoomSmoothSpeed * Time.unscaledDeltaTime);
+                }
             }
 
             Vector3 focusPoint = target.position;
@@ -171,6 +192,31 @@ namespace CROW.CameraSystem
         {
             useBounds = false;
             secondaryTarget = null;
+        }
+
+        public void PushZoomOverride(float orthoSize)
+        {
+            activeZoomZoneCount++;
+            targetOrthoSize = Mathf.Max(defaultOrthoSize, orthoSize);
+        }
+
+        public void PopZoomOverride()
+        {
+            activeZoomZoneCount = Mathf.Max(0, activeZoomZoneCount - 1);
+            if (activeZoomZoneCount == 0)
+            {
+                targetOrthoSize = defaultOrthoSize;
+            }
+        }
+
+        public void ResetZoomImmediate()
+        {
+            activeZoomZoneCount = 0;
+            targetOrthoSize = defaultOrthoSize;
+            if (targetCamera != null && targetCamera.orthographic)
+            {
+                targetCamera.orthographicSize = defaultOrthoSize;
+            }
         }
 
         public void Shake(float intensity, float duration)

@@ -1,0 +1,923 @@
+fileFormatVersion: 2
+guid: b937a170e5c66e3418ef532e2bdfa5a2
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: -3597130173462649688
+    second: FacUp_Hanging_APC_0
+  - first:
+      213: -7054555798112675840
+    second: FacUp_Hanging_APC_1
+  - first:
+      213: 127614298839638456
+    second: FacUp_Hanging_APC_2
+  - first:
+      213: -3731570510780426743
+    second: FacUp_Hanging_APC_3
+  - first:
+      213: 885725581370532439
+    second: FacUp_Hanging_APC_4
+  - first:
+      213: -3166925968471451788
+    second: FacUp_Hanging_APC_5
+  - first:
+      213: -4006932072609127145
+    second: FacUp_Hanging_APC_6
+  - first:
+      213: -8768954045765506450
+    second: FacUp_Hanging_APC_7
+  - first:
+      213: 8187608363736070014
+    second: FacUp_Hanging_APC_8
+  - first:
+      213: -6751614946852011143
+    second: FacUp_Hanging_APC_9
+  - first:
+      213: 4625899969908894047
+    second: FacUp_Hanging_APC_10
+  - first:
+      213: 5438140401827736555
+    second: FacUp_Hanging_APC_11
+  - first:
+      213: -7617092839675948757
+    second: FacUp_Hanging_APC_12
+  - first:
+      213: 388230149621975381
+    second: FacUp_Hanging_APC_13
+  - first:
+      213: 7333797224672523613
+    second: FacUp_Hanging_APC_14
+  - first:
+      213: 1349828545600156821
+    second: FacUp_Hanging_APC_15
+  - first:
+      213: 203595257657315588
+    second: FacUp_Hanging_APC_16
+  - first:
+      213: 7537187000152162674
+    second: FacUp_Hanging_APC_17
+  - first:
+      213: 1794232503758680655
+    second: FacUp_Hanging_APC_18
+  - first:
+      213: 2047263154795752127
+    second: FacUp_Hanging_APC_19
+  - first:
+      213: 4408569854604961608
+    second: FacUp_Hanging_APC_20
+  - first:
+      213: -3363182298677499859
+    second: FacUp_Hanging_APC_21
+  - first:
+      213: -2349370975148006821
+    second: FacUp_Hanging_APC_22
+  - first:
+      213: 6809205614378110926
+    second: FacUp_Hanging_APC_23
+  - first:
+      213: -5398119827059576615
+    second: FacUp_Hanging_APC_24
+  - first:
+      213: 4282450744388517063
+    second: FacUp_Hanging_APC_25
+  - first:
+      213: -8420384134880330947
+    second: FacUp_Hanging_APC_26
+  - first:
+      213: -4098976171083660595
+    second: FacUp_Hanging_APC_27
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 0
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 1
+  spriteExtrude: 1
+  spriteMeshType: 0
+  alignment: 9
+  spritePivot: {x: 0.5, y: 0}
+  spritePixelsToUnits: 128
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationDetail: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 0
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: WebGL
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: iOS
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Android
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: VisionOS
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: tvOS
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: WindowsStoreApps
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_0
+      rect:
+        serializedVersion: 2
+        x: 133
+        y: 425
+        width: 30
+        height: 23
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8a46be76a2d641ec0800000000000000
+      internalID: -3597130173462649688
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_1
+      rect:
+        serializedVersion: 2
+        x: 433
+        y: 425
+        width: 30
+        height: 23
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0085255d0ee291e90800000000000000
+      internalID: -7054555798112675840
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_2
+      rect:
+        serializedVersion: 2
+        x: 733
+        y: 425
+        width: 30
+        height: 23
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8b1e896578065c100800000000000000
+      internalID: 127614298839638456
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_3
+      rect:
+        serializedVersion: 2
+        x: 140
+        y: 407
+        width: 17
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9061c92246cc63cc0800000000000000
+      internalID: -3731570510780426743
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_4
+      rect:
+        serializedVersion: 2
+        x: 440
+        y: 407
+        width: 17
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 752211639baba4c00800000000000000
+      internalID: 885725581370532439
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_5
+      rect:
+        serializedVersion: 2
+        x: 740
+        y: 407
+        width: 17
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4779c4b5c91dc04d0800000000000000
+      internalID: -3166925968471451788
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_6
+      rect:
+        serializedVersion: 2
+        x: 140
+        y: 389
+        width: 17
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 715630572848468c0800000000000000
+      internalID: -4006932072609127145
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_7
+      rect:
+        serializedVersion: 2
+        x: 440
+        y: 389
+        width: 17
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e6a2c6a51ca6e4680800000000000000
+      internalID: -8768954045765506450
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_8
+      rect:
+        serializedVersion: 2
+        x: 740
+        y: 389
+        width: 17
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e7771805d6a30a170800000000000000
+      internalID: 8187608363736070014
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_9
+      rect:
+        serializedVersion: 2
+        x: 140
+        y: 371
+        width: 17
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9730ba83af17d42a0800000000000000
+      internalID: -6751614946852011143
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_10
+      rect:
+        serializedVersion: 2
+        x: 440
+        y: 371
+        width: 17
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f59e8e8738f723040800000000000000
+      internalID: 4625899969908894047
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_11
+      rect:
+        serializedVersion: 2
+        x: 740
+        y: 371
+        width: 17
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: beb64a902e7287b40800000000000000
+      internalID: 5438140401827736555
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_12
+      rect:
+        serializedVersion: 2
+        x: 140
+        y: 353
+        width: 17
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b2191fd5b66aa4690800000000000000
+      internalID: -7617092839675948757
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_13
+      rect:
+        serializedVersion: 2
+        x: 440
+        y: 353
+        width: 17
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 559805f9345436500800000000000000
+      internalID: 388230149621975381
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_14
+      rect:
+        serializedVersion: 2
+        x: 740
+        y: 353
+        width: 17
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d55f95f38b1e6c560800000000000000
+      internalID: 7333797224672523613
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_15
+      rect:
+        serializedVersion: 2
+        x: 140
+        y: 335
+        width: 17
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 594fd2819ed8bb210800000000000000
+      internalID: 1349828545600156821
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_16
+      rect:
+        serializedVersion: 2
+        x: 440
+        y: 335
+        width: 17
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4015e92eec053d200800000000000000
+      internalID: 203595257657315588
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_17
+      rect:
+        serializedVersion: 2
+        x: 740
+        y: 335
+        width: 17
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 27103c594a7799860800000000000000
+      internalID: 7537187000152162674
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_18
+      rect:
+        serializedVersion: 2
+        x: 140
+        y: 317
+        width: 17
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f42fef6b4f466e810800000000000000
+      internalID: 1794232503758680655
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_19
+      rect:
+        serializedVersion: 2
+        x: 440
+        y: 317
+        width: 17
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: fbaa85f0ef6596c10800000000000000
+      internalID: 2047263154795752127
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_20
+      rect:
+        serializedVersion: 2
+        x: 740
+        y: 317
+        width: 17
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8476937dce26e2d30800000000000000
+      internalID: 4408569854604961608
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_21
+      rect:
+        serializedVersion: 2
+        x: 140
+        y: 299
+        width: 17
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d28227ca4839351d0800000000000000
+      internalID: -3363182298677499859
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_22
+      rect:
+        serializedVersion: 2
+        x: 440
+        y: 299
+        width: 17
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b52a0bcab8b556fd0800000000000000
+      internalID: -2349370975148006821
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_23
+      rect:
+        serializedVersion: 2
+        x: 740
+        y: 299
+        width: 17
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ecf4a97fd682f7e50800000000000000
+      internalID: 6809205614378110926
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_24
+      rect:
+        serializedVersion: 2
+        x: 140
+        y: 281
+        width: 17
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9d0fe152e960615b0800000000000000
+      internalID: -5398119827059576615
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_25
+      rect:
+        serializedVersion: 2
+        x: 440
+        y: 281
+        width: 17
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7cc726b33425e6b30800000000000000
+      internalID: 4282450744388517063
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_26
+      rect:
+        serializedVersion: 2
+        x: 740
+        y: 281
+        width: 17
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d3b7f101e39c42b80800000000000000
+      internalID: -8420384134880330947
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: FacUp_Hanging_APC_27
+      rect:
+        serializedVersion: 2
+        x: 87
+        y: 13
+        width: 722
+        height: 266
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: dc284c3c3e28d17c0800000000000000
+      internalID: -4098976171083660595
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 5e97eb03825dee720800000000000000
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      FacUp_Hanging_APC_0: -3597130173462649688
+      FacUp_Hanging_APC_1: -7054555798112675840
+      FacUp_Hanging_APC_10: 4625899969908894047
+      FacUp_Hanging_APC_11: 5438140401827736555
+      FacUp_Hanging_APC_12: -7617092839675948757
+      FacUp_Hanging_APC_13: 388230149621975381
+      FacUp_Hanging_APC_14: 7333797224672523613
+      FacUp_Hanging_APC_15: 1349828545600156821
+      FacUp_Hanging_APC_16: 203595257657315588
+      FacUp_Hanging_APC_17: 7537187000152162674
+      FacUp_Hanging_APC_18: 1794232503758680655
+      FacUp_Hanging_APC_19: 2047263154795752127
+      FacUp_Hanging_APC_2: 127614298839638456
+      FacUp_Hanging_APC_20: 4408569854604961608
+      FacUp_Hanging_APC_21: -3363182298677499859
+      FacUp_Hanging_APC_22: -2349370975148006821
+      FacUp_Hanging_APC_23: 6809205614378110926
+      FacUp_Hanging_APC_24: -5398119827059576615
+      FacUp_Hanging_APC_25: 4282450744388517063
+      FacUp_Hanging_APC_26: -8420384134880330947
+      FacUp_Hanging_APC_27: -4098976171083660595
+      FacUp_Hanging_APC_3: -3731570510780426743
+      FacUp_Hanging_APC_4: 885725581370532439
+      FacUp_Hanging_APC_5: -3166925968471451788
+      FacUp_Hanging_APC_6: -4006932072609127145
+      FacUp_Hanging_APC_7: -8768954045765506450
+      FacUp_Hanging_APC_8: 8187608363736070014
+      FacUp_Hanging_APC_9: -6751614946852011143
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

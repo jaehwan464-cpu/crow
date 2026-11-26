@@ -38,7 +38,7 @@ namespace CROW.Combat
         /// <summary>
         /// 타격 방향으로 대량의 짙은 유혈 비말을 분출시킵니다.
         /// </summary>
-        public static void SpawnBloodBurst(Vector2 origin, Vector2 hitDirection, LayerMask surfaceMask, int count = 34)
+        public static void SpawnBloodBurst(Vector2 origin, Vector2 hitDirection, LayerMask surfaceMask, int count = 34, Transform ownerCorpse = null)
         {
             if (!Application.isPlaying || count <= 0) return;
 
@@ -76,14 +76,14 @@ namespace CROW.Combat
                 float lifetime = Random.Range(0.48f, 0.95f);
 
                 BloodDropletVfx drop = RentDroplet();
-                drop.Launch(origin + Random.insideUnitCircle * 0.14f, vel, size, col, surfaceMask, lifetime);
+                drop.Launch(origin + Random.insideUnitCircle * 0.14f, vel, size, col, surfaceMask, lifetime, ownerCorpse);
             }
         }
 
         /// <summary>
         /// 비행 중 궤적을 따라 떨어지는 2차 핏방울을 생성합니다.
         /// </summary>
-        public static void SpawnFlightTrailDrops(Vector2 origin, float dirX, LayerMask surfaceMask, int count = 5)
+        public static void SpawnFlightTrailDrops(Vector2 origin, float dirX, LayerMask surfaceMask, int count = 5, Transform ownerCorpse = null)
         {
             if (!Application.isPlaying || count <= 0) return;
 
@@ -95,7 +95,7 @@ namespace CROW.Combat
                 float size = Random.Range(0.05f, 0.115f);
 
                 BloodDropletVfx drop = RentDroplet();
-                drop.Launch(origin + Random.insideUnitCircle * 0.10f, new Vector2(vx, vy), size, col, surfaceMask, Random.Range(0.4f, 0.75f));
+                drop.Launch(origin + Random.insideUnitCircle * 0.10f, new Vector2(vx, vy), size, col, surfaceMask, Random.Range(0.4f, 0.75f), ownerCorpse);
             }
         }
 
@@ -143,7 +143,7 @@ namespace CROW.Combat
         }
 
         /// <summary>
-        /// 적 리스폰/리셋 시 해당 시체에 종속된 혈웅덩이를 제거합니다.
+        /// 적 리스폰/리셋 시 해당 시체에 종속된 혈웅덩이 및 비산 핏방울/핏자국을 모두 제거합니다.
         /// </summary>
         public static void DespawnCorpsePool(Transform corpseOwner)
         {
@@ -156,6 +156,15 @@ namespace CROW.Combat
                     if (list[i] != null) list[i].gameObject.SetActive(false);
                 }
                 s_CorpsePools.Remove(corpseOwner);
+            }
+
+            for (int i = 0; i < s_DropletPool.Count; i++)
+            {
+                BloodDropletVfx d = s_DropletPool[i];
+                if (d != null && d.gameObject.activeSelf && d.OwnerCorpse == corpseOwner)
+                {
+                    d.gameObject.SetActive(false);
+                }
             }
 
             for (int i = 0; i < s_StainPool.Count; i++)
@@ -305,6 +314,7 @@ namespace CROW.Combat
     public class BloodDropletVfx : MonoBehaviour
     {
         public MeshRenderer CachedRenderer { get; set; }
+        public Transform OwnerCorpse { get; private set; }
         private MaterialPropertyBlock propBlock;
         private Vector2 velocity;
         private float baseSize;
@@ -315,8 +325,9 @@ namespace CROW.Combat
 
         private const float Gravity = 24f;
 
-        public void Launch(Vector2 startPos, Vector2 vel, float size, Color color, LayerMask mask, float duration)
+        public void Launch(Vector2 startPos, Vector2 vel, float size, Color color, LayerMask mask, float duration, Transform ownerCorpse = null)
         {
+            OwnerCorpse = ownerCorpse;
             transform.position = new Vector3(startPos.x, startPos.y, -0.15f);
             velocity = vel;
             baseSize = size;
@@ -353,7 +364,7 @@ namespace CROW.Combat
                 float stainW = isWall ? Random.Range(0.055f, 0.09f) : Random.Range(0.22f, 0.56f) * speedFactor;
                 float stainH = isWall ? Random.Range(0.20f, 0.48f) * speedFactor : Random.Range(0.045f, 0.075f);
                 Vector2 stainPos = hit.point + hit.normal * 0.018f;
-                CombatBloodVfx.SpawnSurfaceStain(stainPos, stainW, stainH, 0f, baseColor);
+                CombatBloodVfx.SpawnSurfaceStain(stainPos, stainW, stainH, 0f, baseColor, OwnerCorpse);
 
                 // 고속 충돌 시 주변에 작은 2차 핏자국 추가
                 if (velocity.magnitude > 8.5f && Random.value < 0.45f)
@@ -364,7 +375,8 @@ namespace CROW.Combat
                         isWall ? 0.045f : Random.Range(0.10f, 0.24f),
                         isWall ? Random.Range(0.10f, 0.22f) : 0.042f,
                         0f,
-                        baseColor);
+                        baseColor,
+                        OwnerCorpse);
                 }
 
                 gameObject.SetActive(false);

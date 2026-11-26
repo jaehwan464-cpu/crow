@@ -442,6 +442,20 @@ namespace CROW.Enemy
             }
         }
 
+        public void ForceAlertPlayer(float duration = 18.0f)
+        {
+            if (IsDead) return;
+            FindPlayerIfNeeded();
+            WakeFromWorkIfNeeded();
+            targetMemoryTimer = Mathf.Max(targetMemoryTimer, duration);
+            if (playerTransform != null) lastKnownPlayerPosition = playerTransform.position;
+            if (currentState == EnemyState.Idle || currentState == EnemyState.Patrol)
+            {
+                FaceTowardsPlayer();
+                SetState(EnemyState.Chase);
+            }
+        }
+
         protected virtual void Start()
         {
             if (hurtboxObject != null)
@@ -585,6 +599,43 @@ namespace CROW.Enemy
                                     rawSurfaces.Add((minX, maxX, ty));
                                 }
                                 spanStart = int.MinValue;
+                            }
+                        }
+                    }
+                    continue;
+                }
+
+                if (c is PolygonCollider2D polyCol)
+                {
+                    Bounds pb = polyCol.bounds;
+                    if ((s_HasTowerDoors && pb.max.y >= 110.0f) || c.gameObject.name.Contains("Ceiling") || c.gameObject.name.StartsWith("Lockdown_")) continue;
+
+                    float polyMinX = pb.min.x;
+                    float polyMaxX = pb.max.x;
+                    if (s_HasTowerDoors && polyMaxX <= 101.6f)
+                    {
+                        polyMinX = Mathf.Max(polyMinX, GetTowerWestMinX(pb.max.y));
+                        polyMaxX = Mathf.Min(polyMaxX, 84.8f);
+                    }
+                    if (polyMaxX <= polyMinX + 0.4f) continue;
+
+                    LayerMask gLayer = GetGroundLayer();
+                    float spanW = polyMaxX - polyMinX;
+                    int segCount = Mathf.Max(2, Mathf.CeilToInt(spanW / 1.5f));
+                    float segStep = spanW / segCount;
+                    for (int s = 0; s < segCount; s++)
+                    {
+                        float sMinX = polyMinX + s * segStep;
+                        float sMaxX = (s == segCount - 1) ? polyMaxX : (sMinX + segStep);
+                        float midX = 0.5f * (sMinX + sMaxX);
+                        int hitCnt = Physics2D.RaycastNonAlloc(new Vector2(midX, pb.max.y + 0.35f), Vector2.down, s_GroundHitBuffer, pb.size.y + 0.7f, gLayer);
+                        for (int h = 0; h < hitCnt; h++)
+                        {
+                            var hit = s_GroundHitBuffer[h];
+                            if (hit.collider == polyCol && hit.normal.y > 0.45f)
+                            {
+                                rawSurfaces.Add((sMinX, sMaxX, hit.point.y));
+                                break;
                             }
                         }
                     }
@@ -956,6 +1007,54 @@ namespace CROW.Enemy
                             cost = dy * 1.2f + 0.8f
                         });
                     }
+                }
+            }
+
+            // 3-E. 인접 언덕/평지 지형 노드 간 WalkFlat 연결 (연속된 언덕 경사 구간 횡단용)
+            for (int i = 0; i < s_NavNodes.Length; i++)
+            {
+                var nodeA = s_NavNodes[i];
+                for (int j = i + 1; j < s_NavNodes.Length; j++)
+                {
+                    var nodeB = s_NavNodes[j];
+                    if (nodeA.floorIndex != nodeB.floorIndex) continue;
+
+                    float dy = Mathf.Abs(nodeA.surfaceY - nodeB.surfaceY);
+                    if (dy > 1.25f) continue;
+
+                    float overlapMin = Mathf.Max(nodeA.minX, nodeB.minX);
+                    float overlapMax = Mathf.Min(nodeA.maxX, nodeB.maxX);
+                    float gapX = overlapMin <= overlapMax ? 0f : (overlapMin - overlapMax);
+                    if (gapX > 0.65f) continue;
+
+                    float entryAtoB = overlapMin <= overlapMax
+                        ? 0.5f * (overlapMin + overlapMax)
+                        : (nodeA.maxX < nodeB.minX ? nodeA.maxX - 0.1f : nodeA.minX + 0.1f);
+                    float exitAtoB = overlapMin <= overlapMax
+                        ? entryAtoB
+                        : (nodeA.maxX < nodeB.minX ? nodeB.minX + 0.1f : nodeB.maxX - 0.1f);
+                    float linkCost = dy * 0.5f + gapX + 0.1f;
+
+                    links.Add(new NavLink
+                    {
+                        type = NavLinkType.WalkFlat,
+                        fromNode = i,
+                        toNode = j,
+                        entryMinX = entryAtoB,
+                        entryMaxX = entryAtoB,
+                        exitX = exitAtoB,
+                        cost = linkCost
+                    });
+                    links.Add(new NavLink
+                    {
+                        type = NavLinkType.WalkFlat,
+                        fromNode = j,
+                        toNode = i,
+                        entryMinX = exitAtoB,
+                        entryMaxX = exitAtoB,
+                        exitX = entryAtoB,
+                        cost = linkCost
+                    });
                 }
             }
 
@@ -1967,7 +2066,7 @@ namespace CROW.Enemy
                     if (droppedPlatforms.Contains(plat)) continue;
                     if (!CROW.Environment.StairPlatform.IsStairCollider(plat))
                     {
-                        bool ignoreForStair = isClimbingStairs && (feetPos.y < plat.bounds.max.y - 0.05f);
+                        bool ignoreForStair = isClimbingStairs && (feetPos.y < plat.bounds.max.y - 0.05f || !stairClimbingUp);
                         bool ignoreForOneWayJump = isJumping && hasJumpTarget && plat.usedByEffector && (feetPos.y < plat.bounds.max.y - 0.02f);
                         bool shouldIgnore = ignoreForStair || ignoreForOneWayJump;
                         Physics2D.IgnoreCollision(col, plat, shouldIgnore);
@@ -2023,14 +2122,56 @@ namespace CROW.Enemy
             }
             else
             {
-                rb.gravityScale = defaultGravityScale;
-
                 // 상향 점프 도약 및 낭떠러지 도약 체크
                 CheckAndExecuteChaseJump(targetVx);
 
                 float finalVx = targetVx + ComputeEnemySeparationVelocityX(targetVx);
-                rb.linearVelocity = new Vector2(finalVx, rb.linearVelocity.y);
+                if (!isJumping && dropThroughTimer <= 0f && TryGetWalkableSlopeNormal(out Vector2 slopeNormal))
+                {
+                    rb.gravityScale = 0f;
+                    if (Mathf.Abs(finalVx) < 0.05f)
+                    {
+                        rb.linearVelocity = Vector2.zero;
+                    }
+                    else
+                    {
+                        float vyOnSlope = finalVx * (-slopeNormal.x / slopeNormal.y);
+                        rb.linearVelocity = new Vector2(finalVx, vyOnSlope);
+                    }
+                }
+                else
+                {
+                    rb.gravityScale = defaultGravityScale;
+                    rb.linearVelocity = new Vector2(finalVx, rb.linearVelocity.y);
+                }
             }
+        }
+
+        private bool TryGetWalkableSlopeNormal(out Vector2 slopeNormal)
+        {
+            slopeNormal = Vector2.up;
+            EnsureComponents();
+            if (bodyCollider == null) return false;
+
+            float castWidth = Mathf.Max(0.2f, bodyCollider.size.x * 0.7f);
+            Vector2 origin = (Vector2)transform.position + new Vector2(0f, 0.18f);
+            int hitCount = Physics2D.BoxCastNonAlloc(origin, new Vector2(castWidth, 0.08f), 0f, Vector2.down, s_GroundHitBuffer, 0.42f, GetGroundLayer());
+            float bestDot = -1f;
+            bool found = false;
+            for (int i = 0; i < hitCount; i++)
+            {
+                var hit = s_GroundHitBuffer[i];
+                if (hit.collider == null || hit.collider.isTrigger || hit.collider == bodyCollider) continue;
+                if (CROW.Environment.StairPlatform.IsStairCollider(hit.collider)) continue;
+                if (Physics2D.GetIgnoreCollision(bodyCollider, hit.collider)) continue;
+                if (hit.normal.y > 0.60f && hit.normal.y < 0.995f && hit.normal.y > bestDot)
+                {
+                    bestDot = hit.normal.y;
+                    slopeNormal = hit.normal;
+                    found = true;
+                }
+            }
+            return found;
         }
 
         private float ComputeEnemySeparationVelocityX(float baseTargetVx)
@@ -2091,6 +2232,7 @@ namespace CROW.Enemy
                 if (h.collider == null || h.collider.isTrigger || h.collider == bodyCollider) continue;
                 if (h.collider.usedByEffector || CROW.Environment.StairPlatform.IsStairCollider(h.collider)) continue;
                 if (bodyCollider != null && Physics2D.GetIgnoreCollision(bodyCollider, h.collider)) continue;
+                if (h.normal.y > 0.45f) continue; // 보행 가능한 언덕 경사면은 단차 벽으로 오인하지 않음
                 hitX = h.point.x;
                 foundWall = true;
                 break;
@@ -2481,8 +2623,8 @@ namespace CROW.Enemy
 
             float halfWidth = bodyCollider != null ? bodyCollider.size.x * 0.5f : 0.35f;
             float checkDistX = Mathf.Max(forwardOffset, halfWidth + 0.1f);
-            Vector2 origin = (Vector2)transform.position + new Vector2(Mathf.Sign(dirX) * checkDistX, 0.2f);
-            int hitCount = Physics2D.RaycastNonAlloc(origin, Vector2.down, s_GroundHitBuffer, downCheckDist, GetGroundLayer());
+            Vector2 origin = (Vector2)transform.position + new Vector2(Mathf.Sign(dirX) * checkDistX, 0.50f);
+            int hitCount = Physics2D.RaycastNonAlloc(origin, Vector2.down, s_GroundHitBuffer, downCheckDist + 0.30f, GetGroundLayer());
             for (int i = 0; i < hitCount; i++)
             {
                 var hit = s_GroundHitBuffer[i];
@@ -2531,9 +2673,10 @@ namespace CROW.Enemy
                 if (bodyCollider != null && hit.collider == bodyCollider) continue;
                 if (bodyCollider != null && Physics2D.GetIgnoreCollision(bodyCollider, hit.collider)) continue;
 
-                // 계단 경사면 콜라이더 및 One-Way 관통 발판은 벽으로 간주하지 않음
+                // 계단 경사면 콜라이더 및 One-Way 관통 발판, 보행 가능한 언덕 경사면은 벽으로 간주하지 않음
                 if (CROW.Environment.StairPlatform.IsStairCollider(hit.collider)) continue;
                 if (hit.collider.usedByEffector) continue;
+                if (hit.normal.y > 0.45f) continue;
 
                 return true;
             }
@@ -2810,7 +2953,7 @@ namespace CROW.Enemy
                 ? hitInfo.HitPoint
                 : (Vector2)transform.position + Vector2.up * 0.65f;
 
-            CombatBloodVfx.SpawnBloodBurst(burstOrigin, new Vector2(dirX, 0.25f), GetWallLayer(), count: 34);
+            CombatBloodVfx.SpawnBloodBurst(burstOrigin, new Vector2(dirX, 0.25f), GetWallLayer(), count: 34, ownerCorpse: transform);
 
             StartCoroutine(DeathFlightRoutine(dirX, hitInfo, footBottomOffset, halfWidth));
         }
@@ -2877,7 +3020,7 @@ namespace CROW.Enemy
                         if (!wallSplattered)
                         {
                             wallSplattered = true;
-                            CombatBloodVfx.SpawnBloodBurst(wallHit.point, new Vector2(-stepDirX * 0.45f, 0.2f), wallMask, count: 14);
+                            CombatBloodVfx.SpawnBloodBurst(wallHit.point, new Vector2(-stepDirX * 0.45f, 0.2f), wallMask, count: 14, ownerCorpse: transform);
                         }
                     }
                     else
@@ -2927,7 +3070,7 @@ namespace CROW.Enemy
                 {
                     trailBurstsLeft--;
                     nextTrailBloodTime += 0.09f;
-                    CombatBloodVfx.SpawnFlightTrailDrops(new Vector2(pos.x, pos.y + 0.45f), dirX, wallMask, count: 5);
+                    CombatBloodVfx.SpawnFlightTrailDrops(new Vector2(pos.x, pos.y + 0.45f), dirX, wallMask, count: 5, ownerCorpse: transform);
                 }
 
                 if (grounded && Mathf.Abs(vx) <= 0.05f && elapsed >= 0.32f)

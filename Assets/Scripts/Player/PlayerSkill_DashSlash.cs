@@ -278,7 +278,7 @@ namespace CROW.Player
                     if (s_EnemyAimHits[i].collider != null && s_EnemyAimHits[i].collider.gameObject != gameObject)
                     {
                         IDamageable dmg = s_EnemyAimHits[i].collider.GetComponentInParent<IDamageable>();
-                        if (dmg != null && !dmg.IsDead)
+                        if (dmg != null && !dmg.IsDead && StageSectorManager.IsPositionUnlocked(s_EnemyAimHits[i].collider.bounds.center))
                         {
                             hasTarget = true;
                             targetEnemyPos = s_EnemyAimHits[i].collider.bounds.center;
@@ -618,7 +618,7 @@ namespace CROW.Player
                 if (col == null || col.gameObject == gameObject) continue;
 
                 IDamageable damageable = col.GetComponentInParent<IDamageable>();
-                if (damageable != null && !damageable.IsDead && s_DamagedEntities.Add(damageable))
+                if (damageable != null && !damageable.IsDead && StageSectorManager.IsPositionUnlocked(col.bounds.center) && s_DamagedEntities.Add(damageable))
                 {
                     HitInfo hit = new HitInfo
                     {
@@ -776,13 +776,18 @@ namespace CROW.Player
                 }
             }
 
-            if (foundFloor)
+            if ( foundFloor)
             {
                 float minFeetY = bestFloorY + 0.02f;
                 if (desiredFeet.y < minFeetY)
                 {
                     desiredFeet.y = minFeetY;
                 }
+            }
+
+            if (StageSectorManager.Instance != null)
+            {
+                desiredFeet = StageSectorManager.Instance.ClampPlayerPositionToActiveSector(desiredFeet);
             }
 
             return desiredFeet;

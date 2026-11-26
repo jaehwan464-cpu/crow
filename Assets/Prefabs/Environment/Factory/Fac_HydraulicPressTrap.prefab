@@ -113,8 +113,8 @@ MonoBehaviour:
   slamDuration: 0.13
   holdDuration: 0.42
   retractDuration: 1.05
-  topLocalY: 1.82
-  bottomLocalY: 0.72
+  topLocalY: 1.9
+  bottomLocalY: 1.18
   phaseOffset: 0
 --- !u!1 &5272504249626501683
 GameObject:
@@ -233,7 +233,7 @@ Transform:
   m_GameObject: {fileID: 6207306527508265606}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 1.82, z: 0}
+  m_LocalPosition: {x: 0, y: 1.9, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []

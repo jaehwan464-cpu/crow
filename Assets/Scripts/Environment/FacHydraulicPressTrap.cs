@@ -18,8 +18,8 @@ namespace CROW.Environment
         [SerializeField] private float slamDuration = 0.13f;
         [SerializeField] private float holdDuration = 0.42f;
         [SerializeField] private float retractDuration = 1.05f;
-        [SerializeField] private float topLocalY = 1.82f;
-        [SerializeField] private float bottomLocalY = 0.72f;
+        [SerializeField] private float topLocalY = 1.90f;
+        [SerializeField] private float bottomLocalY = 1.18f;
         [SerializeField] private float phaseOffset = 0f;
 
         private float cycleTimer;

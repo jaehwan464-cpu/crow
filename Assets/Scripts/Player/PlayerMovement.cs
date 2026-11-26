@@ -200,6 +200,7 @@ namespace CROW.Player
             {
                 StairPlatform stair = sceneStairs[i];
                 if (stair == null || stair.StairCollider == null) continue;
+                if (!CROW.Environment.StageSectorManager.IsPositionUnlocked(new Vector2(stair.transform.position.x, stair.TopY + 0.15f))) continue;
 
                 Bounds sBounds = stair.StairCollider.bounds;
                 float ascendDir = stair.AscendDirectionX;
@@ -270,6 +271,7 @@ namespace CROW.Player
             {
                 StairPlatform stair = sceneStairs[i];
                 if (stair == null || stair.StairCollider == null) continue;
+                if (!CROW.Environment.StageSectorManager.IsPositionUnlocked(new Vector2(stair.transform.position.x, stair.TopY + 0.15f))) continue;
 
                 Bounds sBounds = stair.StairCollider.bounds;
                 float ascendDir = stair.AscendDirectionX;
@@ -1224,6 +1226,7 @@ namespace CROW.Player
                     {
                         StairPlatform stair = sceneStairs[i];
                         if (stair == null || stair.StairCollider == null) continue;
+                        if (!CROW.Environment.StageSectorManager.IsPositionUnlocked(new Vector2(stair.transform.position.x, stair.TopY + 0.15f))) continue;
 
                         Bounds sBounds = stair.StairCollider.bounds;
                         float ascendDir = stair.AscendDirectionX;
@@ -1314,7 +1317,10 @@ namespace CROW.Player
                     if (plat.usedByEffector && plat.GetComponent<StairPlatform>() == null)
                     {
                         bool belowPlatformTop = feetPos.y < plat.bounds.max.y - 0.05f;
-                        bool shouldIgnore = anyStairClimbing && belowPlatformTop;
+                        bool descendingFromTop = activeStair != null &&
+                            Mathf.Abs(plat.bounds.max.y - activeStair.TopY) <= 0.35f &&
+                            (verticalInput < -0.35f || (horizontalInput * -activeStair.AscendDirectionX > 0.05f));
+                        bool shouldIgnore = anyStairClimbing && (belowPlatformTop || descendingFromTop);
                         Physics2D.IgnoreCollision(bodyCollider, plat, shouldIgnore);
                     }
                 }
@@ -1500,13 +1506,14 @@ namespace CROW.Player
             if (col == null || !col.usedByEffector) return false;
             if (StairPlatform.IsStairCollider(col)) return false;
 
+            float feetBottomY = bodyCollider != null ? bodyCollider.bounds.min.y : transform.position.y;
+
             Tilemap tm = col.GetComponent<Tilemap>();
             if (tm != null)
             {
-                float feetY = transform.position.y;
                 float halfW = bodyCollider != null ? bodyCollider.size.x * 0.5f : 0.25f;
                 float cellHeight = Mathf.Abs(tm.cellSize.y * tm.transform.lossyScale.y);
-                float checkY = feetY - 0.08f;
+                float checkY = feetBottomY - 0.08f;
 
                 for (int s = -1; s <= 1; s++)
                 {
@@ -1515,7 +1522,7 @@ namespace CROW.Player
                     if (tm.HasTile(cell))
                     {
                         float cellTopY = tm.CellToWorld(cell).y + cellHeight;
-                        if (cellTopY <= feetY + 0.05f)
+                        if (cellTopY <= feetBottomY + 0.06f)
                         {
                             return false;
                         }
@@ -1524,19 +1531,23 @@ namespace CROW.Player
                 return true;
             }
 
-            return col.bounds.max.y > transform.position.y + 0.05f;
+            return col.bounds.max.y > feetBottomY + 0.06f;
         }
         #endregion
 
         #region Ground & Slope Detection
         private void CheckGrounded()
         {
-            Vector2 checkPosition = groundCheckPoint != null ? (Vector2)groundCheckPoint.position : (Vector2)transform.position;
+            float feetBottomY = bodyCollider != null ? bodyCollider.bounds.min.y : transform.position.y;
+            Vector2 checkPosition = groundCheckPoint != null
+                ? new Vector2(groundCheckPoint.position.x, Mathf.Max(groundCheckPoint.position.y, feetBottomY - 0.03f))
+                : new Vector2(transform.position.x, feetBottomY - 0.03f);
+            Vector2 checkSize = new Vector2(groundCheckSize.x, Mathf.Max(groundCheckSize.y, 0.14f));
             ContactFilter2D filter = new ContactFilter2D();
             filter.SetLayerMask(groundLayer);
             filter.useTriggers = false;
 
-            int hitCount = Physics2D.OverlapBox(checkPosition, groundCheckSize, 0f, filter, OverlapResults);
+            int hitCount = Physics2D.OverlapBox(checkPosition, checkSize, 0f, filter, OverlapResults);
             bool foundGround = false;
 
             for (int i = 0; i < hitCount; i++)

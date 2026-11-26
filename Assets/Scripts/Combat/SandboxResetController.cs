@@ -64,6 +64,7 @@ namespace CROW.Combat
                 }
             }
             BossShockwave.DespawnAll();
+            CombatBloodVfx.DespawnAll();
         }
 
         private void OnEnable()
@@ -153,11 +154,12 @@ namespace CROW.Combat
                     Time.timeScale = 1.0f;
                 }
 
-                // 2. 씬 내 잔여 투사체 및 임시 이펙트 완전 회수
+                // 2. 씬 내 잔여 투사체, 핏자국 및 임시 이펙트 완전 회수
                 Projectile.DespawnAll();
                 BossShockwave.DespawnAll();
                 DodgeGhostFadeVfx.DespawnAll();
                 TransientSparkVfx.DespawnAll();
+                CombatBloodVfx.DespawnAll();
 
                 // 3. 일반 구역 적 즉시 소탕 (비활성화)
                 if (enemies != null)
@@ -255,11 +257,12 @@ namespace CROW.Combat
                     Time.timeScale = 1.0f;
                 }
 
-                // 2. 씬 내 잔여 탄환 및 일시 이펙트 즉시 회수 (오브젝트 풀링 연동)
+                // 2. 씬 내 잔여 탄환, 핏자국 및 일시 이펙트 즉시 회수 (오브젝트 풀링 연동)
                 Projectile.DespawnAll();
                 BossShockwave.DespawnAll();
                 DodgeGhostFadeVfx.DespawnAll();
                 TransientSparkVfx.DespawnAll();
+                CombatBloodVfx.DespawnAll();
 
                 // 3. 플레이어 위치 및 액션 상태 초기화
                 if (playerHealth != null) playerHealth.ResetHealth();
@@ -278,6 +281,7 @@ namespace CROW.Combat
                     sectorMgr.ResetActiveSectorOnly();
                     Projectile.DespawnAll();
                     BossShockwave.DespawnAll();
+                    CombatBloodVfx.DespawnAll();
 
                     if (CameraFollow.Instance != null)
                     {
@@ -343,9 +347,10 @@ namespace CROW.Combat
                 // 6. 봉쇄 격벽(탈출문 및 층별 격벽) 상태 일괄 초기화
                 LockdownDoor.ResetAllDoors();
 
-                // 6.5. 적/보스 리셋 완료 후 잔여 투사체/충격파 2차 회수 보장
+                // 6.5. 적/보스 리셋 완료 후 잔여 투사체/충격파/핏자국 2차 회수 보장
                 Projectile.DespawnAll();
                 BossShockwave.DespawnAll();
+                CombatBloodVfx.DespawnAll();
 
                 // 7. 카메라 시작 지점으로 즉시 스냅
                 if (CameraFollow.Instance != null)

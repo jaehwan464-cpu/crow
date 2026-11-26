@@ -1059,6 +1059,8 @@ MonoBehaviour:
   jumpCooldown: 0.8
   targetMemoryDuration: 3.5
   initialFacingDirection: -1
+  outfitVariant: 0
+  workUntilPlayerDetected: 0
   attackRange: 7
   detectionRange: 10
   burstCount: 8

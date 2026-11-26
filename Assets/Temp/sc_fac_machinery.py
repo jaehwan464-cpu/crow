@@ -100,25 +100,24 @@ def make_press(seed=801):
     dome = m_rrect(W, H, 152, 8, 296, 46, 10)
     mat(cv, dome, "fac_dark", seed + 2, rust=0.3, cell=28, base=0.48, bevel=4, bevel_amp=3.0, outline=0.7)
 
-    # Interior press cavity backing + hydraulic piston ram + toothed dies
+    # Interior press cavity backing + side guide rails + upper telescoping piston shaft + bottom stationary anvil die (no baked upper die!)
     cav = m_rect(W, H, 114, 146, W - 114, H - 96)
-    cv.part(cav, cv.zeros(), P["interior"], base=0.22, outline=0.0)
-    ram = m_rect(W, H, 196, 144, 252, 274)
-    Hr = drum_height(cv, 196, 252, 144, 274)
-    mat(cv, ram, "fac_steel", seed + 3, H=Hr, rust=0.08, cell=24, base=0.62, gain=1.95, bevel=0, outline=0.7)
-    die_top = m_rrect(W, H, 128, 268, W - 128, 338, 4)
-    die_bot = m_rrect(W, H, 128, H - 152, W - 128, H - 96, 4)
-    for dm, dy_t in ((die_top, 338), (die_bot, H - 152)):
-        for tx in range(140, W - 140, 22):
-            if dm is die_top:
-                dm |= m_rect(W, H, tx, dy_t, tx + 12, dy_t + 18)
-            else:
-                dm |= m_rect(W, H, tx, dy_t - 18, tx + 12, dy_t)
-        mat(cv, dm, "fac_dark", seed + dy_t, rust=0.45, cell=30, base=0.46, bevel=3, bevel_amp=2.4, outline=0.7)
+    cv.part(cav, cv.zeros(), P["interior"], base=0.18, outline=0.0)
+    rails = m_rect(W, H, 118, 148, 130, H - 150) | m_rect(W, H, W - 130, 148, W - 118, H - 150)
+    mat(cv, rails, "iron", seed + 3, rust=0.25, cell=20, base=0.34, gain=1.6, bevel=2, outline=0.6)
 
-    # Hazard stripe bands on header & ram platen
+    upper_shaft = m_rect(W, H, 196, 146, 252, 282)
+    Hs = drum_height(cv, 196, 252, 146, 282)
+    mat(cv, upper_shaft, "fac_steel", seed + 4, H=Hs, rust=0.10, cell=20, base=0.60, gain=1.95, bevel=0, outline=0.7)
+
+    die_bot = m_rrect(W, H, 128, H - 152, W - 128, H - 96, 4)
+    dy_t = H - 152
+    for tx in range(140, W - 140, 22):
+        die_bot |= m_rect(W, H, tx, dy_t - 18, tx + 12, dy_t)
+    mat(cv, die_bot, "fac_dark", seed + dy_t, rust=0.45, cell=30, base=0.46, bevel=3, bevel_amp=2.4, outline=0.7)
+
+    # Hazard stripe band on top crown header ONLY
     hazard_bar(cv, 44, 108, W - 44, 134, seed + 10, period=22)
-    hazard_bar(cv, 134, 274, W - 134, 298, seed + 11, period=18)
 
     # Side hydraulic hoses & control console on right
     for ox in (24, 34):
@@ -472,25 +471,25 @@ def make_steel_door(seed=891):
 
 # ============================================================ 11. Hydraulic Press Moving Ram Head & Floor Scrap Cluster
 def make_press_ram(seed=901):
-    W, H = 224, 128
+    W, H = 224, 136
     cv = Cv(W, H)
 
-    # Upper piston rod collar
-    piston = m_rect(W, H, 84, 0, 140, 44)
-    Hp = drum_height(cv, 84, 140, 0, 44)
-    mat(cv, piston, "fac_steel", seed, H=Hp, rust=0.18, cell=18, base=0.58, gain=1.9, outline=0.7)
+    # Telescoping lower piston rod (y=0..52, x=84..140 matches upper_shaft x=196..252 in 448px press frame!)
+    piston = m_rect(W, H, 84, 0, 140, 52)
+    Hp = drum_height(cv, 84, 140, 0, 52)
+    mat(cv, piston, "fac_steel", seed, H=Hp, rust=0.10, cell=20, base=0.60, gain=1.95, outline=0.7)
 
-    # Heavy ram block + hazard stripe band + stamping teeth
-    ram = m_rrect(W, H, 16, 40, 208, 102, 5)
+    # Heavy ram block (y=48..110) + hazard stripe band + stamping teeth (y=108..132)
+    ram = m_rrect(W, H, 16, 48, 208, 110, 5)
     Hr = cv.zeros()
     add_mask(Hr, ram, 4.0)
-    rivet_row(Hr, [28, 64, 160, 196], 54, 1.8, 2.0)
+    rivet_row(Hr, [28, 64, 160, 196], 62, 1.8, 2.0)
     mat(cv, ram, "fac_dark", seed + 1, H=Hr, rust=0.42, cell=24, base=0.46, gain=1.8, bevel=3, bevel_amp=2.4, outline=0.75)
-    hazard_bar(cv, 22, 64, 202, 92, seed + 2, period=20)
+    hazard_bar(cv, 22, 72, 202, 100, seed + 2, period=20)
 
     teeth = np.zeros((H, W), dtype=bool)
     for tx in range(26, 194, 24):
-        teeth |= m_rect(W, H, tx, 100, tx + 14, 122)
+        teeth |= m_rect(W, H, tx, 108, tx + 14, 132)
     mat(cv, teeth, "fac_steel", seed + 3, rust=0.48, cell=16, base=0.44, bevel=2, bevel_amp=2.0, outline=0.7)
     cv.finish(0.30)
     return cv
@@ -528,6 +527,7 @@ if __name__ == "__main__":
     import time
     t0 = time.time()
     for name, fn in [
+        ("Fac_HydraulicPress", make_press),
         ("Fac_PressRam", make_press_ram),
         ("Fac_ScrapCluster", make_scrap_cluster),
     ]:

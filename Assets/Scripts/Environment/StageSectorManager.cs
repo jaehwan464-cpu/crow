@@ -196,10 +196,14 @@ namespace CROW.Environment
             {
                 EnemyBase e = allEnemies[i];
                 if (e == null) continue;
+                var opt = e.GetComponent<SlumOptionalEnemyMarker>();
+                if (opt != null) opt.hasBecomeRequired = false;
                 var amb = e.GetComponent<SlumAmbushMember>();
-                int sectorIdx = (amb != null && amb.sectorIndex >= 0 && amb.sectorIndex < sectors.Count)
-                    ? amb.sectorIndex
-                    : FindSectorIndexForEnemyPosition(e.transform.position);
+                int sectorIdx = (opt != null && opt.parentSectorIndex >= 0 && opt.parentSectorIndex < sectors.Count)
+                    ? opt.parentSectorIndex
+                    : ((amb != null && amb.sectorIndex >= 0 && amb.sectorIndex < sectors.Count)
+                        ? amb.sectorIndex
+                        : FindSectorIndexForEnemyPosition(e.transform.position));
                 if (sectorIdx >= 0 && sectorIdx < sectors.Count)
                 {
                     var sec = sectors[sectorIdx];
@@ -300,6 +304,8 @@ namespace CROW.Environment
             {
                 EnemyBase e = s.sectorEnemies[i];
                 if (e == null || s.ambushEnemies.Contains(e)) continue;
+                var opt = e.GetComponent<SlumOptionalEnemyMarker>();
+                if (opt != null && !opt.IsCurrentlyRequired) continue;
                 totalInitial++;
                 if (e.gameObject.activeInHierarchy && !e.IsDead)
                 {
@@ -384,6 +390,8 @@ namespace CROW.Environment
                     {
                         EnemyBase e = s.sectorEnemies[j];
                         if (e == null || s.ambushEnemies.Contains(e)) continue;
+                        var opt = e.GetComponent<SlumOptionalEnemyMarker>();
+                        if (opt != null && !opt.IsCurrentlyRequired) continue;
                         if (e.gameObject.activeInHierarchy && !e.IsDead)
                         {
                             anyInitialAlive = true;
@@ -401,6 +409,8 @@ namespace CROW.Environment
                 {
                     EnemyBase e = s.sectorEnemies[j];
                     if (e == null) continue;
+                    var opt = e.GetComponent<SlumOptionalEnemyMarker>();
+                    if (opt != null && !opt.IsCurrentlyRequired) continue;
                     bool isWaitingInAmbush = !s.ambushTriggered && s.ambushEnemies != null && s.ambushEnemies.Contains(e);
                     if (isWaitingInAmbush || (e.gameObject.activeInHierarchy && !e.IsDead))
                     {
@@ -505,6 +515,8 @@ namespace CROW.Environment
         /// </summary>
         public void ResetActiveSectorOnly()
         {
+            CombatBloodVfx.DespawnAll();
+
             if (playerMovement == null)
             {
                 playerMovement = UnityEngine.Object.FindFirstObjectByType<PlayerMovement>();
@@ -513,9 +525,36 @@ namespace CROW.Environment
             if (sectors != null && sectors.Count > 0)
             {
                 int clampedIdx = Mathf.Clamp(activeSectorIndex, 0, sectors.Count - 1);
+
+                SlumLowerZoneController activeLowerCtrl = null;
+                var lowerCtrls = UnityEngine.Object.FindObjectsByType<SlumLowerZoneController>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                for (int k = 0; k < lowerCtrls.Length; k++)
+                {
+                    if (lowerCtrls[k] != null && lowerCtrls[k].ParentSectorIndex == clampedIdx)
+                    {
+                        activeLowerCtrl = lowerCtrls[k];
+                        break;
+                    }
+                }
+
+                Vector3 lowerSpawnPos = Vector3.zero;
+                bool spawnInLower = activeLowerCtrl != null && activeLowerCtrl.HandleSectorRetryAndChooseLowerSpawn(out lowerSpawnPos);
+                bool hasEnteredLower = activeLowerCtrl != null && activeLowerCtrl.HasEnteredLowerZone;
+
+                var allMbs = UnityEngine.Object.FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                for (int k = 0; k < allMbs.Length; k++)
+                {
+                    if (allMbs[k] is ISlumSectorResettable resettable && resettable.OwnerSectorIndex >= clampedIdx)
+                    {
+                        bool enteredThisSectorLower = (resettable.OwnerSectorIndex == clampedIdx) && hasEnteredLower;
+                        resettable.ResetForSectorRetry(enteredThisSectorLower);
+                    }
+                }
+
                 if (playerMovement != null)
                 {
-                    playerMovement.SetSpawnPosition(sectors[clampedIdx].checkpointSpawnPosition);
+                    Vector3 targetSpawn = spawnInLower ? lowerSpawnPos : sectors[clampedIdx].checkpointSpawnPosition;
+                    playerMovement.SetSpawnPosition(targetSpawn);
                     playerMovement.ResetToSpawn();
                 }
 
@@ -542,6 +581,12 @@ namespace CROW.Environment
                     {
                         EnemyBase e = s.sectorEnemies[j];
                         if (e == null) continue;
+                        var opt = e.GetComponent<SlumOptionalEnemyMarker>();
+                        if (opt != null && opt.isLowerPitEnemy && i == clampedIdx && activeLowerCtrl != null)
+                        {
+                            // Handled by activeLowerCtrl.HandleSectorRetryAndChooseLowerSpawn
+                            continue;
+                        }
                         if (!e.gameObject.activeSelf) e.gameObject.SetActive(true);
                         e.ResetEnemy();
                         if (s.ambushEnemies != null && s.ambushEnemies.Contains(e))
@@ -586,11 +631,52 @@ namespace CROW.Environment
 
             if (useCameraStageBounds && !isBossStage && CameraFollow.Instance != null)
             {
+                CameraFollow.Instance.ResetZoomImmediate();
                 RecalculateSectorCameraLockBounds(resetMinToActiveSector: true);
                 CameraFollow.Instance.SnapToTarget();
             }
 
             LockdownDoor.BumpUnlockVersion();
+        }
+
+        public void NotifyLowerZoneActivated(SlumLowerZoneController ctrl)
+        {
+            if (ctrl == null) return;
+            if (playerMovement != null)
+            {
+                playerMovement.SetSpawnPosition(ctrl.LowerCheckpointPosition);
+            }
+            activeBannerText = "⚠ [하부 구역 진입 - 제 11구역 활성화] 하부 적을 모두 처치해야 상부 복귀 통로가 열립니다!";
+            sectorClearBannerTimer = 3.2f;
+            RecalculateSectorCameraLockBounds(resetMinToActiveSector: false);
+            RefreshSectorLocksAndAdvanceIfEmpty();
+        }
+
+        public void NotifyLowerZoneCleared(SlumLowerZoneController ctrl)
+        {
+            if (ctrl == null) return;
+            if (playerMovement != null && activeSectorIndex >= 0 && activeSectorIndex < sectors.Count)
+            {
+                playerMovement.SetSpawnPosition(sectors[activeSectorIndex].checkpointSpawnPosition);
+            }
+            activeBannerText = "★ [하부 구역 클리어] 상부 벽점프 복귀 통로 개방! ★";
+            sectorClearBannerTimer = 2.8f;
+            RecalculateSectorCameraLockBounds(resetMinToActiveSector: false);
+            RefreshSectorLocksAndAdvanceIfEmpty();
+        }
+
+        private float GetEffectiveStageCameraMaxY()
+        {
+            float maxY = stageCameraBoundsMax.y;
+            var lowerCtrls = UnityEngine.Object.FindObjectsByType<SlumLowerZoneController>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < lowerCtrls.Length; i++)
+            {
+                if (lowerCtrls[i] != null && lowerCtrls[i].IsCameraCeilingLocked)
+                {
+                    maxY = Mathf.Min(maxY, lowerCtrls[i].LockedCameraMaxY);
+                }
+            }
+            return maxY;
         }
 
         private void RecalculateSectorCameraLockBounds(bool resetMinToActiveSector)
@@ -600,13 +686,15 @@ namespace CROW.Environment
                 return;
             }
 
+            float effectiveMaxY = GetEffectiveStageCameraMaxY();
+
             if ((!lockCameraToActiveSector && !lockCameraVerticallyToActiveSector) || sectors == null || sectors.Count == 0)
             {
                 activeCameraLockMinX = stageCameraBoundsMin.x;
                 activeCameraLockMaxX = stageCameraBoundsMax.x;
                 activeCameraLockMinY = stageCameraBoundsMin.y;
-                activeCameraLockMaxY = stageCameraBoundsMax.y;
-                CameraFollow.Instance.SetBounds(true, stageCameraBoundsMin, stageCameraBoundsMax);
+                activeCameraLockMaxY = effectiveMaxY;
+                CameraFollow.Instance.SetBounds(true, stageCameraBoundsMin, new Vector2(stageCameraBoundsMax.x, effectiveMaxY));
                 return;
             }
 
@@ -633,16 +721,16 @@ namespace CROW.Environment
             {
                 if (resetMinToActiveSector)
                 {
-                    activeCameraLockMinY = Mathf.Max(stageCameraBoundsMin.y, cur.boundsMin.y);
+                    activeCameraLockMinY = Mathf.Max(stageCameraBoundsMin.y, cur.boundsMin.y - 1.2f);
                 }
                 activeCameraLockMaxY = stageAllCleared
-                    ? stageCameraBoundsMax.y
-                    : Mathf.Min(stageCameraBoundsMax.y, cur.boundsMax.y);
+                    ? effectiveMaxY
+                    : Mathf.Min(effectiveMaxY, cur.boundsMax.y + 1.6f);
             }
             else
             {
                 activeCameraLockMinY = stageCameraBoundsMin.y;
-                activeCameraLockMaxY = stageCameraBoundsMax.y;
+                activeCameraLockMaxY = effectiveMaxY;
             }
 
             CameraFollow.Instance.SetBounds(
@@ -651,7 +739,49 @@ namespace CROW.Environment
                 new Vector2(activeCameraLockMaxX, activeCameraLockMaxY));
         }
 
-        private void UpdateSectorCameraLockAndClampPlayer()
+        public Vector2 ClampPlayerPositionToActiveSector(Vector2 desiredPos)
+        {
+            if (FactoryLockdownRoomController.ActiveLockedRoom != null && FactoryLockdownRoomController.ActiveLockedRoom.IsRoomSealed)
+            {
+                desiredPos = FactoryLockdownRoomController.ActiveLockedRoom.ClampPositionInsideSealedRoom(desiredPos);
+            }
+
+            if (isBossStage || stageAllCleared || !useCameraStageBounds || sectors == null || sectors.Count == 0)
+            {
+                return desiredPos;
+            }
+
+            int clampedIdx = Mathf.Clamp(activeSectorIndex, 0, sectors.Count - 1);
+            var cur = sectors[clampedIdx];
+
+            if (lockCameraToActiveSector)
+            {
+                float minAllowedX = activeCameraLockMinX + playerCameraEdgeMargin;
+                float sectorMaxX = Mathf.Min(stageCameraBoundsMax.x, cur.boundsMax.x);
+                float maxAllowedX = Mathf.Min(activeCameraLockMaxX, sectorMaxX) - playerCameraEdgeMargin;
+                if (minAllowedX <= maxAllowedX)
+                {
+                    desiredPos.x = Mathf.Clamp(desiredPos.x, minAllowedX, maxAllowedX);
+                }
+            }
+
+            if (lockCameraVerticallyToActiveSector)
+            {
+                float maxAllowedY = activeCameraLockMaxY - 0.65f;
+                if (!cur.isCleared)
+                {
+                    maxAllowedY = Mathf.Min(maxAllowedY, cur.boundsMax.y - 0.90f);
+                }
+                if (desiredPos.y > maxAllowedY)
+                {
+                    desiredPos.y = maxAllowedY;
+                }
+            }
+
+            return desiredPos;
+        }
+
+        private void UpdateSectorCameraLockAndClampPlayer(bool isFixedStep = false)
         {
             if ((!lockCameraToActiveSector && !lockCameraVerticallyToActiveSector) || !useCameraStageBounds || isBossStage || sectors == null || sectors.Count == 0)
             {
@@ -713,35 +843,45 @@ namespace CROW.Environment
                 }
             }
 
-            Vector3 pos = playerMovement.transform.position;
+            Vector3 pos = (isFixedStep && playerRb != null)
+                ? new Vector3(playerRb.position.x, playerRb.position.y, playerMovement.transform.position.z)
+                : playerMovement.transform.position;
+            Vector2 vel = playerRb != null ? playerRb.linearVelocity : Vector2.zero;
+            float dt = isFixedStep ? Time.fixedDeltaTime : 0f;
             bool clamped = false;
 
             if (lockCameraToActiveSector)
             {
                 float minAllowedX = activeCameraLockMinX + playerCameraEdgeMargin;
+                float maxAllowedX = activeCameraLockMaxX - playerCameraEdgeMargin;
                 if (!stageAllCleared && activeSectorIndex >= 0 && activeSectorIndex < sectors.Count)
                 {
-                    float sectorMinX = Mathf.Max(stageCameraBoundsMin.x, sectors[activeSectorIndex].boundsMin.x);
-                    if (playerMovement.transform.position.x >= sectorMinX + 1.5f)
+                    var cur = sectors[activeSectorIndex];
+                    float sectorMinX = Mathf.Max(stageCameraBoundsMin.x, cur.boundsMin.x);
+                    if (pos.x >= sectorMinX + 1.5f)
                     {
                         minAllowedX = Mathf.Max(minAllowedX, sectorMinX + playerCameraEdgeMargin);
                     }
+                    maxAllowedX = Mathf.Min(maxAllowedX, Mathf.Min(stageCameraBoundsMax.x, cur.boundsMax.x) - playerCameraEdgeMargin);
                 }
-                float maxAllowedX = activeCameraLockMaxX - playerCameraEdgeMargin;
                 if (minAllowedX <= maxAllowedX)
                 {
-                    float clampedX = Mathf.Clamp(pos.x, minAllowedX, maxAllowedX);
-                    if (!Mathf.Approximately(clampedX, pos.x))
+                    float predictedX = pos.x + vel.x * dt;
+                    if (pos.x < minAllowedX || pos.x > maxAllowedX || predictedX < minAllowedX || predictedX > maxAllowedX)
                     {
-                        pos.x = clampedX;
-                        clamped = true;
+                        float clampedX = Mathf.Clamp(pos.x, minAllowedX, maxAllowedX);
+                        if (!Mathf.Approximately(clampedX, pos.x))
+                        {
+                            pos.x = clampedX;
+                            clamped = true;
+                        }
                         if (playerRb != null)
                         {
-                            Vector2 vel = playerRb.linearVelocity;
-                            if ((clampedX <= minAllowedX + 0.001f && vel.x < 0f) ||
-                                (clampedX >= maxAllowedX - 0.001f && vel.x > 0f))
+                            if ((predictedX <= minAllowedX + 0.001f && vel.x < 0f) ||
+                                (predictedX >= maxAllowedX - 0.001f && vel.x > 0f))
                             {
-                                playerRb.linearVelocity = new Vector2(0f, vel.y);
+                                vel.x = 0f;
+                                playerRb.linearVelocity = vel;
                             }
                         }
                     }
@@ -751,13 +891,22 @@ namespace CROW.Environment
             if (lockCameraVerticallyToActiveSector && !stageAllCleared)
             {
                 float maxAllowedY = activeCameraLockMaxY - 0.65f;
-                if (pos.y > maxAllowedY)
+                if (activeSectorIndex >= 0 && activeSectorIndex < sectors.Count && !sectors[activeSectorIndex].isCleared)
                 {
-                    pos.y = maxAllowedY;
-                    clamped = true;
-                    if (playerRb != null && playerRb.linearVelocity.y > 0f)
+                    maxAllowedY = Mathf.Min(maxAllowedY, sectors[activeSectorIndex].boundsMax.y - 0.90f);
+                }
+                float predictedY = pos.y + vel.y * dt;
+                if (pos.y > maxAllowedY || predictedY > maxAllowedY)
+                {
+                    if (pos.y > maxAllowedY)
                     {
-                        playerRb.linearVelocity = new Vector2(playerRb.linearVelocity.x, 0f);
+                        pos.y = maxAllowedY;
+                        clamped = true;
+                    }
+                    if (playerRb != null && vel.y > 0f)
+                    {
+                        vel.y = 0f;
+                        playerRb.linearVelocity = vel;
                     }
                 }
             }
@@ -864,13 +1013,13 @@ namespace CROW.Environment
 
         private void FixedUpdate()
         {
-            UpdateSectorCameraLockAndClampPlayer();
+            UpdateSectorCameraLockAndClampPlayer(isFixedStep: true);
             ClampSectorEnemiesToBounds();
         }
 
         private void LateUpdate()
         {
-            UpdateSectorCameraLockAndClampPlayer();
+            UpdateSectorCameraLockAndClampPlayer(isFixedStep: false);
             ClampSectorEnemiesToBounds();
         }
 
@@ -887,10 +1036,34 @@ namespace CROW.Environment
 
             CheckAndTriggerActiveSectorAmbush();
 
-            if (bossDefeated && Keyboard.current != null && Keyboard.current.digit1Key.wasPressedThisFrame)
+            if (Keyboard.current != null && !isTransitioningScene)
             {
-                LoadNextSceneByName("01_Slum_Early");
-                return;
+                var kb = Keyboard.current;
+                if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame || kb.f1Key.wasPressedThisFrame)
+                {
+                    LoadNextSceneByName("01_Slum_Early");
+                    return;
+                }
+                if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame || kb.f2Key.wasPressedThisFrame)
+                {
+                    LoadNextSceneByName("02_Slum_Late");
+                    return;
+                }
+                if (kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame || kb.f3Key.wasPressedThisFrame)
+                {
+                    LoadNextSceneByName("03_Factory_Lower");
+                    return;
+                }
+                if (kb.digit4Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame || kb.f4Key.wasPressedThisFrame)
+                {
+                    LoadNextSceneByName("04_Factory_Upper");
+                    return;
+                }
+                if (kb.digit5Key.wasPressedThisFrame || kb.numpad5Key.wasPressedThisFrame || kb.f5Key.wasPressedThisFrame)
+                {
+                    LoadNextSceneByName("05_Boss_Prototype");
+                    return;
+                }
             }
 
             if (isBossStage || !stageAllCleared || isTransitioningScene || string.IsNullOrEmpty(nextSceneName))
@@ -925,6 +1098,7 @@ namespace CROW.Environment
             Time.timeScale = 1.0f;
             Projectile.DespawnAll();
             BossShockwave.DespawnAll();
+            CombatBloodVfx.DespawnAll();
             EnemyBase.InvalidateSceneNavCaches();
             Debug.Log($"[StageSectorManager] 다음 스테이지 씬으로 이동: {targetScene}");
             SceneManager.LoadScene(targetScene);
@@ -951,6 +1125,8 @@ namespace CROW.Environment
                 {
                     EnemyBase e = s.sectorEnemies[i];
                     if (e == null) continue;
+                    var opt = e.GetComponent<SlumOptionalEnemyMarker>();
+                    if (opt != null && !opt.IsCurrentlyRequired) continue;
                     bool isWaitingInAmbush = !s.ambushTriggered && s.ambushEnemies != null && s.ambushEnemies.Contains(e);
                     if (isWaitingInAmbush || (e.gameObject.activeInHierarchy && !e.IsDead))
                     {
@@ -960,11 +1136,11 @@ namespace CROW.Environment
             }
 
             string hudText = isBossStage
-                ? $"{stageDisplayTitle}  |  {(bossDefeated ? "CLEAR!" : "PROTOTYPE ACTIVE")}"
-                : $"{stageDisplayTitle}  |  {currentSectorLabel}  |  {(stageAllCleared ? "출구 개방됨 (EXIT OPEN)" : $"남은 적: {aliveInSector}")}";
+                ? $"{stageDisplayTitle}  |  {(bossDefeated ? "CLEAR!" : "PROTOTYPE ACTIVE")}  |  [1~5] 스테이지 이동"
+                : $"{stageDisplayTitle}  |  {currentSectorLabel}  |  {(stageAllCleared ? "출구 개방됨 (EXIT OPEN)" : $"남은 적: {aliveInSector}")}  |  [1~5] 씬 이동";
 
             GUI.color = new Color(0.06f, 0.08f, 0.12f, 0.78f);
-            GUI.Box(new Rect(16f, 14f, 470f, 32f), "");
+            GUI.Box(new Rect(16f, 14f, 610f, 32f), "");
             GUI.color = stageAllCleared ? new Color(0.35f, 1f, 0.58f, 1f) : new Color(0.92f, 0.95f, 1f, 1f);
             GUIStyle hudStyle = new GUIStyle(GUI.skin.label)
             {
@@ -973,7 +1149,7 @@ namespace CROW.Environment
                 fontStyle = FontStyle.Bold
             };
             hudStyle.normal.textColor = GUI.color;
-            GUI.Label(new Rect(28f, 14f, 450f, 32f), hudText, hudStyle);
+            GUI.Label(new Rect(28f, 14f, 590f, 32f), hudText, hudStyle);
             GUI.color = Color.white;
 
             if (sectorClearBannerTimer > 0f && !string.IsNullOrEmpty(activeBannerText))

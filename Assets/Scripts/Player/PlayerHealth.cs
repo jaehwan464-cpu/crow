@@ -367,8 +367,9 @@ namespace CROW.Player
                 yield return null;
             }
 
-            // 5. 스폰 지점으로 위치 리셋 및 체력 3 완전 복구
+            // 5. 스폰 지점으로 위치 리셋 및 체력 3 완전 복구 (이전 트라이 핏자국 제거 보장)
             ResetHealth();
+            CombatBloodVfx.DespawnAll();
 
             if (SandboxResetController.Instance != null)
             {
