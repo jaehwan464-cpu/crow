@@ -55,6 +55,7 @@ namespace CROW.Enemy
         protected Transform playerTransform;
         protected PlayerMovement cachedPlayerMovement;
         [SerializeField] protected Vector3 spawnPosition;
+        public Vector3 SpawnPosition => spawnPosition;
         protected LayerMask groundLayer;
         protected CROW.Environment.StairPlatform[] sceneStairs;
         protected bool isClimbingStairs;
@@ -415,7 +416,7 @@ namespace CROW.Enemy
             var sectorMgr = CROW.Environment.StageSectorManager.Instance;
             if (sectorMgr != null && sectorMgr.Sectors != null && sectorMgr.Sectors.Count > 0)
             {
-                if (sectorMgr.FindSectorIndexForPosition(transform.position) != sectorMgr.FindSectorIndexForPosition(origin))
+                if (sectorMgr.FindSectorIndexForEnemyPosition(transform.position) != sectorMgr.FindSectorIndexForEnemyPosition(origin))
                 {
                     return;
                 }
@@ -535,8 +536,8 @@ namespace CROW.Enemy
             CacheStairs();
             CacheOneWayPlatforms();
 
-            var towerDoorCheck = CROW.Environment.EnemyStairDoor.GetCachedDoors();
-            s_HasTowerDoors = towerDoorCheck != null && towerDoorCheck.Length > 0;
+            var lockdownCheck = UnityEngine.Object.FindFirstObjectByType<CROW.Environment.LockdownDoor>(FindObjectsInactive.Include);
+            s_HasTowerDoors = lockdownCheck != null;
 
             var allCols = UnityEngine.Object.FindObjectsByType<Collider2D>(FindObjectsSortMode.None);
             int gMask = GetGroundLayer().value;
@@ -591,8 +592,8 @@ namespace CROW.Enemy
                 }
 
                 Bounds b = c.bounds;
-                // 천장(Y >= 110.0m 또는 Ceiling 오브젝트), 방폭문(Lockdown_) 및 수직 벽면(높이 > 2.0m & 폭 < 1.8m) 제외
-                if (b.max.y >= 110.0f || c.gameObject.name.Contains("Ceiling") || c.gameObject.name.StartsWith("Lockdown_")) continue;
+                // 천장(Ceiling 오브젝트), 방폭문(Lockdown_) 및 수직 벽면(높이 > 2.0m & 폭 < 1.8m) 제외
+                if ((s_HasTowerDoors && b.max.y >= 110.0f) || c.gameObject.name.Contains("Ceiling") || c.gameObject.name.StartsWith("Lockdown_")) continue;
                 if (b.size.y > 2.0f && b.size.x < 1.8f) continue;
 
                 // 타워 구역(X < 101.5m)에서는 방폭문/계단실 영역 진입을 막되, 1층(Y < 4.0m)은 시작 지점(Wall_Left)까지 추격 허용
@@ -642,8 +643,10 @@ namespace CROW.Enemy
 
                 if (!merged)
                 {
-                    // 2개 층(아랫층 + 윗층 = 9.60m 높이)을 하나의 방폭문 구역(Sector 1~6) 인덱스로 그룹화
-                    int fIdx = Mathf.Max(1, Mathf.FloorToInt((cur.topY + 0.8f) / 9.60f) + 1);
+                    var navSsm = CROW.Environment.StageSectorManager.Instance;
+                    int fIdx = (navSsm != null && navSsm.Sectors != null && navSsm.Sectors.Count > 0)
+                        ? navSsm.FindSectorIndexForEnemyPosition(new Vector2((cur.minX + cur.maxX) * 0.5f, cur.topY + 0.1f))
+                        : Mathf.Max(1, Mathf.FloorToInt((cur.topY + 0.8f) / 9.60f) + 1);
                     mergedNodes.Add(new NavSurfaceNode
                     {
                         id = mergedNodes.Count,
@@ -784,7 +787,7 @@ namespace CROW.Enemy
                                 entryMinX = overlapMin,
                                 entryMaxX = overlapMax,
                                 exitX = testX,
-                                cost = dy * 0.8f,
+                                cost = dy * 1.35f + 0.9f,
                                 platform = ow.primaryCollider
                             });
 
@@ -798,7 +801,7 @@ namespace CROW.Enemy
                                     entryMinX = overlapMin,
                                     entryMaxX = overlapMax,
                                     exitX = testX,
-                                    cost = dy * 1.15f,
+                                    cost = dy * 1.75f + 1.6f,
                                     platform = ow.primaryCollider
                                 });
                             }
@@ -956,8 +959,9 @@ namespace CROW.Enemy
                 }
             }
 
-            // 계단문(EnemyStairDoor) 쌍 -> 양방향 포탈 NavLink 등록
+            // 계단문(EnemyStairDoor) 쌍 -> 양방향 포탈 NavLink 등록 (동일 섹터 내부로만 연결)
             var stairDoors = CROW.Environment.EnemyStairDoor.GetCachedDoors();
+            var navSectorMgr = CROW.Environment.StageSectorManager.Instance;
             if (stairDoors != null)
             {
                 for (int i = 0; i < stairDoors.Length; i++)
@@ -966,6 +970,13 @@ namespace CROW.Enemy
                     if (door == null || !door.gameObject.activeInHierarchy) continue;
                     var paired = door.PairedDoor;
                     if (paired == null || paired == door || !paired.gameObject.activeInHierarchy) continue;
+
+                    if (navSectorMgr != null && navSectorMgr.Sectors != null && navSectorMgr.Sectors.Count > 0)
+                    {
+                        int doorSec = navSectorMgr.FindSectorIndexForEnemyPosition(new Vector2(door.EntryX, door.FloorY + 0.1f));
+                        int pairedSec = navSectorMgr.FindSectorIndexForEnemyPosition(new Vector2(paired.EntryX, paired.FloorY + 0.1f));
+                        if (doorSec != pairedSec) continue;
+                    }
 
                     int fromNode = FindNavNodeIndexAt(s_NavNodes, door.EntryX, door.FloorY);
                     int toNode = FindNavNodeIndexAt(s_NavNodes, paired.EntryX, paired.FloorY);
@@ -979,7 +990,7 @@ namespace CROW.Enemy
                         entryMinX = door.EntryX,
                         entryMaxX = door.EntryX,
                         exitX = paired.EntryX,
-                        cost = Mathf.Max(3.6f, door.TravelDuration * 5.0f + 1.5f),
+                        cost = Mathf.Clamp(door.TravelDuration * 1.5f + 0.45f, 0.9f, 1.6f),
                         stairDoor = door
                     });
                 }
@@ -2234,7 +2245,7 @@ namespace CROW.Enemy
             // 4. 플레이어가 계단에 있는 경우: 동일 복층 구역(Sector) 계단일 때만 위치 기준으로 계단 진입점 추적
             var sectorMgr = CROW.Environment.StageSectorManager.Instance;
             bool sameNavigationSector = (sectorMgr != null && sectorMgr.Sectors != null && sectorMgr.Sectors.Count > 0)
-                ? sectorMgr.FindSectorIndexForPosition(enemyPos) == sectorMgr.FindSectorIndexForPosition(playerPos)
+                ? sectorMgr.FindSectorIndexForEnemyPosition(enemyPos) == sectorMgr.FindSectorIndexForEnemyPosition(playerPos)
                 : (Mathf.FloorToInt((enemyPos.y + 0.8f) / 9.60f) + 1) == (Mathf.FloorToInt((playerPos.y + 0.8f) / 9.60f) + 1);
             if (playerOnStair && playerStair != null && playerStair.StairCollider != null && sameNavigationSector)
             {
@@ -2609,7 +2620,7 @@ namespace CROW.Enemy
             var sectorMgr = CROW.Environment.StageSectorManager.Instance;
             if (sectorMgr != null && sectorMgr.Sectors != null && sectorMgr.Sectors.Count > 0)
             {
-                if (sectorMgr.FindSectorIndexForPosition(transform.position) != sectorMgr.FindSectorIndexForPosition(playerTransform.position))
+                if (sectorMgr.FindSectorIndexForEnemyPosition(transform.position) != sectorMgr.FindSectorIndexForEnemyPosition(playerTransform.position))
                 {
                     return false;
                 }

@@ -19,6 +19,10 @@
 - **엔진 기본 기능 최우선 활용**: Unity 2D 기본 물리 컴포넌트(`Rigidbody2D`, `BoxCollider2D`, `PhysicsMaterial2D`)와 공식 신규 패키지(`com.unity.inputsystem`)를 우선적으로 재사용한다.
 - **모듈화 및 단일 책임**: 플레이어 기능은 거대한 단일 스크립트 대신 `PlayerMovement`, `PlayerJump`, `PlayerDash` 등 명확한 역할을 가진 컴포넌트로 분리(Decoupled)한다.
 - **Zero-Slide 물리 제어**: 2D 정밀 조작 액션 게임에 맞춰 관성으로 인한 미끄러짐이 없는 즉각적인 키 반응을 기본으로 구현한다.
+- **반복 오브젝트 프리팹화 필수 (Prefab-First Rule)**:
+  - 씬에 **2회 이상 반복 배치**되는 모든 프롭·지형·기믹·문·계단·발판·적은 일반 `GameObject`를 코드/에디터에서 매번 개별 조립하지 않고, 반드시 먼저 `Assets/Prefabs/`(예: `Assets/Prefabs/Environment/...`) 아래에 **`.prefab` 에셋으로 저장**한 뒤 `PrefabUtility.InstantiatePrefab`으로 인스턴스화한다.
+  - 동일 역할의 기존 프리팹(예: `EnemyStairDoor.prefab`)을 다른 외형으로 쓸 때도 임의의 일반 오브젝트를 따로 만들지 말고 프리팹/프리팹 변형(Variant)으로 관리한다.
+  - 작업 완료 보고 전 반복 배치된 오브젝트들이 실제 프리팹 인스턴스(`PrefabUtility.GetCorrespondingObjectFromSource != null`)인지 확인한다.
 
 ## 4. Unity MCP & Tool Guidelines (도구 호출 및 효율화 규정)
 - MCP 쓰기(Write) 도구를 호출하기 전, 항상 읽기(Read) 도구로 현재 씬의 계층 구조와 활성 컴포넌트 상태를 먼저 파악한다.
