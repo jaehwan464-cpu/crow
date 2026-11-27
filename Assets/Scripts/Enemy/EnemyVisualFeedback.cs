@@ -211,6 +211,7 @@ namespace CROW.Enemy
             {
                 aimLaser = weaponTransform.GetComponent<LineRenderer>();
             }
+            if (aimLaser != null) aimLaser.enabled = false;
 
             if (stunIndicator == null)
             {
@@ -1188,33 +1189,15 @@ namespace CROW.Enemy
 
         private void UpdatePistolAimLaser(EnemyState state)
         {
-            if (!Application.isPlaying)
-            {
-                if (aimLaser != null) aimLaser.enabled = false;
-                return;
-            }
-
-            bool isRetreatingAwayFromPlayer = state == EnemyState.Chase &&
-                enemyBase != null &&
-                enemyBase.PlayerTransform != null &&
-                Mathf.Abs(enemyBase.LinearVelocityX) > 0.15f &&
-                ((enemyBase.PlayerTransform.position.x - transform.position.x) * enemyBase.LinearVelocityX < 0f);
-
-            if (state == EnemyState.Patrol || state == EnemyState.Groggy || state == EnemyState.Dead ||
-                isRetreatingAwayFromPlayer ||
-                visualRoot == null || !visualRoot.gameObject.activeSelf || (enemyBase != null && enemyBase.IsDead))
-            {
-                if (aimLaser != null) aimLaser.enabled = false;
-                return;
-            }
-
             if (aimLaser == null) return;
 
-            aimLaser.enabled = true;
-            aimLaser.useWorldSpace = true;
-            aimLaser.sortingLayerName = "Default";
-            aimLaser.sortingOrder = 35;
-            aimLaser.positionCount = 2;
+            if (!Application.isPlaying || enemyBase == null || enemyBase.IsDead ||
+                visualRoot == null || !visualRoot.gameObject.activeSelf ||
+                state != EnemyState.Windup)
+            {
+                aimLaser.enabled = false;
+                return;
+            }
 
             Vector2 origin = weaponTransform != null
                 ? (Vector2)weaponTransform.position
@@ -1231,13 +1214,19 @@ namespace CROW.Enemy
                 }
             }
 
-            // 총신 방향도 조준 각도에 맞춰 자연스럽게 회전 (Attack 반동 중이 아닐 때)
+            // 사격 준비 중 총신 방향을 조준 각도에 맞춤
             if (!isAttackTweenActive && weaponTransform != null)
             {
                 float signedLocalX = Mathf.Abs(aimDir.x);
                 float localAngle = Mathf.Clamp(Mathf.Atan2(aimDir.y, Mathf.Max(0.1f, signedLocalX)) * Mathf.Rad2Deg, -45f, 45f);
                 weaponTransform.localRotation = Quaternion.Euler(0f, 0f, localAngle);
             }
+
+            aimLaser.enabled = true;
+            aimLaser.useWorldSpace = true;
+            aimLaser.sortingLayerName = "Default";
+            aimLaser.sortingOrder = 35;
+            aimLaser.positionCount = 2;
 
             Vector2 endPoint = origin + aimDir * laserMaxDistance;
             if (groundLayerMask != 0)
@@ -1264,31 +1253,12 @@ namespace CROW.Enemy
             aimLaser.SetPosition(0, new Vector3(origin.x, origin.y, -0.15f));
             aimLaser.SetPosition(1, new Vector3(endPoint.x, endPoint.y, -0.15f));
 
-            if (state == EnemyState.Windup)
-            {
-                bool whitePhase = Mathf.PingPong(Time.time * windupBlinkSpeed, 1f) > 0.5f;
-                Color laserCol = whitePhase ? Color.white : WindupYellow;
-                aimLaser.startWidth = 0.055f;
-                aimLaser.endWidth = 0.055f;
-                aimLaser.startColor = laserCol;
-                aimLaser.endColor = laserCol;
-            }
-            else if (state == EnemyState.Attack)
-            {
-                aimLaser.startWidth = 0.065f;
-                aimLaser.endWidth = 0.025f;
-                aimLaser.startColor = Color.white;
-                aimLaser.endColor = new Color(1f, 1f, 1f, 0.35f);
-            }
-            else
-            {
-                Color idleLaser = new Color(1f, 0.2f, 0.35f, 0.5f);
-                Color idleLaserFade = new Color(1f, 0.2f, 0.35f, 0.15f);
-                aimLaser.startWidth = 0.025f;
-                aimLaser.endWidth = 0.015f;
-                aimLaser.startColor = idleLaser;
-                aimLaser.endColor = idleLaserFade;
-            }
+            bool whitePhase = Mathf.PingPong(Time.time * windupBlinkSpeed, 1f) > 0.5f;
+            Color laserCol = whitePhase ? Color.white : WindupYellow;
+            aimLaser.startWidth = 0.055f;
+            aimLaser.endWidth = 0.055f;
+            aimLaser.startColor = laserCol;
+            aimLaser.endColor = laserCol;
         }
 
         private IEnumerator DeathFlashRoutine()

@@ -340,6 +340,7 @@ namespace CROW.Environment
                 if (e == null) continue;
                 e.gameObject.SetActive(true);
                 e.ResetEnemy();
+                e.ForceAlertPlayer(30f, persistent: true);
                 spawned++;
                 if (Application.isPlaying)
                 {
@@ -1051,7 +1052,9 @@ namespace CROW.Environment
 
             CheckAndTriggerActiveSectorAmbush();
 
-            if (Keyboard.current != null && !isTransitioningScene)
+            bool dialogueBlocksDigits = FactoryOwnerEndingController.Instance != null &&
+                                        FactoryOwnerEndingController.Instance.IsDialogueActive;
+            if (Keyboard.current != null && !isTransitioningScene && !dialogueBlocksDigits)
             {
                 var kb = Keyboard.current;
                 if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame || kb.f1Key.wasPressedThisFrame)

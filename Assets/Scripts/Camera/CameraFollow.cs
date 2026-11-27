@@ -200,6 +200,12 @@ namespace CROW.CameraSystem
             targetOrthoSize = Mathf.Max(defaultOrthoSize, orthoSize);
         }
 
+        public void PushDialogueZoom(float orthoSize)
+        {
+            activeZoomZoneCount++;
+            targetOrthoSize = Mathf.Clamp(orthoSize, 2.5f, defaultOrthoSize);
+        }
+
         public void PopZoomOverride()
         {
             activeZoomZoneCount = Mathf.Max(0, activeZoomZoneCount - 1);

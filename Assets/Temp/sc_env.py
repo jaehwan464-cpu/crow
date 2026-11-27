@@ -416,49 +416,55 @@ def make_sky(seed=301):
 
 
 def make_far(seed=311):
-    W, H = 4096, 720
+    W, H = 4096, 1792
+    ground_line = H - 640
     out = Cv(W, H)
-    rng = np.random.default_rng(seed)
     # ---- tier A : farthest, huge, hazy
     A = BgLayer(W, H, seed)
-    baseA = H - 70
-    for x, h in ((280, 640), (1150, 560), (2260, 680), (3380, 600)):
-        chimney(A, x, baseA, 78, 50, h, seed + x)
-    cooling_tower(A, 720, baseA, 330, 440, seed + 1)
-    cooling_tower(A, 2760, baseA, 360, 480, seed + 2)
-    cooling_tower(A, 3860, baseA, 300, 400, seed + 3)
-    for x, w, h in ((1500, 180, 250), (1700, 150, 210), (1880, 170, 270)):
+    baseA = ground_line - 72
+    dune_ridge(A, baseA - 10, 26, seed + 10)
+    for x, h in ((280, 920), (1150, 820), (2260, 980), (3380, 860)):
+        chimney(A, x, baseA, 86, 54, h, seed + x)
+    cooling_tower(A, 720, baseA, 380, 620, seed + 1)
+    cooling_tower(A, 2760, baseA, 410, 670, seed + 2)
+    cooling_tower(A, 3860, baseA, 340, 560, seed + 3)
+    for x, w, h in ((1500, 190, 340), (1700, 160, 290), (1880, 180, 360)):
         tank(A, x, baseA, w, h, seed + x)
-    lattice_tower(A, 2000, baseA, 520, 130, seed + 5)
-    lattice_tower(A, 3100, baseA, 460, 120, seed + 6)
-    smoke_plume(A, 280, baseA - 640, 1100, 260, seed + 7, 30, 160, "smoke", 0.9)
-    smoke_plume(A, 2260, baseA - 680, 1300, 300, seed + 8, 30, 180, "smoke", 1.0)
-    smoke_plume(A, 1150, baseA - 560, 800, 200, seed + 9, 26, 130, "smoke", 0.8)
+    lattice_tower(A, 2000, baseA, 740, 150, seed + 5)
+    lattice_tower(A, 3100, baseA, 660, 140, seed + 6)
+    smoke_plume(A, 280, baseA - 920, 1100, 260, seed + 7, 30, 160, "smoke", 0.9)
+    smoke_plume(A, 2260, baseA - 980, 1300, 300, seed + 8, 30, 180, "smoke", 1.0)
+    smoke_plume(A, 1150, baseA - 820, 800, 200, seed + 9, 26, 130, "smoke", 0.8)
     composite(out, A.cv, 0.62, 0.6)
     # ---- tier B : mid refinery
     B = BgLayer(W, H, seed + 50)
-    baseB = H - 34
-    for x, l, h in ((100, 520, 150), (900, 640, 170), (1700, 460, 140), (2500, 700, 160), (3400, 560, 150)):
+    baseB = ground_line - 32
+    dune_ridge(B, baseB - 8, 22, seed + 51)
+    for x, l, h in ((100, 520, 230), (900, 640, 250), (1700, 460, 210), (2500, 700, 240), (3400, 560, 225)):
         pipe_rack(B, x, baseB, l, h, seed + x)
-    for x, w, h in ((640, 300, 190), (1480, 340, 170), (2260, 320, 210), (3180, 360, 180), (3800, 280, 160)):
+    for x, w, h in ((640, 320, 290), (1480, 360, 260), (2260, 340, 310), (3180, 380, 275), (3800, 300, 245)):
         warehouse(B, x, baseB, w, h, seed + x + 3)
-    for x, w, h in ((30, 120, 220), (1320, 130, 260), (2860, 140, 240)):
+    for x, w, h in ((30, 130, 330), (1320, 140, 380), (2860, 150, 350)):
         tank(B, x, baseB, w, h, seed + x + 9)
-    lattice_tower(B, 780, baseB, 400, 120, seed + 31)
-    lattice_tower(B, 1980, baseB, 360, 110, seed + 32)
-    lattice_tower(B, 3600, baseB, 380, 115, seed + 33)
-    chimney(B, 1840, baseB, 54, 36, 420, seed + 34)
-    chimney(B, 3260, baseB, 56, 38, 440, seed + 35)
-    smoke_plume(B, 1840, baseB - 420, 700, 160, seed + 36, 22, 100, "smoke", 0.85)
-    smoke_plume(B, 3260, baseB - 440, 760, 180, seed + 37, 22, 110, "smoke", 0.9)
+    lattice_tower(B, 780, baseB, 560, 135, seed + 31)
+    lattice_tower(B, 1980, baseB, 510, 125, seed + 32)
+    lattice_tower(B, 3600, baseB, 540, 130, seed + 33)
+    chimney(B, 1840, baseB, 62, 40, 600, seed + 34)
+    chimney(B, 3260, baseB, 64, 42, 630, seed + 35)
+    smoke_plume(B, 1840, baseB - 600, 700, 160, seed + 36, 22, 100, "smoke", 0.85)
+    smoke_plume(B, 3260, baseB - 630, 760, 180, seed + 37, 22, 110, "smoke", 0.9)
     composite(out, B.cv, 0.40, 0.45)
-    # ---- tier C : near low structures
+    # ---- tier C : near low structures + solid earth plateau skirt down to H
     C = BgLayer(W, H, seed + 90)
-    baseC = H - 4
-    for x, w, h in ((200, 360, 110), (860, 420, 130), (1560, 380, 100), (2300, 440, 125), (3050, 400, 110), (3720, 340, 120)):
+    baseC = ground_line
+    dune_ridge(C, baseC - 6, 18, seed + 91)
+    for x, w, h in ((200, 380, 185), (860, 440, 210), (1560, 400, 175), (2300, 460, 200), (3050, 420, 185), (3720, 360, 195)):
         warehouse(C, x, baseC, w, h, seed + x + 5, saw=(x % 3 != 0))
-    for x, l, h in ((560, 280, 70), (2000, 320, 76), (3420, 260, 70)):
+    for x, l, h in ((560, 280, 115), (2000, 320, 125), (3420, 260, 115)):
         pipe_rack(C, x, baseC, l, h, seed + x + 7)
+    # Retaining wall band along horizon edge so lower ground exposure shows grounded concrete foundation
+    wall_m = m_rect(W, H, 0, baseC - 4, W, baseC + 54)
+    C.part(wall_m, corrugation(C.cv, 0, 18, 1.2), "concrete", rust=True, base=0.45, gain=1.6, bevel=2, bevel_amp=1.5, outline=0.45)
     composite(out, C.cv, 0.22, 0.3)
     out.finish(outline=False)
     return out
@@ -600,29 +606,34 @@ def dune_ridge(L, base, amp, seed, wl=((1400, 1.0), (500, 0.5), (140, 0.18))):
 
 
 def make_mid(seed=401, density=1.0, W=5632):
-    H = 800
+    H = 1920
+    ground_line = H - 640
     out = Cv(W, H)
     rng = np.random.default_rng(seed)
-    tiers = [(0.56, H - 130, 0.8, 1.0), (0.38, H - 66, 1.0, 1.0), (0.20, H - 6, 1.25, 1.0)]
+    tiers = [(0.56, ground_line - 180, 1.05, 1.0), (0.38, ground_line - 85, 1.25, 1.0), (0.20, ground_line, 1.42, 1.0)]
     for ti, (haze, base, scale, _) in enumerate(tiers):
         L = BgLayer(W, H, seed + ti * 20)
-        dune_ridge(L, base - 8, 18, seed + ti)
+        dune_ridge(L, base - 10, 22, seed + ti)
+        if ti == 2:
+            # Grounded concrete retaining terrace & drainage lip so low terrain never looks unanchored
+            ret = m_rect(W, H, 0, base - 4, W, base + 68)
+            L.part(ret, corrugation(L.cv, 0, 24, 1.4), "concrete", rust=True, base=0.44, gain=1.65, bevel=2, bevel_amp=1.5, outline=0.45)
         x = rng.uniform(0, 160)
         while x < W - 200:
-            w = rng.uniform(300, 700) * scale
-            h = rng.uniform(210, 480) * scale
-            if rng.random() < 0.16 and ti > 0:
+            w = rng.uniform(320, 720) * scale
+            h = rng.uniform(340, 680) * scale
+            if rng.random() < 0.20 and ti > 0:
                 bg_container_stack(L, x, base, seed + int(x))
                 w = 540
             else:
                 bg_shack(L, x, base, w, h, seed + int(x) + ti * 1000)
-            gap = rng.uniform(-70, 40) if density >= 1 else rng.uniform(120, 520)
+            gap = rng.uniform(-90, 35) if density >= 1 else rng.uniform(90, 420)
             if ti == 0:
-                gap += 40 * (1 if density >= 1 else 0.3)
+                gap += 35 * (1 if density >= 1 else 0.3)
             # Subtle distant vertical neon alley signs (pink / cyan) in gaps on tier 1
             if ti == 1 and rng.random() < 0.35:
                 nx = int(x + w + max(18, gap * 0.4))
-                ny = int(base - rng.uniform(130, 220))
+                ny = int(base - rng.uniform(180, 320))
                 is_pink = (nx // 100) % 2 == 0
                 outer_c = np.array([218, 112, 136] if is_pink else [104, 198, 188], np.float32)
                 core_c = np.array([248, 198, 210] if is_pink else [196, 245, 238], np.float32)
@@ -636,12 +647,12 @@ def make_mid(seed=401, density=1.0, W=5632):
             px = rng.uniform(80, 300)
             pts = []
             while px < W - 100:
-                ph = rng.uniform(430, 560) * scale
+                ph = rng.uniform(620, 820) * scale
                 pts.append(bg_pole(L, int(px), base, int(ph)))
                 px += rng.uniform(780, 1020)
             for (xa, ya), (xb, yb) in zip(pts[:-1], pts[1:]):
-                for k, off in enumerate((0, 22, 52)):
-                    cab = [(xa + (xb - xa) * t, ya + off + (yb - ya) * t + 64 * 4 * t * (1 - t)) for t in np.linspace(0, 1, 60)]
+                for k, off in enumerate((0, 26, 62)):
+                    cab = [(xa + (xb - xa) * t, ya + off + (yb - ya) * t + 72 * 4 * t * (1 - t)) for t in np.linspace(0, 1, 60)]
                     m = m_line(W, H, cab, 3)
                     L.cv.part(m, None, P["iron"], base=0.14, outline=0)
         composite(out, L.cv, haze, 0.35 if ti < 2 else 0.18)

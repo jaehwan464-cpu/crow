@@ -62,6 +62,7 @@ namespace CROW.Player
         private PlayerSkill_Overload playerOverload;
         private KnockbackReceiver knockbackReceiver;
         private DashSlashIndicator dashIndicator;
+        private bool isScriptedAimPreview;
         private Camera mainCamera;
         private static Material sharedSparkMaterial;
         private static Material sharedTrailMaterial;
@@ -227,7 +228,7 @@ namespace CROW.Player
                 || (playerMovement != null && (playerMovement.IsInputBlocked || playerMovement.IsStunned || !playerMovement.CanMove));
             if (blockedOrDead)
             {
-                if (IsAiming)
+                if (IsAiming && !isScriptedAimPreview)
                 {
                     CancelAiming();
                 }
@@ -349,6 +350,7 @@ namespace CROW.Player
 
         public void CancelAiming()
         {
+            isScriptedAimPreview = false;
             if (!IsAiming) return;
             IsAiming = false;
 
@@ -361,6 +363,58 @@ namespace CROW.Player
             {
                 TimeController.Instance.StopSlowMotion();
             }
+        }
+
+        /// <summary>
+        /// 연출용 돌진 베기 조준 UI(사거리 원, 조준선, 타겟 레티클, 슬로우 모션)를 실제 조작처럼 표시합니다.
+        /// </summary>
+        public void UpdateScriptedAimPreview(Vector2 targetEnemyPos, Vector2 currentAimPoint, bool lockedOn, bool startSlowMotion)
+        {
+            EnsureReferences();
+            bool wasPreview = isScriptedAimPreview;
+            isScriptedAimPreview = true;
+            IsAiming = true;
+
+            Vector2 playerCenter = (Vector2)transform.position + Vector2.up * PlayerCenterOffsetY;
+            Vector2 delta = currentAimPoint - playerCenter;
+            float dist = Mathf.Clamp(delta.magnitude, 0.4f, maxRange);
+            Vector2 dir = delta.magnitude > 0.02f ? delta.normalized : Vector2.right;
+            Vector2 clampedAim = playerCenter + dir * dist;
+
+            if (dashIndicator != null)
+            {
+                dashIndicator.SetVisible(true);
+                dashIndicator.UpdateAim(playerCenter, clampedAim, maxRange, lockedOn, targetEnemyPos);
+            }
+
+            if (!wasPreview && startSlowMotion && TimeController.Instance != null)
+            {
+                TimeController.Instance.StartSlowMotion(slowMotionScale, maxAimDuration, null);
+            }
+        }
+
+        /// <summary>
+        /// 연출용 자동 돌진 베기 실행(입력 잠금 및 충전 횟수 무시).
+        /// </summary>
+        public void TriggerScriptedDashSlashTo(Vector2 targetCenter)
+        {
+            EnsureReferences();
+            Vector2 startPos = (Vector2)transform.position + Vector2.up * PlayerCenterOffsetY;
+            Vector2 delta = targetCenter - startPos;
+            float dist = Mathf.Max(0.8f, delta.magnitude);
+            Vector2 aimDir = dist > 0.01f ? delta.normalized : Vector2.right;
+            Vector2 targetPos = startPos + aimDir * dist;
+
+            bool prevSelfBlock = IsInputBlocked;
+            bool prevMoveBlock = playerMovement != null && playerMovement.IsInputBlocked;
+            IsInputBlocked = false;
+            if (playerMovement != null) playerMovement.IsInputBlocked = false;
+            CurrentCharges = Mathf.Max(1, CurrentCharges + 1);
+
+            ExecuteDashSlash(startPos, targetPos, aimDir, dist);
+
+            IsInputBlocked = prevSelfBlock;
+            if (playerMovement != null) playerMovement.IsInputBlocked = prevMoveBlock;
         }
 
         private void ExecuteDashSlash(Vector2 startPos, Vector2 targetPos, Vector2 aimDir, float dashDistance)

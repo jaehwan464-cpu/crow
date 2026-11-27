@@ -95,12 +95,14 @@ namespace CROW.Enemy
         {
             if (IsDead || IsUsingStairDoor)
             {
+                SetLaserSight(false);
                 targetVelocityX = 0f;
                 return;
             }
 
             if (stunTimer > 0f)
             {
+                SetLaserSight(false);
                 targetVelocityX = 0f;
                 stunTimer -= Time.deltaTime;
                 if (stunTimer <= 0f)
@@ -138,6 +140,7 @@ namespace CROW.Enemy
 
             if (TickSleepOnLockedFloor())
             {
+                SetLaserSight(false);
                 targetVelocityX = 0f;
                 SetState(EnemyState.Idle);
                 return;
@@ -148,6 +151,7 @@ namespace CROW.Enemy
 
             if (hasTarget || isClimbingStairs)
             {
+                SetLaserSight(false);
                 float dirToPlayer = GetDirectionToPlayer();
                 bool differentFloor = IsOnDifferentNavigationZone();
                 float horizDist = GetHorizontalDistanceToPlayer();
@@ -224,6 +228,7 @@ namespace CROW.Enemy
             }
             else
             {
+                SetLaserSight(false);
                 SetState(EnemyState.Patrol);
                 if (patrolWaitTimer > 0f)
                 {
@@ -442,7 +447,7 @@ namespace CROW.Enemy
             return created;
         }
 
-        private void SetLaserSight(bool active)
+        private void SetLaserSight(bool active, bool windupBlink = true)
         {
             if (aimLaser == null) return;
 
@@ -453,15 +458,13 @@ namespace CROW.Enemy
                 aimLaser.sortingLayerName = "Default";
                 aimLaser.sortingOrder = 35;
                 aimLaser.positionCount = 2;
-                aimLaser.startWidth = laserWidth;
-                aimLaser.endWidth = laserWidth;
-                aimLaser.startColor = laserColor;
-                aimLaser.endColor = laserColor;
-                UpdateLaserSightPosition();
+                aimLaser.startWidth = windupBlink ? laserWidth : 0.025f;
+                aimLaser.endWidth = windupBlink ? laserWidth : 0.015f;
+                UpdateLaserSightPosition(windupBlink);
             }
         }
 
-        private void UpdateLaserSightPosition()
+        private void UpdateLaserSightPosition(bool windupBlink = true)
         {
             if (aimLaser == null) return;
 
@@ -507,10 +510,20 @@ namespace CROW.Enemy
             aimLaser.SetPosition(0, new Vector3(spawnPos.x, spawnPos.y, -0.15f));
             aimLaser.SetPosition(1, new Vector3(endPoint.x, endPoint.y, -0.15f));
 
-            bool whitePhase = Mathf.PingPong(Time.time * 24f, 1f) > 0.5f;
-            Color blinkColor = whitePhase ? Color.white : laserColor;
-            aimLaser.startColor = blinkColor;
-            aimLaser.endColor = blinkColor;
+            if (windupBlink)
+            {
+                bool whitePhase = Mathf.PingPong(Time.time * 24f, 1f) > 0.5f;
+                Color blinkColor = whitePhase ? Color.white : laserColor;
+                aimLaser.startColor = blinkColor;
+                aimLaser.endColor = blinkColor;
+            }
+            else
+            {
+                Color trackCol = new Color(1f, 0.2f, 0.35f, 0.5f);
+                Color trackFade = new Color(1f, 0.2f, 0.35f, 0.15f);
+                aimLaser.startColor = trackCol;
+                aimLaser.endColor = trackFade;
+            }
         }
 
         private void HandleWallSplat(float bonusGroggy, Vector2 impactPoint)

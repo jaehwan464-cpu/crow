@@ -173,11 +173,14 @@ namespace CROW.Enemy
         [Header("Stage Variant & Factory Work Settings")]
         [SerializeField] protected EnemyOutfitVariant outfitVariant = EnemyOutfitVariant.DefaultSlum;
         [SerializeField] protected bool workUntilPlayerDetected = false;
+        [SerializeField] protected bool alwaysAwareOfPlayer = false;
         protected bool hasAwakenedFromWork = false;
+        private bool persistentPlayerAwareness = false;
         private float workSparkTimer = 0.25f;
 
         public EnemyOutfitVariant OutfitVariant => outfitVariant;
         public bool WorkUntilPlayerDetected => workUntilPlayerDetected;
+        public bool AlwaysAwareOfPlayer => alwaysAwareOfPlayer || persistentPlayerAwareness;
         public bool IsWorkingIdle => workUntilPlayerDetected && !hasAwakenedFromWork && !IsDead;
 
         public static void InvalidateSceneNavCaches()
@@ -295,6 +298,22 @@ namespace CROW.Enemy
 
         public bool UpdateTargetMemory(bool seesPlayer)
         {
+            if (!IsFloorUnlockedCached())
+            {
+                targetMemoryTimer = 0f;
+                return false;
+            }
+
+            if (AlwaysAwareOfPlayer)
+            {
+                respawnAggroGraceTimer = 0f;
+                FindPlayerIfNeeded();
+                WakeFromWorkIfNeeded();
+                targetMemoryTimer = Mathf.Max(targetMemoryTimer, targetMemoryDuration);
+                if (playerTransform != null) lastKnownPlayerPosition = playerTransform.position;
+                return true;
+            }
+
             if (respawnAggroGraceTimer > 0f)
             {
                 respawnAggroGraceTimer -= Time.deltaTime;
@@ -303,12 +322,6 @@ namespace CROW.Enemy
                     targetMemoryTimer = 0f;
                     return false;
                 }
-            }
-
-            if (!IsFloorUnlockedCached())
-            {
-                targetMemoryTimer = 0f;
-                return false;
             }
 
             if (seesPlayer)
@@ -362,6 +375,11 @@ namespace CROW.Enemy
         protected virtual void Awake()
         {
             EnsureComponents();
+            foreach (var hb in GetComponentsInChildren<Hitbox>(true))
+            {
+                var mr = hb.GetComponent<MeshRenderer>();
+                if (mr != null) mr.enabled = false;
+            }
             facingDirection = initialFacingDirection;
 
             spawnPosition = transform.position;
@@ -442,12 +460,17 @@ namespace CROW.Enemy
             }
         }
 
-        public void ForceAlertPlayer(float duration = 18.0f)
+        public void ForceAlertPlayer(float duration = 18.0f, bool persistent = false)
         {
             if (IsDead) return;
+            respawnAggroGraceTimer = 0f;
+            if (persistent)
+            {
+                persistentPlayerAwareness = true;
+            }
             FindPlayerIfNeeded();
             WakeFromWorkIfNeeded();
-            targetMemoryTimer = Mathf.Max(targetMemoryTimer, duration);
+            targetMemoryTimer = Mathf.Max(targetMemoryTimer, Mathf.Max(duration, targetMemoryDuration));
             if (playerTransform != null) lastKnownPlayerPosition = playerTransform.position;
             if (currentState == EnemyState.Idle || currentState == EnemyState.Patrol)
             {
@@ -2755,26 +2778,29 @@ namespace CROW.Enemy
 
         public bool CanSeePlayer(float frontRange, float backRange, float maxVerticalDelta = 5.5f)
         {
-            if (respawnAggroGraceTimer > 0f) return false;
+            if (!AlwaysAwareOfPlayer && respawnAggroGraceTimer > 0f) return false;
             FindPlayerIfNeeded();
             if (playerTransform == null) return false;
             if (!IsFloorUnlockedCached()) return false;
 
-            var sectorMgr = CROW.Environment.StageSectorManager.Instance;
-            if (sectorMgr != null && sectorMgr.Sectors != null && sectorMgr.Sectors.Count > 0)
+            if (!AlwaysAwareOfPlayer)
             {
-                if (sectorMgr.FindSectorIndexForEnemyPosition(transform.position) != sectorMgr.FindSectorIndexForEnemyPosition(playerTransform.position))
+                var sectorMgr = CROW.Environment.StageSectorManager.Instance;
+                if (sectorMgr != null && sectorMgr.Sectors != null && sectorMgr.Sectors.Count > 0)
                 {
-                    return false;
+                    if (sectorMgr.FindSectorIndexForEnemyPosition(transform.position) != sectorMgr.FindSectorIndexForEnemyPosition(playerTransform.position))
+                    {
+                        return false;
+                    }
                 }
-            }
-            else
-            {
-                if ((transform.position.x < 101.5f) != (playerTransform.position.x < 101.5f)) return false;
+                else
+                {
+                    if ((transform.position.x < 101.5f) != (playerTransform.position.x < 101.5f)) return false;
 
-                int enemySector = Mathf.FloorToInt((transform.position.y + 0.8f) / 9.60f) + 1;
-                int playerSector = Mathf.FloorToInt((playerTransform.position.y + 0.8f) / 9.60f) + 1;
-                if (enemySector != playerSector) return false;
+                    int enemySector = Mathf.FloorToInt((transform.position.y + 0.8f) / 9.60f) + 1;
+                    int playerSector = Mathf.FloorToInt((playerTransform.position.y + 0.8f) / 9.60f) + 1;
+                    if (enemySector != playerSector) return false;
+                }
             }
 
             float dx = playerTransform.position.x - transform.position.x;
@@ -2785,12 +2811,12 @@ namespace CROW.Enemy
             float effectiveFrontRange = frontRange;
             float effectiveBackRange = backRange;
 
-            bool isAlert = (currentState == EnemyState.Chase) || (targetMemoryTimer > 0f) || isClimbingStairs;
+            bool isAlert = AlwaysAwareOfPlayer || (currentState == EnemyState.Chase) || (targetMemoryTimer > 0f) || isClimbingStairs;
             if (isAlert)
             {
-                effectiveVerticalLimit = Mathf.Max(effectiveVerticalLimit, 8.0f);
-                effectiveFrontRange = Mathf.Max(effectiveFrontRange, 14.0f);
-                effectiveBackRange = Mathf.Max(effectiveBackRange, 8.0f); // 어그로 상태에서는 뒤통수 시야도 8m로 확장
+                effectiveVerticalLimit = Mathf.Max(effectiveVerticalLimit, AlwaysAwareOfPlayer ? 14.0f : 8.0f);
+                effectiveFrontRange = Mathf.Max(effectiveFrontRange, AlwaysAwareOfPlayer ? 36.0f : 14.0f);
+                effectiveBackRange = Mathf.Max(effectiveBackRange, AlwaysAwareOfPlayer ? 36.0f : 8.0f); // 어그로 상태에서는 뒤통수 시야도 확장
             }
 
             if (dy > effectiveVerticalLimit) return false;
@@ -2887,6 +2913,7 @@ namespace CROW.Enemy
             lastEnemyNodeId = -1;
             lastPlayerNodeId = -1;
             targetMemoryTimer = 0f;
+            persistentPlayerAwareness = false;
             lastKnownPlayerPosition = safePos;
             hasAwakenedFromWork = false;
             workSparkTimer = 0.25f;
@@ -2903,7 +2930,7 @@ namespace CROW.Enemy
             stairDoorCooldownTimer = 0f;
             cachedUnlockVersion = -1;
             spawnSettleTimer = 0.6f;
-            respawnAggroGraceTimer = 1.0f;
+            respawnAggroGraceTimer = alwaysAwareOfPlayer ? 0f : 1.0f;
             lastAppliedActiveStair = null;
             stairsCollisionInitialized = false;
             UpdateStairCollisions();

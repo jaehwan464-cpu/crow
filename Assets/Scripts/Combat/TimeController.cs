@@ -22,7 +22,27 @@ namespace CROW.Combat
             }
 
             Instance = this;
+            Time.timeScale = 1.0f;
+            currentSlowMotionScale = 1.0f;
         }
+
+#if UNITY_EDITOR
+        [UnityEditor.InitializeOnLoadMethod]
+        private static void RegisterEditorPlayModeReset()
+        {
+            UnityEditor.EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+            UnityEditor.EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+        }
+
+        private static void OnPlayModeStateChanged(UnityEditor.PlayModeStateChange state)
+        {
+            if (state == UnityEditor.PlayModeStateChange.EnteredEditMode ||
+                state == UnityEditor.PlayModeStateChange.ExitingPlayMode)
+            {
+                Time.timeScale = 1.0f;
+            }
+        }
+#endif
 
         private void OnDisable()
         {

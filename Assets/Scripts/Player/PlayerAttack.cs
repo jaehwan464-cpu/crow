@@ -225,6 +225,11 @@ namespace CROW.Player
         private void OnAttackPerformed(InputAction.CallbackContext context)
         {
             if (IsInputBlocked || IsDead) return;
+            if (CROW.Boss.FactoryOwnerEndingController.Instance != null &&
+                CROW.Boss.FactoryOwnerEndingController.Instance.IsPointerOverDialogueChoice())
+            {
+                return;
+            }
             if (dashSkill == null) dashSkill = GetComponent<PlayerSkill_DashSlash>();
             if (dashSkill != null && dashSkill.enabled)
             {

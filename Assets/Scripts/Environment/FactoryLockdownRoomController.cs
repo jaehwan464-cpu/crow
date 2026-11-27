@@ -245,7 +245,7 @@ namespace CROW.Environment
                     e.ResetEnemy();
                     var marker = e.GetComponent<SlumOptionalEnemyMarker>();
                     if (marker != null) marker.hasBecomeRequired = true;
-                    e.ForceAlertPlayer(30f);
+                    e.ForceAlertPlayer(30f, persistent: true);
                     if (Application.isPlaying)
                     {
                         Hitbox.SpawnSparkEffect((Vector2)e.transform.position + new Vector2(0f, 0.8f), new Color(1.0f, 0.35f, 0.25f, 1f), 0.55f, 0.16f);

@@ -155,7 +155,7 @@ namespace CROW.Environment
                 var e = lowerEnemies[i];
                 if (e != null && e.gameObject.activeInHierarchy && !e.IsDead)
                 {
-                    e.ForceAlertPlayer(25f);
+                    e.ForceAlertPlayer(25f, persistent: true);
                 }
             }
         }
