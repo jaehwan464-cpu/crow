@@ -8,9 +8,9 @@ namespace CROW.Boss
 {
     /// <summary>
     /// 보스룸 인카운터 총괄 컨트롤러.
-    /// 플레이어 진입 시 입구 격벽을 강제 폐쇄(퇴로 차단)하고,
-    /// 카메라를 보스룸 영역(101.5 ~ 137.5)으로 락인(Bounds Clamp)하며 보스 중심 프레이밍을 적용합니다.
-    /// 보스 처치 시 입구/출구 문을 개방하고, 샌드박스 리셋 시 상태를 초기화합니다.
+    /// - 최초 진입 시: 서쪽 진입 복도(X=94.0)에서 걸어 들어와 트리거(X>=107.0) 통과 시 서쪽 방폭문 폐쇄 + 카메라 아레나 락인 & 줌아웃(6.2) + 중앙 도크 클램프 해제 및 보스 기동.
+    /// - 사망 또는 [R] 재도전 시: 복도 이동을 생략하고 아레나 내부(X=106.5)에서 즉시 보스전을 재개합니다.
+    /// - 보스 격파 시: 격납고 블랙아웃(Blackout) 전환 및 우측 사령실 방폭문 [E] 콘솔 활성화.
     /// </summary>
     public class BossRoomEncounterController : MonoBehaviour
     {
@@ -35,17 +35,25 @@ namespace CROW.Boss
         [Header("Boss Reference")]
         [SerializeField] private BossSecurityRobot boss;
 
-        [Header("Camera Arena Bounds")]
+        [Header("Spawn & Retry Positions")]
+        [SerializeField] private Vector3 corridorStartPos = new Vector3(94.00f, 52.86f, 0f);
+        [SerializeField] private Vector3 retryArenaStartPos = new Vector3(106.50f, 52.86f, 0f);
+
+        [Header("Camera Arena Bounds & Zoom")]
         [SerializeField] private Vector2 arenaBoundsMin = new Vector2(101.5f, 52.30f);
         [SerializeField] private Vector2 arenaBoundsMax = new Vector2(157.5f, 68.30f);
+        [SerializeField] private float arenaZoomOrthoSize = 6.2f;
         [SerializeField] [Range(0f, 1f)] private float secondaryFocusWeight = 0.35f;
 
         [Header("State")]
         [SerializeField] private bool encounterStarted = false;
         [SerializeField] private bool encounterCompleted = false;
+        private bool hasPlayedIntroOnce = false;
 
         public bool EncounterStarted => encounterStarted;
         public bool EncounterCompleted => encounterCompleted;
+        public Vector3 CorridorStartPos => corridorStartPos;
+        public Vector3 RetryArenaStartPos => retryArenaStartPos;
 
         private void Awake()
         {
@@ -61,6 +69,7 @@ namespace CROW.Boss
 
             encounterStarted = false;
             encounterCompleted = false;
+            hasPlayedIntroOnce = false;
 
             BindReferencesIfNeeded();
         }
@@ -89,13 +98,18 @@ namespace CROW.Boss
             encounterCompleted = false;
             BindReferencesIfNeeded();
 
-            // 씬 시작 시 카메라는 무조건 플레이어 자유 추적으로 시작
+            // 최초 진입 시 서쪽 방폭문은 열려 있어 플레이어가 서쪽 복도(X=94)에서 걸어 들어올 수 있음
+            if (entranceDoor != null)
+            {
+                entranceDoor.UnlockDoor();
+            }
+
             if (CameraFollow.Instance != null)
             {
+                CameraFollow.Instance.ResetZoomImmediate();
                 CameraFollow.Instance.ClearBounds();
             }
 
-            // 씬 시작 시 보스는 완전 휴면 상태로 대기
             if (boss != null)
             {
                 boss.DeactivateBoss();
@@ -156,8 +170,20 @@ namespace CROW.Boss
             if (encounterStarted) return;
             encounterStarted = true;
             encounterCompleted = false;
+            hasPlayedIntroOnce = true;
 
             BindReferencesIfNeeded();
+
+            // 이후 사망/재시작 시 복도를 걷지 않고 아레나 내부(106.5)에서 즉시 시작하도록 스폰 위치 갱신
+            var pm = Object.FindFirstObjectByType<PlayerMovement>();
+            if (pm != null)
+            {
+                pm.SetSpawnPosition(retryArenaStartPos);
+            }
+            if (StageSectorManager.Instance != null && StageSectorManager.Instance.Sectors != null && StageSectorManager.Instance.Sectors.Count > 0)
+            {
+                StageSectorManager.Instance.Sectors[0].checkpointSpawnPosition = retryArenaStartPos;
+            }
 
             // 1. 서쪽 입구 격벽 강제 폐쇄 (퇴로 차단)
             if (entranceDoor != null)
@@ -165,25 +191,31 @@ namespace CROW.Boss
                 entranceDoor.CloseDoor(false);
             }
 
-            // 2. 카메라를 확장된 보스룸 영역(101.5 ~ 157.5, 52.3 ~ 68.3)으로 락인 & 보스와 플레이어 듀얼 프레이밍 적용
+            // 2. 카메라 보스룸 아레나 영역(101.5 ~ 157.5, 52.3 ~ 68.3) 락인 & 전술 줌아웃(6.2) 적용
             if (arenaBoundsMax.x < 157.5f) arenaBoundsMax.x = 157.5f;
             if (arenaBoundsMax.y < 68.30f) arenaBoundsMax.y = 68.30f;
             if (CameraFollow.Instance != null)
             {
+                CameraFollow.Instance.ResetZoomImmediate();
+                CameraFollow.Instance.PushZoomOverride(arenaZoomOrthoSize);
                 Transform bossTransform = boss != null ? boss.transform : null;
                 CameraFollow.Instance.SetBounds(true, arenaBoundsMin, arenaBoundsMax, bossTransform, secondaryFocusWeight);
                 CameraFollow.Instance.Shake(0.3f, 0.2f);
             }
 
-            // 3. 보스 활성화 (플레이어가 보스룸에 실제로 입장한 순간에만 기동)
+            // 3. 중앙 구속 도크 클램프 해제 연출 및 보스 활성화
+            if (BossHangarAtmosphereController.Instance != null)
+            {
+                BossHangarAtmosphereController.Instance.TriggerDockReleaseIntro();
+            }
             if (boss != null)
             {
                 boss.ActivateBoss();
             }
 
             Debug.Log("<color=#FF3333>==================================================</color>");
-            Debug.Log("<color=#FF3333>★ [보스전 인카운터] 구형 보안 로봇 조우! ★</color>");
-            Debug.Log("<color=#FF3333>★ 서쪽 입구 격벽 봉쇄 완료 / 보스룸 카메라 락 활성화 ★</color>");
+            Debug.Log("<color=#FF3333>★ [보스전 인카운터] 구형 시제품 보안 로봇 기동! ★</color>");
+            Debug.Log("<color=#FF3333>★ 서쪽 방폭문 봉쇄 완료 / 격납고 전술 줌아웃(6.2) 활성화 ★</color>");
             Debug.Log("<color=#FF3333>==================================================</color>");
         }
 
@@ -191,19 +223,23 @@ namespace CROW.Boss
         {
             encounterCompleted = true;
 
-            // 1. 동쪽 탈출문 개방
-            if (exitDoor != null)
+            // FactoryOwnerEndingController가 없을 때만 기존처럼 즉시 문을 비활성화하고,
+            // 있을 때는 플레이어가 우측 콘솔에서 [E] 키를 눌러 사령실 방폭문을 직접 개방함
+            if (FactoryOwnerEndingController.Instance == null)
             {
-                exitDoor.SetActive(false);
+                if (exitDoor != null)
+                {
+                    exitDoor.SetActive(false);
+                }
             }
 
-            // 2. 서쪽 입구 격벽 개방
-            if (entranceDoor != null)
+            // 보스 사망 후 카메라 듀얼 포커스 해제 (플레이어가 우측 방폭문 콘솔로 자연스럽게 이동하도록 지원)
+            if (CameraFollow.Instance != null)
             {
-                entranceDoor.UnlockDoor();
+                CameraFollow.Instance.SetBounds(true, arenaBoundsMin, arenaBoundsMax, null, 0f);
             }
 
-            Debug.Log("<color=#00FF88>[BossRoomEncounter] ★ 보스 격퇴 완료! 모든 봉쇄 격벽이 개방되었습니다. ★</color>");
+            Debug.Log("<color=#00FF88>[BossRoomEncounter] ★ 보스 격파 완료 (격납고 블랙아웃)! 우측 사령실 방폭문 콘솔([E])이 활성화되었습니다. ★</color>");
         }
 
         public void ResetEncounter()
@@ -213,39 +249,61 @@ namespace CROW.Boss
 
             BindReferencesIfNeeded();
 
-            // 1. 카메라 락 해제 (플레이어 자유 추적 복귀)
+            // 1. 카메라 줌 및 바운드 초기화
             if (CameraFollow.Instance != null)
             {
+                CameraFollow.Instance.ResetZoomImmediate();
                 CameraFollow.Instance.ClearBounds();
             }
 
-            // 2. 출구 문 원상 복구
-            if (exitDoor != null)
+            // 2. 격납고 분위기 및 공장 주인 엔딩 시퀀스 원상 복구
+            if (BossHangarAtmosphereController.Instance != null)
+            {
+                BossHangarAtmosphereController.Instance.ResetAtmosphere();
+            }
+            if (FactoryOwnerEndingController.Instance != null)
+            {
+                FactoryOwnerEndingController.NotifyRetryIncrement();
+                FactoryOwnerEndingController.Instance.ResetEndingState();
+            }
+            else if (exitDoor != null)
             {
                 exitDoor.SetActive(true);
             }
 
-            // 3. 입구 격벽 상태 동기화
-            if (entranceDoor != null)
-            {
-                // 메인 구역 적이 남아있으면 봉쇄, 없으면 개방 상태 유지
-                if (entranceDoor.RemainingEnemies <= 0 && entranceDoor.InitialEnemyCount > 0)
-                {
-                    entranceDoor.UnlockDoor();
-                }
-                else
-                {
-                    entranceDoor.ResetDoor();
-                }
-            }
-
-            // 4. 보스 상태 초기화 및 휴면 상태 복귀
+            // 3. 보스 상태 초기화
             if (boss != null)
             {
                 boss.ResetBoss();
             }
 
-            Debug.Log("[BossRoomEncounter] 보스룸 인카운터 초기화 완료 (카메라 락 해제 및 보스 휴면).");
+            // 4. 이미 한 번이라도 보스전에 진입한 뒤 사망/[R] 재시작한 경우:
+            //    서쪽 복도 이동 없이 아레나 내부(106.5)에서 즉시 인카운터 재개!
+            if (hasPlayedIntroOnce && Application.isPlaying)
+            {
+                var pm = Object.FindFirstObjectByType<PlayerMovement>();
+                if (pm != null)
+                {
+                    pm.SetSpawnPosition(retryArenaStartPos);
+                    pm.transform.position = retryArenaStartPos;
+                    Rigidbody2D prb = pm.GetComponent<Rigidbody2D>();
+                    if (prb != null) prb.linearVelocity = Vector2.zero;
+                }
+                StartEncounter();
+                if (CameraFollow.Instance != null)
+                {
+                    CameraFollow.Instance.SnapToTarget();
+                }
+                Debug.Log("[BossRoomEncounter] 보스전 즉시 재도전 완료 (복도 이동 생략 & 아레나 내부 즉시 기동).");
+                return;
+            }
+
+            if (entranceDoor != null)
+            {
+                entranceDoor.UnlockDoor();
+            }
+
+            Debug.Log("[BossRoomEncounter] 보스룸 인카운터 초기화 완료.");
         }
     }
 }

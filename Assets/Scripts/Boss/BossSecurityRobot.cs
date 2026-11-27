@@ -19,6 +19,8 @@ namespace CROW.Boss
         }
 
         public static event System.Action OnBossDiedGlobal;
+        public static event System.Action OnBossShieldBrokenGlobal;
+        public static event System.Action<Vector2> OnBossGroundSlamGlobal;
 
         [Header("Health & Hit-Count Settings")]
         public int maxHP = 6;
@@ -1436,6 +1438,7 @@ namespace CROW.Boss
             // 좌/우 양방향 지면 충격파 투사체 생성 (속도 14.5f, 수명 1.2초)
             SpawnShockwave(slamFloorPos + new Vector2(-1.35f, 0f), -1f);
             SpawnShockwave(slamFloorPos + new Vector2(1.35f, 0f), 1f);
+            OnBossGroundSlamGlobal?.Invoke(slamFloorPos);
 
             yield return WaitCache.ForSeconds(0.22f);
             attackCooldownTimer = 0.14f;
@@ -1846,6 +1849,7 @@ namespace CROW.Boss
 
             // 파란 금속 파편 분출 (2D 물리 파편)
             SpawnBlueShieldDebris();
+            OnBossShieldBrokenGlobal?.Invoke();
 
             if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.1f, 0.02f);
             if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.32f, 0.2f);
@@ -2608,18 +2612,21 @@ namespace CROW.Boss
             // 2. 보스 폭발 파편 분출 및 파괴 연출
             SpawnBossExplosionDebris();
 
-            // 3. 보스룸 우측 탈출문(Door_BossExit) 자동 개방
-            if (doorBossExit == null)
+            // 3. 보스룸 우측 탈출문(Door_BossExit) 개방 (FactoryOwnerEndingController가 있으면 [E] 콘솔로 수동 개방)
+            if (FactoryOwnerEndingController.Instance == null)
             {
-                doorBossExit = GameObject.Find("Door_BossExit");
-            }
-            if (doorBossExit != null)
-            {
-                doorBossExit.SetActive(false);
-                Debug.Log("<color=#00FF88>[BossSecurityRobot] ★ 보스 최종 처형 완료! 우측 탈출문(Door_BossExit)이 개방되었습니다! ★</color>");
+                if (doorBossExit == null)
+                {
+                    doorBossExit = GameObject.Find("Door_BossExit");
+                }
+                if (doorBossExit != null)
+                {
+                    doorBossExit.SetActive(false);
+                    Debug.Log("<color=#00FF88>[BossSecurityRobot] ★ 보스 최종 처형 완료! 우측 탈출문(Door_BossExit)이 개방되었습니다! ★</color>");
+                }
             }
 
-            // 글로벌 보스 처치 이벤트 발송 (인카운터/문 개방 연동)
+            // 글로벌 보스 처치 이벤트 발송 (인카운터/블랙아웃/문 개방 연동)
             OnBossDiedGlobal?.Invoke();
 
             // 보스 본체 충돌 비활성화 및 대폭발 산산조각 애니메이션(Boss_Dead / Boss_Ranged_Dead) 재생 유지!
@@ -2639,7 +2646,7 @@ namespace CROW.Boss
             if (visorEyeRenderer != null)
             {
                 visorEyeRenderer.enabled = true;
-                visorEyeRenderer.color = ColorVisorPhase3;
+                visorEyeRenderer.color = ColorVisorOffline;
             }
             PlayBossAnim(currentStance == Stance.RangedSMG ? "Boss_Ranged_Dead" : "Boss_Dead", true);
         }

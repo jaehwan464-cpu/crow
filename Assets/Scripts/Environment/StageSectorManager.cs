@@ -359,8 +359,16 @@ namespace CROW.Environment
             bossDefeated = true;
             stageAllCleared = true;
             UpdateExitStatusVisuals(true);
-            activeBannerText = "★ 시제품 보안 로봇 파괴 완료! (MISSION COMPLETE) ★\n[R] 보스전 재도전   |   [1] 1스테이지(슬럼가 초반)부터 다시 시작";
-            sectorClearBannerTimer = 999f;
+            if (FactoryOwnerEndingController.Instance != null)
+            {
+                activeBannerText = "★ 시제품 보안 로봇 격파! 우측 사령실 방폭문 콘솔(녹색 비상등)에서 [E] 키로 문을 여세요 ★";
+                sectorClearBannerTimer = 5.5f;
+            }
+            else
+            {
+                activeBannerText = "★ 시제품 보안 로봇 파괴 완료! (MISSION COMPLETE) ★\n[R] 보스전 재도전   |   [1] 1스테이지(슬럼가 초반)부터 다시 시작";
+                sectorClearBannerTimer = 999f;
+            }
         }
 
         private void RefreshSectorLocksAndAdvanceIfEmpty()
@@ -1029,9 +1037,16 @@ namespace CROW.Environment
             {
                 stageBannerTimer -= Time.unscaledDeltaTime;
             }
-            if (sectorClearBannerTimer > 0f && !bossDefeated)
+            if (sectorClearBannerTimer > 0f)
             {
-                sectorClearBannerTimer -= Time.unscaledDeltaTime;
+                if (FactoryOwnerEndingController.Instance != null && FactoryOwnerEndingController.Instance.IsConsoleActivated)
+                {
+                    sectorClearBannerTimer = 0f;
+                }
+                else if (!bossDefeated || FactoryOwnerEndingController.Instance != null)
+                {
+                    sectorClearBannerTimer -= Time.unscaledDeltaTime;
+                }
             }
 
             CheckAndTriggerActiveSectorAmbush();
@@ -1135,8 +1150,9 @@ namespace CROW.Environment
                 }
             }
 
+            bool ownerExecuted = FactoryOwnerEndingController.Instance != null && FactoryOwnerEndingController.Instance.IsOwnerExecuted;
             string hudText = isBossStage
-                ? $"{stageDisplayTitle}  |  {(bossDefeated ? "CLEAR!" : "PROTOTYPE ACTIVE")}  |  [1~5] 스테이지 이동"
+                ? $"{stageDisplayTitle}  |  {(ownerExecuted ? "MISSION COMPLETE" : (bossDefeated ? "BLACKOUT — TARGET OFFICE" : "PROTOTYPE ACTIVE"))}  |  [1~5] 스테이지 이동"
                 : $"{stageDisplayTitle}  |  {currentSectorLabel}  |  {(stageAllCleared ? "출구 개방됨 (EXIT OPEN)" : $"남은 적: {aliveInSector}")}  |  [1~5] 씬 이동";
 
             GUI.color = new Color(0.06f, 0.08f, 0.12f, 0.78f);
