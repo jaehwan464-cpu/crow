@@ -10,13 +10,17 @@ namespace CROW.UI
     {
         [Header("Target & Offset")]
         [SerializeField] private PlayerHealth playerHealth;
-        [SerializeField] private float offsetY = 2.28f;
+        [SerializeField] private float offsetY = 2.40f;
         [SerializeField] private bool followPlayer = true;
+
+        [Header("Feather Sprites")]
+        [SerializeField] private Sprite featherFullSprite;
+        [SerializeField] private Sprite featherBrokenSprite;
 
         [Header("Feather Blade Palette")]
         [SerializeField] private Color bladeFullColor = new Color(0.15f, 0.90f, 1.0f, 0.95f);     // Neon Cyan (#26E6FF)
         [SerializeField] private Color spineFullColor = new Color(0.90f, 0.98f, 1.0f, 1.0f);     // Pure Ice Glint
-        [SerializeField] private Color socketFillColor = new Color(0.06f, 0.08f, 0.12f, 0.85f);   // Dark Translucent Socket
+        [SerializeField] private Color socketFillColor = new Color(0.75f, 0.80f, 0.90f, 0.85f);   // Broken Socket Tint
         [SerializeField] private Color dangerColor = new Color(1.0f, 0.12f, 0.22f, 1.0f);        // Blood Red (#FF1A35)
 
         [Header("Fade & Display Timers")]
@@ -35,9 +39,8 @@ namespace CROW.UI
         {
             public GameObject rootObj;
             public Transform transform;
-            public MeshRenderer socketRenderer;
-            public MeshRenderer fillRenderer;
-            public MeshRenderer spineRenderer;
+            public SpriteRenderer socketRenderer;
+            public SpriteRenderer fillRenderer;
             public Vector3 baseLocalPos;
             public Quaternion baseLocalRot;
             public Vector3 baseLocalScale;
@@ -49,19 +52,13 @@ namespace CROW.UI
         private sealed class PooledShard
         {
             public GameObject obj;
-            public MeshRenderer mr;
+            public SpriteRenderer sr;
             public bool inUse;
         }
 
         private readonly List<FeatherSlot> featherSlots = new List<FeatherSlot>();
         private readonly List<PooledShard> shardPool = new List<PooledShard>(12);
-        private Mesh sharedSocketMesh;
-        private Mesh sharedFillMesh;
-        private Mesh sharedSpineMesh;
-        private Mesh sharedShardQuadMesh;
-
-        private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
-        private static readonly int ColorProp = Shader.PropertyToID("_Color");
+        private static Sprite s_PixelShardSprite;
 
         private void Awake()
         {
@@ -89,24 +86,10 @@ namespace CROW.UI
         {
             UnbindPlayerHealth();
             DestroyShardPool();
-            DestroyMesh(ref sharedSocketMesh);
-            DestroyMesh(ref sharedFillMesh);
-            DestroyMesh(ref sharedSpineMesh);
-            DestroyMesh(ref sharedShardQuadMesh);
             if (featherMat != null)
             {
                 if (Application.isPlaying) Destroy(featherMat);
                 else DestroyImmediate(featherMat);
-            }
-        }
-
-        private void DestroyMesh(ref Mesh m)
-        {
-            if (m != null)
-            {
-                if (Application.isPlaying) Destroy(m);
-                else DestroyImmediate(m);
-                m = null;
             }
         }
 
@@ -322,9 +305,9 @@ namespace CROW.UI
                 {
                     slot.fillRenderer.enabled = isActive;
                 }
-                if (slot.spineRenderer != null)
+                if (slot.socketRenderer != null)
                 {
-                    slot.spineRenderer.enabled = isActive;
+                    slot.socketRenderer.enabled = !isActive || featherBrokenSprite == null;
                 }
             }
         }
@@ -349,40 +332,22 @@ namespace CROW.UI
 
                 if (!visible) continue;
 
-                // Socket
-                if (slot.socketRenderer != null)
+                // Socket (Broken crow feather outline when lost)
+                if (slot.socketRenderer != null && slot.socketRenderer.enabled)
                 {
                     Color sCol = socketFillColor;
                     sCol.a *= currentAlpha;
-                    SetRendererColor(slot.socketRenderer, sCol);
+                    slot.socketRenderer.color = sCol;
                 }
 
-                // Fill
+                // Fill (Real pixel-art crow feather tinted to neon cyan / danger crimson)
                 if (slot.fillRenderer != null && slot.fillRenderer.enabled)
                 {
                     Color fCol = slot.flashTimer > 0f ? Color.white : activeBlade;
                     fCol.a *= currentAlpha;
-                    SetRendererColor(slot.fillRenderer, fCol);
-                }
-
-                // Spine
-                if (slot.spineRenderer != null && slot.spineRenderer.enabled)
-                {
-                    Color spCol = slot.flashTimer > 0f ? Color.white : spineFullColor;
-                    spCol.a *= currentAlpha;
-                    SetRendererColor(slot.spineRenderer, spCol);
+                    slot.fillRenderer.color = fCol;
                 }
             }
-        }
-
-        private void SetRendererColor(MeshRenderer mr, Color color)
-        {
-            if (mr == null) return;
-            if (propBlock == null) propBlock = new MaterialPropertyBlock();
-            mr.GetPropertyBlock(propBlock);
-            propBlock.SetColor(BaseColorProp, color);
-            propBlock.SetColor(ColorProp, color);
-            mr.SetPropertyBlock(propBlock);
         }
 
         private void TriggerShatterVFX(FeatherSlot slot)
@@ -398,30 +363,21 @@ namespace CROW.UI
             }
         }
 
-        private Mesh GetOrCreateShardQuadMesh()
+        private static Sprite GetOrCreateShardSprite()
         {
-            if (sharedShardQuadMesh != null) return sharedShardQuadMesh;
-
-            Mesh mesh = new Mesh { name = "FeatherShardQuad" };
-            mesh.vertices = new Vector3[]
+            if (s_PixelShardSprite != null) return s_PixelShardSprite;
+            Texture2D tex = new Texture2D(2, 4, TextureFormat.RGBA32, false)
             {
-                new Vector3(-0.5f, -0.5f, 0f),
-                new Vector3(0.5f, -0.5f, 0f),
-                new Vector3(-0.5f, 0.5f, 0f),
-                new Vector3(0.5f, 0.5f, 0f)
+                filterMode = FilterMode.Point,
+                hideFlags = HideFlags.HideAndDontSave
             };
-            mesh.uv = new Vector2[]
-            {
-                new Vector2(0f, 0f),
-                new Vector2(1f, 0f),
-                new Vector2(0f, 1f),
-                new Vector2(1f, 1f)
-            };
-            mesh.triangles = new int[] { 0, 2, 1, 2, 3, 1 };
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            sharedShardQuadMesh = mesh;
-            return sharedShardQuadMesh;
+            Color32 w = new Color32(255, 255, 255, 255);
+            Color32 c = new Color32(210, 245, 255, 220);
+            tex.SetPixels32(new[] { c, w, w, w, w, c, c, c });
+            tex.Apply();
+            s_PixelShardSprite = Sprite.Create(tex, new Rect(0f, 0f, 2f, 4f), new Vector2(0.5f, 0.5f), 48f);
+            s_PixelShardSprite.hideFlags = HideFlags.HideAndDontSave;
+            return s_PixelShardSprite;
         }
 
         private PooledShard AcquirePooledShard(int shardIndex)
@@ -436,15 +392,12 @@ namespace CROW.UI
             }
 
             GameObject shard = new GameObject($"FeatherShard_{shardIndex}");
-            MeshFilter mf = shard.AddComponent<MeshFilter>();
-            mf.sharedMesh = GetOrCreateShardQuadMesh();
-            MeshRenderer mr = shard.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = featherMat;
-            mr.sortingOrder = 48;
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            mr.receiveShadows = false;
+            SpriteRenderer sr = shard.AddComponent<SpriteRenderer>();
+            sr.sprite = GetOrCreateShardSprite();
+            if (featherMat != null) sr.sharedMaterial = featherMat;
+            sr.sortingOrder = 48;
 
-            var pooled = new PooledShard { obj = shard, mr = mr, inUse = true };
+            var pooled = new PooledShard { obj = shard, sr = sr, inUse = true };
             shardPool.Add(pooled);
             return pooled;
         }
@@ -453,11 +406,11 @@ namespace CROW.UI
         {
             PooledShard pooled = AcquirePooledShard(shardIndex);
             GameObject shard = pooled.obj;
-            MeshRenderer mr = pooled.mr;
-            mr.sharedMaterial = featherMat;
+            SpriteRenderer sr = pooled.sr;
+            if (featherMat != null) sr.sharedMaterial = featherMat;
             shard.transform.position = origin;
             shard.transform.rotation = Quaternion.identity;
-            shard.transform.localScale = new Vector3(0.045f, 0.085f, 1f);
+            shard.transform.localScale = Vector3.one;
             shard.SetActive(true);
 
             float angle = Random.Range(-40f, 40f) + (shardIndex * 90f);
@@ -481,7 +434,7 @@ namespace CROW.UI
 
                 Color colVal = Color.Lerp(Color.white, bladeFullColor, t);
                 colVal.a = (1f - t) * currentAlpha;
-                SetRendererColor(mr, colVal);
+                sr.color = colVal;
 
                 yield return null;
             }
@@ -518,8 +471,23 @@ namespace CROW.UI
         public void EnsureFeatherHierarchy()
         {
             CreateSharedMaterial();
-            if (featherSlots.Count == 3 && transform.childCount == 3)
+#if UNITY_EDITOR
+            if (featherFullSprite == null)
             {
+                featherFullSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Sprites/UI/Feather/Feather_Full.png");
+            }
+            if (featherBrokenSprite == null)
+            {
+                featherBrokenSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Sprites/UI/Feather/Feather_Broken.png");
+            }
+#endif
+            if (featherSlots.Count == 3 && transform.childCount == 3 && featherSlots[0].fillRenderer != null)
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    if (featherSlots[i].fillRenderer != null && featherFullSprite != null) featherSlots[i].fillRenderer.sprite = featherFullSprite;
+                    if (featherSlots[i].socketRenderer != null && featherBrokenSprite != null) featherSlots[i].socketRenderer.sprite = featherBrokenSprite;
+                }
                 return;
             }
 
@@ -530,32 +498,25 @@ namespace CROW.UI
             }
             featherSlots.Clear();
 
-            if (sharedSocketMesh == null) sharedSocketMesh = CreateFeatherMesh(1.16f, 1.16f);
-            if (sharedFillMesh == null) sharedFillMesh = CreateFeatherMesh(1.0f, 1.0f);
-            if (sharedSpineMesh == null) sharedSpineMesh = CreateSpineMesh(1.0f, 1.0f);
-            Mesh socketMesh = sharedSocketMesh;
-            Mesh fillMesh = sharedFillMesh;
-            Mesh spineMesh = sharedSpineMesh;
-
             Vector3[] positions = new Vector3[]
             {
-                new Vector3(-0.21f, -0.01f, 0f),
+                new Vector3(-0.22f, -0.02f, 0f),
                 new Vector3(0f, 0.02f, 0f),
-                new Vector3(0.21f, -0.01f, 0f)
+                new Vector3(0.22f, -0.02f, 0f)
             };
 
             Quaternion[] rotations = new Quaternion[]
             {
-                Quaternion.Euler(0f, 0f, 13f),
+                Quaternion.Euler(0f, 0f, 14f),
                 Quaternion.identity,
-                Quaternion.Euler(0f, 0f, -13f)
+                Quaternion.Euler(0f, 0f, -14f)
             };
 
             Vector3[] scales = new Vector3[]
             {
-                new Vector3(0.92f, 0.92f, 1f),
-                new Vector3(1.05f, 1.05f, 1f),
-                new Vector3(0.92f, 0.92f, 1f)
+                new Vector3(0.82f, 0.82f, 1f),
+                new Vector3(0.94f, 0.94f, 1f),
+                new Vector3(0.82f, 0.82f, 1f)
             };
 
             for (int i = 0; i < 3; i++)
@@ -566,46 +527,28 @@ namespace CROW.UI
                 root.transform.localRotation = rotations[i];
                 root.transform.localScale = scales[i];
 
-                // Socket
+                // Broken Socket Sprite
                 GameObject sockObj = new GameObject("Socket");
                 sockObj.transform.SetParent(root.transform, false);
-                MeshFilter sMf = sockObj.AddComponent<MeshFilter>();
-                sMf.sharedMesh = socketMesh;
-                MeshRenderer sMr = sockObj.AddComponent<MeshRenderer>();
-                sMr.sharedMaterial = featherMat;
-                sMr.sortingOrder = 45;
-                sMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                sMr.receiveShadows = false;
+                SpriteRenderer sSr = sockObj.AddComponent<SpriteRenderer>();
+                sSr.sprite = featherBrokenSprite != null ? featherBrokenSprite : featherFullSprite;
+                if (featherMat != null) sSr.sharedMaterial = featherMat;
+                sSr.sortingOrder = 45;
 
-                // Fill
+                // Full Real Feather Sprite
                 GameObject fillObj = new GameObject("Fill");
                 fillObj.transform.SetParent(root.transform, false);
-                MeshFilter fMf = fillObj.AddComponent<MeshFilter>();
-                fMf.sharedMesh = fillMesh;
-                MeshRenderer fMr = fillObj.AddComponent<MeshRenderer>();
-                fMr.sharedMaterial = featherMat;
-                fMr.sortingOrder = 46;
-                fMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                fMr.receiveShadows = false;
-
-                // Spine
-                GameObject spineObj = new GameObject("Spine");
-                spineObj.transform.SetParent(root.transform, false);
-                MeshFilter spMf = spineObj.AddComponent<MeshFilter>();
-                spMf.sharedMesh = spineMesh;
-                MeshRenderer spMr = spineObj.AddComponent<MeshRenderer>();
-                spMr.sharedMaterial = featherMat;
-                spMr.sortingOrder = 47;
-                spMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                spMr.receiveShadows = false;
+                SpriteRenderer fSr = fillObj.AddComponent<SpriteRenderer>();
+                fSr.sprite = featherFullSprite;
+                if (featherMat != null) fSr.sharedMaterial = featherMat;
+                fSr.sortingOrder = 46;
 
                 FeatherSlot slot = new FeatherSlot
                 {
                     rootObj = root,
                     transform = root.transform,
-                    socketRenderer = sMr,
-                    fillRenderer = fMr,
-                    spineRenderer = spMr,
+                    socketRenderer = sSr,
+                    fillRenderer = fSr,
                     baseLocalPos = positions[i],
                     baseLocalRot = rotations[i],
                     baseLocalScale = scales[i],
@@ -616,68 +559,6 @@ namespace CROW.UI
 
                 featherSlots.Add(slot);
             }
-        }
-
-        private Mesh CreateFeatherMesh(float scaleX, float scaleY)
-        {
-            Mesh mesh = new Mesh();
-            mesh.hideFlags = HideFlags.DontSave;
-            mesh.name = "FeatherBladeMesh";
-
-            Vector3[] vertices = new Vector3[9];
-            vertices[0] = new Vector3(0f, 0.18f * scaleY, 0f);
-            vertices[1] = new Vector3(0.06f * scaleX, 0.08f * scaleY, 0f);
-            vertices[2] = new Vector3(0.075f * scaleX, -0.02f * scaleY, 0f);
-            vertices[3] = new Vector3(0.04f * scaleX, -0.12f * scaleY, 0f);
-            vertices[4] = new Vector3(0f, -0.16f * scaleY, 0f);
-            vertices[5] = new Vector3(-0.04f * scaleX, -0.12f * scaleY, 0f);
-            vertices[6] = new Vector3(-0.075f * scaleX, -0.02f * scaleY, 0f);
-            vertices[7] = new Vector3(-0.06f * scaleX, 0.08f * scaleY, 0f);
-            vertices[8] = new Vector3(0f, 0f, 0f);
-
-            int[] triangles = new int[]
-            {
-                0, 1, 8,
-                1, 2, 8,
-                2, 3, 8,
-                3, 4, 8,
-                4, 5, 8,
-                5, 6, 8,
-                6, 7, 8,
-                7, 0, 8
-            };
-
-            mesh.vertices = vertices;
-            mesh.triangles = triangles;
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            return mesh;
-        }
-
-        private Mesh CreateSpineMesh(float scaleX, float scaleY)
-        {
-            Mesh mesh = new Mesh();
-            mesh.hideFlags = HideFlags.DontSave;
-            mesh.name = "FeatherSpineMesh";
-
-            float halfW = 0.007f * scaleX;
-            Vector3[] vertices = new Vector3[4];
-            vertices[0] = new Vector3(-halfW, -0.15f * scaleY, 0f);
-            vertices[1] = new Vector3(halfW, -0.15f * scaleY, 0f);
-            vertices[2] = new Vector3(halfW, 0.17f * scaleY, 0f);
-            vertices[3] = new Vector3(-halfW, 0.17f * scaleY, 0f);
-
-            int[] triangles = new int[]
-            {
-                0, 2, 1,
-                0, 3, 2
-            };
-
-            mesh.vertices = vertices;
-            mesh.triangles = triangles;
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            return mesh;
         }
     }
 }

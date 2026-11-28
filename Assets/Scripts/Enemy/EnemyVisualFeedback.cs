@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using UnityEngine;
+using CROW.Combat;
 
 namespace CROW.Enemy
 {
@@ -41,7 +42,6 @@ namespace CROW.Enemy
         [SerializeField] private float attackTweenDuration = 0.12f;
         [SerializeField] private float groggyWobbleFrequency = 52f;
         [SerializeField] private float groggyWobbleAngle = 5f;
-        [SerializeField] private float stunSpinSpeed = 360f;
         [SerializeField] private float deathFlashDuration = 0.11f;
         [SerializeField] private float laserMaxDistance = 18f;
 
@@ -53,6 +53,7 @@ namespace CROW.Enemy
         private EnemyBase enemyBase;
         private MaterialPropertyBlock propBlock;
         private MeshRenderer[] stunBarRenderers;
+        private OverheadBarVisual groggyBar;
 
         private Vector3 weaponIdleLocalPos;
         private Quaternion weaponIdleLocalRot;
@@ -1181,9 +1182,10 @@ namespace CROW.Enemy
                 visualRoot.localRotation = Quaternion.Euler(0f, 0f, angle);
             }
 
-            if (stunIndicator != null && stunIndicator.gameObject.activeSelf)
+            if (groggyBar != null && enemyBase != null)
             {
-                stunIndicator.Rotate(0f, 0f, -stunSpinSpeed * Time.deltaTime, Space.Self);
+                groggyBar.SetVisible(true);
+                groggyBar.SetNormalizedValue(enemyBase.GroggyNormalizedRemaining);
             }
         }
 
@@ -1386,12 +1388,25 @@ namespace CROW.Enemy
 
         private void SetStunIndicatorActive(bool active)
         {
-            if (stunIndicator != null && stunIndicator.gameObject.activeSelf != active)
+            if (stunIndicator != null && stunIndicator.gameObject.activeSelf)
             {
-                stunIndicator.gameObject.SetActive(active);
-                if (active)
+                stunIndicator.gameObject.SetActive(false);
+            }
+
+            if (active && groggyBar == null)
+            {
+                Vector3 barPos = stunIndicator != null
+                    ? new Vector3(0f, stunIndicator.localPosition.y, -0.15f)
+                    : new Vector3(0f, 1.56f, -0.15f);
+                groggyBar = new OverheadBarVisual(transform, "EnemyGroggy_WhiteBar", barPos, 0.85f, 0.085f, Color.white, 54);
+            }
+
+            if (groggyBar != null)
+            {
+                groggyBar.SetVisible(active);
+                if (active && enemyBase != null)
                 {
-                    stunIndicator.localRotation = Quaternion.identity;
+                    groggyBar.SetNormalizedValue(enemyBase.GroggyNormalizedRemaining);
                 }
             }
         }

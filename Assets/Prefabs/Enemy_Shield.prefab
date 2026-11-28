@@ -975,7 +975,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3c7efd393d765094695aeaf5de54489b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CROW.Combat.KnockbackReceiver
-  wallSplatBonusGroggy: 1
+  wallSplatBonusGroggy: 0.25
   wallNormalThreshold: 0.7
   groundLayer:
     serializedVersion: 2
@@ -1007,7 +1007,7 @@ MonoBehaviour:
   shieldLocalOffsetY: 0.72
   normalBlockPlayerKnockback: 4.5
   normalBlockRecoilDuration: 0.16
-  dashSlashGuardBreakDuration: 1.5
+  dashSlashGuardBreakDuration: 0.375
   bashTriggerRange: 1.6
   bashWindupDuration: 0.14
   bashDashDuration: 0.18

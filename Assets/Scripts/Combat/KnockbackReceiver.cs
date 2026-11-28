@@ -7,7 +7,7 @@ namespace CROW.Combat
     public class KnockbackReceiver : MonoBehaviour
     {
         [Header("Wall Splat Settings")]
-        [SerializeField] private float wallSplatBonusGroggy = 1.0f;
+        [SerializeField] private float wallSplatBonusGroggy = 0.25f;
         [SerializeField] private float wallNormalThreshold = 0.7f;
         [SerializeField] private LayerMask groundLayer;
 

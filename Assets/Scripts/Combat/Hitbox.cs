@@ -27,33 +27,6 @@ namespace CROW.Combat
         private readonly HashSet<IDamageable> hitTargets = new HashSet<IDamageable>();
         private static readonly List<Collider2D> OverlapBuffer = new List<Collider2D>(12);
         private static Material sharedSparkMaterial;
-        private static Mesh sharedQuadMesh;
-
-        private static Mesh GetOrCreateQuadMesh()
-        {
-            if (sharedQuadMesh != null) return sharedQuadMesh;
-
-            Mesh mesh = new Mesh { name = "HitboxSparkQuad" };
-            mesh.vertices = new Vector3[]
-            {
-                new Vector3(-0.5f, -0.5f, 0f),
-                new Vector3(0.5f, -0.5f, 0f),
-                new Vector3(-0.5f, 0.5f, 0f),
-                new Vector3(0.5f, 0.5f, 0f)
-            };
-            mesh.uv = new Vector2[]
-            {
-                new Vector2(0f, 0f),
-                new Vector2(1f, 0f),
-                new Vector2(0f, 1f),
-                new Vector2(1f, 1f)
-            };
-            mesh.triangles = new int[] { 0, 2, 1, 2, 3, 1 };
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            sharedQuadMesh = mesh;
-            return sharedQuadMesh;
-        }
 
         public OwnerType Owner => ownerType;
         public AttackType Type => attackType;
@@ -288,7 +261,7 @@ namespace CROW.Combat
                     Color sparkColor = overloaded
                         ? Color.Lerp(GetOwnerAccentColor(new Color(0.2f, 1f, 1f, 1f)), Color.white, 0.3f)
                         : new Color(0.2f, 1f, 1f, 1f);
-                    SpawnSparkEffect(proj.transform.position, sparkColor, overloaded ? 0.72f : 0.55f);
+                    SpawnSparkEffect(proj.transform.position, sparkColor, overloaded ? 0.78f : 0.62f, 0.16f, SparkKind.Skill);
 
                     if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.05f, 0.05f);
                     if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.18f, 0.1f);
@@ -398,13 +371,9 @@ namespace CROW.Combat
             {
                 if (ownerType == OwnerType.Player && hurtbox.Owner == OwnerType.Enemy)
                 {
-                    if (IsOwnerOverloaded())
-                    {
-                        Color accent = GetOwnerAccentColor(new Color(0.2f, 1f, 1f, 1f));
-                        SpawnSparkEffect(info.HitPoint, Color.Lerp(accent, Color.white, 0.3f), 0.72f, 0.14f);
-                    }
-                    if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.04f, 0.05f);
-                    if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.12f, 0.08f);
+                    bool killed = hurtbox.Damageable != null && hurtbox.Damageable.IsDead;
+                    Color accent = GetOwnerAccentColor(new Color(0.2f, 1f, 1f, 1f));
+                    CombatImpactFeedback.PlayEnemyHitImpact(info.HitPoint, info.HitDirection, accent, killed);
                 }
 
                 OnHitConfirmed?.Invoke(hurtbox);
@@ -413,7 +382,7 @@ namespace CROW.Combat
 
         private static readonly System.Collections.Generic.List<TransientSparkVfx> s_SparkPool = new System.Collections.Generic.List<TransientSparkVfx>(16);
 
-        public static void SpawnSparkEffect(Vector2 position, Color color, float maxScale = 0.6f, float duration = 0.16f)
+        public static void SpawnSparkEffect(Vector2 position, Color color, float maxScale = 0.6f, float duration = 0.16f, SparkKind kind = SparkKind.Hit)
         {
             if (!Application.isPlaying) return;
 
@@ -430,40 +399,35 @@ namespace CROW.Combat
             if (sparkVfx == null)
             {
                 GameObject spark = new GameObject("CombatSpark_VFX");
-                MeshFilter mf = spark.AddComponent<MeshFilter>();
-                mf.sharedMesh = GetOrCreateQuadMesh();
-
-                MeshRenderer mr = spark.AddComponent<MeshRenderer>();
+                SpriteRenderer sr = spark.AddComponent<SpriteRenderer>();
                 if (sharedSparkMaterial == null)
                 {
-                    Shader sh = Shader.Find("Universal Render Pipeline/Unlit");
+                    Shader sh = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
                     if (sh == null) sh = Shader.Find("Sprites/Default");
                     if (sh != null) sharedSparkMaterial = new Material(sh);
                 }
-                if (sharedSparkMaterial != null) mr.sharedMaterial = sharedSparkMaterial;
-                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                mr.receiveShadows = false;
+                if (sharedSparkMaterial != null) sr.sharedMaterial = sharedSparkMaterial;
+                sr.sortingOrder = 32;
 
                 sparkVfx = spark.AddComponent<TransientSparkVfx>();
-                sparkVfx.CachedRenderer = mr;
+                sparkVfx.CachedRenderer = sr;
                 s_SparkPool.Add(sparkVfx);
             }
 
-            sparkVfx.transform.position = new Vector3(position.x, position.y, -0.2f);
-            sparkVfx.transform.rotation = Quaternion.Euler(0f, 0f, 45f);
-            sparkVfx.transform.localScale = Vector3.one * (maxScale * 0.4f);
+            Sprite[] frames = CrowSpriteVfxRegistry.Instance != null
+                ? CrowSpriteVfxRegistry.Instance.GetSparkFrames(kind)
+                : null;
 
-            MeshRenderer sparkMr = sparkVfx.CachedRenderer;
-            if (sparkMr != null)
-            {
-                MaterialPropertyBlock block = sparkVfx.PropertyBlock;
-                block.SetColor("_BaseColor", color);
-                block.SetColor("_Color", color);
-                sparkMr.SetPropertyBlock(block);
-            }
+            sparkVfx.transform.position = new Vector3(position.x, position.y, -0.2f);
+            sparkVfx.transform.rotation = Quaternion.Euler(0f, 0f, UnityEngine.Random.Range(-22f, 22f));
+            sparkVfx.transform.localScale = Vector3.one * (maxScale * 1.15f);
+
+            Color tintColor = kind == SparkKind.Hurt
+                ? Color.Lerp(Color.white, color, 0.25f)
+                : Color.Lerp(Color.white, color, 0.68f);
 
             sparkVfx.gameObject.SetActive(true);
-            sparkVfx.Init(maxScale, duration);
+            sparkVfx.Init(frames, tintColor, maxScale * 1.25f, duration);
         }
     }
 
@@ -482,12 +446,12 @@ namespace CROW.Combat
             }
         }
 
+        private Sprite[] frames;
+        private Color baseColor = Color.white;
         private float targetScale = 0.6f;
         private float duration = 0.16f;
         private float elapsed;
-        private MaterialPropertyBlock propBlock;
-        public MeshRenderer CachedRenderer { get; set; }
-        public MaterialPropertyBlock PropertyBlock => propBlock ?? (propBlock = new MaterialPropertyBlock());
+        public SpriteRenderer CachedRenderer { get; set; }
 
         private void Awake()
         {
@@ -499,24 +463,43 @@ namespace CROW.Combat
             s_AllSparks.Remove(this);
         }
 
-        public void Init(float scale, float life)
+        public void Init(Sprite[] spriteFrames, Color tintColor, float scale, float life)
         {
+            frames = spriteFrames;
+            baseColor = tintColor;
             targetScale = scale;
             duration = Mathf.Max(0.05f, life);
             elapsed = 0f;
+            ApplyFrame(0f);
         }
 
         private void Update()
         {
-            elapsed += Time.deltaTime;
+            elapsed += Time.unscaledDeltaTime;
             float t = Mathf.Clamp01(elapsed / duration);
-            float curScale = Mathf.Lerp(targetScale * 0.35f, targetScale, t) * (1f - t * 0.5f);
-            transform.localScale = new Vector3(curScale, curScale, 1f);
-            transform.Rotate(0f, 0f, 360f * Time.deltaTime);
-
-            if (elapsed >= duration)
+            if (t >= 1f)
             {
                 gameObject.SetActive(false);
+                return;
+            }
+            ApplyFrame(t);
+        }
+
+        private void ApplyFrame(float t)
+        {
+            float curScale = targetScale * Mathf.Lerp(0.85f, 1.18f, t);
+            transform.localScale = new Vector3(curScale, curScale, 1f);
+
+            if (CachedRenderer != null)
+            {
+                if (frames != null && frames.Length > 0)
+                {
+                    int idx = Mathf.Clamp(Mathf.FloorToInt(t * frames.Length), 0, frames.Length - 1);
+                    CachedRenderer.sprite = frames[idx];
+                }
+                Color c = baseColor;
+                c.a = Mathf.Clamp01(1f - t * t * 0.65f);
+                CachedRenderer.color = c;
             }
         }
     }

@@ -377,7 +377,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3c7efd393d765094695aeaf5de54489b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CROW.Combat.KnockbackReceiver
-  wallSplatBonusGroggy: 1
+  wallSplatBonusGroggy: 0.25
   wallNormalThreshold: 0.7
   groundLayer:
     serializedVersion: 2
@@ -403,6 +403,7 @@ MonoBehaviour:
   initialFacingDirection: 1
   outfitVariant: 0
   workUntilPlayerDetected: 0
+  alwaysAwareOfPlayer: 0
   attackInterval: 0.9
   windupDuration: 0.17
   slashDuration: 0.12
@@ -413,7 +414,7 @@ MonoBehaviour:
   detectRangeFront: 8
   detectRangeBack: 2.5
   attackRange: 0.95
-  clashGroggyDuration: 1.5
+  clashGroggyDuration: 0.375
   clashKnockbackForce: 14
   respawnDelay: 2
   meleeHitboxObject: {fileID: 7514702743668701859}

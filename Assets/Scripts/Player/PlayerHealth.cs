@@ -166,29 +166,25 @@ namespace CROW.Player
                 playerAttack.CancelCurrentAttackState();
             }
 
-            // 역경직 및 카메라 흔들림 연출
-            if (TimeController.Instance != null)
-            {
-                TimeController.Instance.DoHitStop(0.05f, 0.05f);
-            }
-            if (CameraFollow.Instance != null)
-            {
-                CameraFollow.Instance.Shake(0.18f, 0.12f);
-            }
-
-            // 시각적 피격 플래시
-            if (visualFeedback != null)
-            {
-                visualFeedback.TriggerColorFlash(hurtFlashColor, 0.18f);
-            }
-
             // hitDirection은 공격(투사체/근접)의 진행 방향(공격자 -> 플레이어)이므로, 그 진행 방향(공격의 반대편)으로 넉백
             float knockDirX = Mathf.Abs(hitDirection.x) >= 0.01f
                 ? Mathf.Sign(hitDirection.x)
                 : (playerMovement != null ? -playerMovement.FacingDirection : -1f);
 
+            bool isLethal = currentHealth <= 0;
+
+            // 피격 화면 바이저 경고·글리치·충격음·전기 스파크·강화 역경직/셰이크 (전신 기계 컨셉: 유혈 없음)
+            Vector2 hitOrigin = (Vector2)transform.position + Vector2.up * 0.72f;
+            CombatImpactFeedback.PlayPlayerDamageFeedback(hitOrigin, new Vector2(knockDirX, 0.18f), isLethal, currentHealth, maxHealth);
+
+            // 시각적 피격 플래시 + 리코일 스쿼시
+            if (visualFeedback != null)
+            {
+                visualFeedback.TriggerHurtPunch(knockDirX, hurtFlashColor, 0.22f);
+            }
+
             // 사망 또는 피격 무적 분기
-            if (currentHealth <= 0)
+            if (isLethal)
             {
                 if (invulnerabilityRoutine != null)
                 {
@@ -227,6 +223,7 @@ namespace CROW.Player
             timeSinceLastDamage = 0f;
             recoveryIntervalTimer = 0f;
             OnHealthChanged?.Invoke(currentHealth, maxHealth);
+            CombatImpactFeedback.UpdatePlayerCriticalHealth(currentHealth, isDead);
         }
 
         public void Heal(int amount)
@@ -238,6 +235,7 @@ namespace CROW.Player
             {
                 currentRecoveryDelay = -1f;
             }
+            CombatImpactFeedback.UpdatePlayerCriticalHealth(currentHealth, isDead);
             OnHealthChanged?.Invoke(currentHealth, maxHealth);
             Debug.Log($"[PlayerHealth] 체력 회복 (+{amount}) -> 현재 체력: {currentHealth}/{maxHealth}");
         }
@@ -280,6 +278,7 @@ namespace CROW.Player
             }
 
             SetInputBlocked(false);
+            CombatImpactFeedback.ResetScreenEffects();
             OnHealthChanged?.Invoke(currentHealth, maxHealth);
         }
 

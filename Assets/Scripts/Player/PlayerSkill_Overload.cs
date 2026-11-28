@@ -166,8 +166,8 @@ namespace CROW.Player
 
             Color accent = GetCurrentVisorAccent();
             Vector2 centerPos = (Vector2)transform.position + Vector2.up * PlayerCenterOffsetY;
-            Hitbox.SpawnSparkEffect(centerPos, accent, 1.15f, 0.20f);
-            Hitbox.SpawnSparkEffect(centerPos + new Vector2(0.12f, 0.15f), Color.Lerp(accent, Color.white, 0.55f), 0.78f, 0.16f);
+            Hitbox.SpawnSparkEffect(centerPos, accent, 1.15f, 0.22f, SparkKind.Skill);
+            Hitbox.SpawnSparkEffect(centerPos + new Vector2(0.12f, 0.15f), Color.Lerp(accent, Color.white, 0.55f), 0.78f, 0.18f, SparkKind.Skill);
 
             if (playerVisualFeedback != null)
             {
@@ -225,7 +225,7 @@ namespace CROW.Player
             if (RemainingTime <= 0f)
             {
                 Color endAccent = GetCurrentVisorAccent();
-                Hitbox.SpawnSparkEffect((Vector2)transform.position + Vector2.up * PlayerCenterOffsetY, endAccent, 0.72f, 0.14f);
+                Hitbox.SpawnSparkEffect((Vector2)transform.position + Vector2.up * PlayerCenterOffsetY, endAccent, 0.72f, 0.16f, SparkKind.Skill);
                 EndOverload();
                 return;
             }
@@ -266,7 +266,7 @@ namespace CROW.Player
                 sparkTimer -= sparkWait;
                 Vector2 sparkPos = (Vector2)transform.position + new Vector2(Random.Range(-0.34f, 0.34f), Random.Range(0.20f, 1.18f));
                 Color sparkCol = Color.Lerp(accent, Color.white, Random.Range(0.15f, 0.55f));
-                Hitbox.SpawnSparkEffect(sparkPos, sparkCol, Mathf.Lerp(0.24f, 0.40f, ratio), 0.10f);
+                Hitbox.SpawnSparkEffect(sparkPos, sparkCol, Mathf.Lerp(0.28f, 0.46f, ratio), 0.14f, SparkKind.Skill);
             }
         }
 
@@ -304,8 +304,8 @@ namespace CROW.Player
             Vector2 centerPos = (Vector2)transform.position + Vector2.up * PlayerCenterOffsetY;
 
             // 쿨타임 완료 & 다시 과부하 사용 가능 순간 시각 효과 (도트 외곽 섬광 + 스파크 버스트)
-            Hitbox.SpawnSparkEffect(centerPos, accent, 0.95f, 0.18f);
-            Hitbox.SpawnSparkEffect(centerPos + new Vector2(0f, 0.12f), Color.Lerp(accent, Color.white, 0.65f), 0.62f, 0.14f);
+            Hitbox.SpawnSparkEffect(centerPos, accent, 0.95f, 0.20f, SparkKind.Skill);
+            Hitbox.SpawnSparkEffect(centerPos + new Vector2(0f, 0.12f), Color.Lerp(accent, Color.white, 0.65f), 0.62f, 0.16f, SparkKind.Skill);
 
             if (playerVisualFeedback != null)
             {

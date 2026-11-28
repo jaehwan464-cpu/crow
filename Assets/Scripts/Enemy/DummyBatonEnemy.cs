@@ -26,7 +26,7 @@ namespace CROW.Enemy
         [Header("Armor, Clash & Respawn Settings")]
         [SerializeField] private int maxGuardCount = 1;
         [SerializeField] private float guardPushbackForce = 6.5f;
-        [SerializeField] private float clashGroggyDuration = 1.8f;
+        [SerializeField] private float clashGroggyDuration = 0.45f;
         [SerializeField] private float clashKnockbackForce = 18.5f;
         [SerializeField] private float respawnDelay = 2.0f;
 
@@ -37,7 +37,12 @@ namespace CROW.Enemy
         private Coroutine activeAttackRoutine;
         private float attackTimer;
         private float groggyTimer;
+        private float maxGroggyDuration;
         private float patrolWaitTimer;
+
+        public override float GroggyNormalizedRemaining => groggyTimer > 0f
+            ? Mathf.Clamp01(groggyTimer / Mathf.Max(0.01f, maxGroggyDuration))
+            : 0f;
         private float patrolDir = 1f;
         private float targetVelocityX;
         private int currentGuardCount;
@@ -397,6 +402,7 @@ namespace CROW.Enemy
             NotifyArmorState(false);
 
             groggyTimer = clashGroggyDuration;
+            maxGroggyDuration = clashGroggyDuration;
             SetState(EnemyState.Groggy);
 
             float awayX = 1f;
@@ -419,6 +425,7 @@ namespace CROW.Enemy
             NotifyArmorState(false);
 
             groggyTimer += bonusGroggy;
+            maxGroggyDuration = Mathf.Max(groggyTimer, 0.01f);
             SetState(EnemyState.Groggy);
         }
 

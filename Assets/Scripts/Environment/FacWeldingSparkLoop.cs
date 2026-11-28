@@ -60,8 +60,8 @@ namespace CROW.Environment
             Vector2 tipPos = GetTipWorldPos();
             if (Application.isPlaying)
             {
-                Hitbox.SpawnSparkEffect(tipPos, new Color(0.35f, 0.95f, 1.0f, 1f), 0.92f, 0.24f);
-                Hitbox.SpawnSparkEffect((Vector2)transform.position + new Vector2(0f, 0.9f), new Color(1.0f, 0.78f, 0.25f, 1f), 0.65f, 0.18f);
+                Hitbox.SpawnSparkEffect(tipPos, new Color(0.35f, 0.95f, 1.0f, 1f), 0.92f, 0.24f, SparkKind.Hurt);
+                Hitbox.SpawnSparkEffect((Vector2)transform.position + new Vector2(0f, 0.9f), new Color(1.0f, 0.78f, 0.25f, 1f), 0.65f, 0.18f, SparkKind.Hurt);
             }
             if (sr != null)
             {
@@ -108,7 +108,7 @@ namespace CROW.Environment
             if (timer >= interval)
             {
                 timer -= interval;
-                Hitbox.SpawnSparkEffect(GetTipWorldPos(), new Color(1.0f, 0.72f, 0.25f, 1f), 0.48f, 0.14f);
+                Hitbox.SpawnSparkEffect(GetTipWorldPos(), new Color(1.0f, 0.72f, 0.25f, 1f), 0.48f, 0.14f, SparkKind.Hurt);
             }
         }
     }

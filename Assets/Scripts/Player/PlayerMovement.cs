@@ -108,11 +108,10 @@ namespace CROW.Player
         private bool isDead;
         private bool isStunned;
         private float stunTimer;
+        private float stunMaxDuration;
         private bool allowWallSplatStunBonus;
         private Coroutine activeStunRoutine;
-        private GameObject stunVisualRoot;
-        private Transform[] stunStarPivots;
-        private static Material sharedStunStarMaterial;
+        private OverheadBarVisual stunBar;
         #endregion
 
         #region Public API
@@ -155,6 +154,7 @@ namespace CROW.Player
             if (isStunned && activeStunRoutine != null)
             {
                 stunTimer = Mathf.Max(stunTimer, duration);
+                stunMaxDuration = Mathf.Max(stunMaxDuration, stunTimer);
                 allowWallSplatStunBonus = enableWallSplatBonus;
                 SetStunVisualActive(true);
                 return;
@@ -438,11 +438,7 @@ namespace CROW.Player
         private void OnDestroy()
         {
             controls?.Dispose();
-            if (stunVisualRoot != null)
-            {
-                if (Application.isPlaying) Destroy(stunVisualRoot);
-                else DestroyImmediate(stunVisualRoot);
-            }
+            stunBar?.Destroy();
         }
 
         private void Update()
@@ -1053,6 +1049,7 @@ namespace CROW.Player
             wallJumpGhostRemaining = 0f;
             allowWallSplatStunBonus = enableWallSplatBonus;
             stunTimer = duration;
+            stunMaxDuration = Mathf.Max(0.01f, duration);
 
             horizontalInput = 0f;
             verticalInput = 0f;
@@ -1082,72 +1079,15 @@ namespace CROW.Player
             {
                 allowWallSplatStunBonus = false;
                 stunTimer += wallSplatStunBonus;
+                stunMaxDuration = Mathf.Max(stunMaxDuration, stunTimer);
                 Debug.Log($"[PlayerMovement] 방패 밀치기 Wall Splat! 스턴 {wallSplatStunBonus:F1}초 추가 -> 잔여 스턴: {stunTimer:F2}초");
             }
         }
 
         private void EnsureStunVisual()
         {
-            if (!Application.isPlaying || stunVisualRoot != null) return;
-
-            stunVisualRoot = new GameObject("PlayerStun_StarsVisual");
-            stunVisualRoot.hideFlags = HideFlags.DontSave;
-            stunVisualRoot.transform.SetParent(transform, false);
-            stunVisualRoot.transform.localPosition = new Vector3(0f, 1.96f, -0.25f);
-
-            if (sharedStunStarMaterial == null)
-            {
-                Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
-                if (shader == null) shader = Shader.Find("Sprites/Default");
-                sharedStunStarMaterial = new Material(shader != null ? shader : Shader.Find("Hidden/Internal-Colored"));
-                Color starYellow = new Color(1f, 0.9f, 0.15f, 1f);
-                sharedStunStarMaterial.color = starYellow;
-                if (sharedStunStarMaterial.HasProperty("_BaseColor"))
-                {
-                    sharedStunStarMaterial.SetColor("_BaseColor", starYellow);
-                }
-            }
-
-            const int starCount = 3;
-            stunStarPivots = new Transform[starCount];
-            for (int i = 0; i < starCount; i++)
-            {
-                GameObject starPivot = new GameObject($"StunStar_{i}");
-                starPivot.hideFlags = HideFlags.DontSave;
-                starPivot.transform.SetParent(stunVisualRoot.transform, false);
-
-                // 십자형 + 마름모형 4각 별 조립 (스프라이트 에셋 의존성 없음)
-                CreateStarQuad(starPivot.transform, "BladeA", new Vector3(0.18f, 0.045f, 1f), 0f);
-                CreateStarQuad(starPivot.transform, "BladeB", new Vector3(0.045f, 0.18f, 1f), 0f);
-                CreateStarQuad(starPivot.transform, "Core", new Vector3(0.09f, 0.09f, 1f), 45f);
-
-                stunStarPivots[i] = starPivot.transform;
-            }
-
-            stunVisualRoot.SetActive(false);
-        }
-
-        private static void CreateStarQuad(Transform parent, string partName, Vector3 scale, float zAngle)
-        {
-            GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            quad.name = partName;
-            quad.hideFlags = HideFlags.DontSave;
-            Collider col3D = quad.GetComponent<Collider>();
-            if (col3D != null) Destroy(col3D);
-
-            quad.transform.SetParent(parent, false);
-            quad.transform.localPosition = Vector3.zero;
-            quad.transform.localRotation = Quaternion.Euler(0f, 0f, zAngle);
-            quad.transform.localScale = scale;
-
-            MeshRenderer mr = quad.GetComponent<MeshRenderer>();
-            if (mr != null)
-            {
-                mr.sharedMaterial = sharedStunStarMaterial;
-                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                mr.receiveShadows = false;
-                mr.sortingOrder = 45;
-            }
+            if (!Application.isPlaying || stunBar != null) return;
+            stunBar = new OverheadBarVisual(transform, "PlayerStun_WhiteBar", new Vector3(0f, 1.95f, -0.25f), 0.82f, 0.075f, Color.white, 54);
         }
 
         private void SetStunVisualActive(bool active)
@@ -1155,40 +1095,23 @@ namespace CROW.Player
             if (active)
             {
                 EnsureStunVisual();
-                if (stunVisualRoot != null)
+                if (stunBar != null)
                 {
-                    stunVisualRoot.SetActive(true);
+                    stunBar.SetVisible(true);
                     UpdateStunVisualAnimation();
                 }
             }
-            else if (stunVisualRoot != null)
+            else if (stunBar != null)
             {
-                stunVisualRoot.SetActive(false);
+                stunBar.SetVisible(false);
             }
         }
 
         private void UpdateStunVisualAnimation()
         {
-            if (stunVisualRoot == null || stunStarPivots == null) return;
-
-            float baseAngle = Time.time * 6.5f;
-            const float orbitRadiusX = 0.36f;
-            const float orbitRadiusY = 0.09f;
-
-            for (int i = 0; i < stunStarPivots.Length; i++)
-            {
-                Transform star = stunStarPivots[i];
-                if (star == null) continue;
-
-                float angle = baseAngle + (i * Mathf.PI * 2f / stunStarPivots.Length);
-                float x = Mathf.Cos(angle) * orbitRadiusX;
-                float y = Mathf.Sin(angle) * orbitRadiusY;
-                float depthScale = Mathf.Lerp(0.75f, 1.15f, (Mathf.Sin(angle) + 1f) * 0.5f);
-
-                star.localPosition = new Vector3(x, y, 0f);
-                star.localRotation = Quaternion.Euler(0f, 0f, Time.time * 280f + i * 60f);
-                star.localScale = Vector3.one * depthScale;
-            }
+            if (stunBar == null) return;
+            float ratio = stunMaxDuration > 0.001f ? Mathf.Clamp01(stunTimer / stunMaxDuration) : 0f;
+            stunBar.SetNormalizedValue(ratio);
         }
         #endregion
 

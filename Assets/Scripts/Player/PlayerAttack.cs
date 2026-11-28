@@ -132,6 +132,7 @@ namespace CROW.Player
                 var slashCol = attackSlashEffect.GetComponent<BoxCollider2D>();
                 if (slashCol != null)
                 {
+                    slashCol.enabled = true;
                     slashCol.offset = Vector2.zero;
                     slashCol.size = Vector2.one;
                 }
@@ -802,11 +803,11 @@ namespace CROW.Player
                 Color accent = visualFeedback != null ? visualFeedback.ActiveAccentColor : new Color(0.15f, 0.90f, 1f, 1f);
                 Color hotAccent = Color.Lerp(accent, Color.white, 0.42f);
                 Vector2 chest = (Vector2)transform.position + Vector2.up * PlayerChestOffsetY;
-                Hitbox.SpawnSparkEffect(chest + aimDir * (slashRadius * 0.95f), hotAccent, Mathf.Lerp(0.58f, 0.82f, ratio), 0.13f);
+                Hitbox.SpawnSparkEffect(chest + aimDir * (slashRadius * 0.95f), hotAccent, Mathf.Lerp(0.58f, 0.82f, ratio), 0.15f, SparkKind.Skill);
                 Vector2 topDir = Quaternion.Euler(0f, 0f, 26f) * aimDir;
                 Vector2 botDir = Quaternion.Euler(0f, 0f, -26f) * aimDir;
-                Hitbox.SpawnSparkEffect(chest + topDir * (slashRadius * 0.85f), accent, 0.48f, 0.11f);
-                Hitbox.SpawnSparkEffect(chest + botDir * (slashRadius * 0.85f), accent, 0.48f, 0.11f);
+                Hitbox.SpawnSparkEffect(chest + topDir * (slashRadius * 0.85f), accent, 0.48f, 0.13f, SparkKind.Skill);
+                Hitbox.SpawnSparkEffect(chest + botDir * (slashRadius * 0.85f), accent, 0.48f, 0.13f, SparkKind.Skill);
             }
         }
 

@@ -35,8 +35,13 @@ namespace CROW.Enemy
 
         private Coroutine activeAttackRoutine;
         private float stunTimer;
+        private float maxStunDuration;
         private float reloadTimer;
         private float patrolWaitTimer;
+
+        public override float GroggyNormalizedRemaining => stunTimer > 0f
+            ? Mathf.Clamp01(stunTimer / Mathf.Max(0.01f, maxStunDuration))
+            : 0f;
         private float patrolDir = 1f;
         private float targetVelocityX;
         private bool isAttacking;
@@ -540,6 +545,7 @@ namespace CROW.Enemy
             SetLaserSight(false);
 
             stunTimer += bonusGroggy;
+            maxStunDuration = Mathf.Max(stunTimer, 0.01f);
             SetState(EnemyState.Groggy);
         }
 

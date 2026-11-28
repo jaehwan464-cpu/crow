@@ -36,11 +36,11 @@ namespace CROW.Player
         [SerializeField] private Material afterimageMaterial;
         [SerializeField] private int maxAfterimageGhosts = 7;
         [SerializeField] private float afterimageSpacing = 0.90f;
-        [SerializeField] private float afterimageMinAlpha = 0.16f;
-        [SerializeField] private float afterimageMaxAlpha = 0.44f;
+        [SerializeField] private float afterimageMinAlpha = 0.20f;
+        [SerializeField] private float afterimageMaxAlpha = 0.46f;
         [SerializeField] private float afterimageMinDuration = 0.28f;
         [SerializeField] private float afterimageMaxDuration = 0.48f;
-        [SerializeField] private float afterimageHoldRatio = 0.0f;
+        [SerializeField] private float afterimageHoldRatio = 0.06f;
 
         // State properties
         public int MaxCharges => maxCharges;
@@ -80,7 +80,11 @@ namespace CROW.Player
         private static int s_GroundLayer = -1;
         private static int EnemyLayer => s_EnemyLayer != -1 ? s_EnemyLayer : (s_EnemyLayer = LayerMask.GetMask("Enemy"));
         private static int GroundLayer => s_GroundLayer != -1 ? s_GroundLayer : (s_GroundLayer = LayerMask.GetMask("Ground"));
-        private static readonly RaycastHit2D[] s_EnemyAimHits = new RaycastHit2D[16];
+        private static readonly List<RaycastHit2D> s_EnemyAimHitList = new List<RaycastHit2D>(16);
+        private static readonly List<Collider2D> s_RangeOverlapColliders = new List<Collider2D>(24);
+        private static readonly List<DashLockTarget> s_LockTargets = new List<DashLockTarget>(24);
+        private static readonly HashSet<IDamageable> s_AimedEntities = new HashSet<IDamageable>();
+        private static readonly HashSet<IDamageable> s_RangeLockEntities = new HashSet<IDamageable>();
         private static readonly RaycastHit2D[] s_GroundAimHits = new RaycastHit2D[16];
         private static readonly RaycastHit2D[] s_GroundRayHits = new RaycastHit2D[16];
         private static readonly RaycastHit2D[] s_FloorProbeHits = new RaycastHit2D[8];
@@ -88,10 +92,8 @@ namespace CROW.Player
         private static readonly RaycastHit2D[] s_SliceEnemyHits = new RaycastHit2D[32];
         private static readonly System.Collections.Generic.HashSet<IDamageable> s_DamagedEntities = new System.Collections.Generic.HashSet<IDamageable>();
 
-        // Post-delay cooldown visual bar
-        private GameObject postDelayBarRoot;
-        private LineRenderer postDelayBarRenderer;
-        private LineRenderer postDelayBgRenderer;
+        // Post-delay overhead red shrinking bar
+        private OverheadBarVisual postDelayBar;
 
         private void Awake()
         {
@@ -134,48 +136,17 @@ namespace CROW.Player
 
         private void EnsurePostDelayUI()
         {
-            if (postDelayBarRoot == null)
+            if (postDelayBar == null)
             {
-                postDelayBarRoot = new GameObject("DashSlash_PostDelayUI");
-                postDelayBarRoot.transform.SetParent(transform, false);
-                postDelayBarRoot.transform.localPosition = new Vector3(0f, -PlayerCenterOffsetY, -0.2f);
-
-                Shader shader = Shader.Find("Sprites/Default");
-                if (shader == null) shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
-                Material mat = new Material(shader != null ? shader : Shader.Find("Hidden/Internal-Colored"));
-
-                // Background track
-                GameObject bgObj = new GameObject("Bg");
-                bgObj.transform.SetParent(postDelayBarRoot.transform, false);
-                postDelayBgRenderer = bgObj.AddComponent<LineRenderer>();
-                ConfigureBarRenderer(postDelayBgRenderer, mat, 0.05f, new Color(0.12f, 0.12f, 0.18f, 0.7f));
-                postDelayBgRenderer.positionCount = 2;
-                postDelayBgRenderer.SetPosition(0, new Vector3(-0.4f, 0f, 0f));
-                postDelayBgRenderer.SetPosition(1, new Vector3(0.4f, 0f, 0f));
-
-                // Foreground progress bar
-                GameObject fillObj = new GameObject("Fill");
-                fillObj.transform.SetParent(postDelayBarRoot.transform, false);
-                postDelayBarRenderer = fillObj.AddComponent<LineRenderer>();
-                ConfigureBarRenderer(postDelayBarRenderer, mat, 0.05f, new Color(1f, 0.35f, 0.15f, 0.95f));
-                postDelayBarRenderer.positionCount = 2;
-
-                postDelayBarRoot.SetActive(false);
+                postDelayBar = new OverheadBarVisual(
+                    transform,
+                    "DashSlash_PostDelayUI",
+                    new Vector3(0f, 2.08f, -0.22f),
+                    0.82f,
+                    0.075f,
+                    new Color(1.0f, 0.16f, 0.22f, 1.0f),
+                    55);
             }
-        }
-
-        private void ConfigureBarRenderer(LineRenderer lr, Material mat, float width, Color color)
-        {
-            lr.material = mat;
-            lr.startWidth = width;
-            lr.endWidth = width;
-            lr.startColor = color;
-            lr.endColor = color;
-            lr.loop = false;
-            lr.useWorldSpace = false;
-            lr.sortingOrder = 35;
-            lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            lr.receiveShadows = false;
         }
 
         private void Update()
@@ -268,26 +239,8 @@ namespace CROW.Player
                     ? (closestSolidObstacle.normal.y > 0.7f ? Mathf.Min(maxRange, closestSolidObstacle.distance + 0.6f) : closestSolidObstacle.distance)
                     : maxRange;
 
-                // 2. Real-time trajectory scan for enemies along aim line up to solid obstacle
-                int hitCount = Physics2D.BoxCastNonAlloc(playerCenter, new Vector2(0.7f, 1.25f), 0f, aimDir, s_EnemyAimHits, maxScanDist, EnemyLayer);
-                bool hasTarget = false;
-                Vector2 targetEnemyPos = Vector2.zero;
-                float distToTarget = float.MaxValue;
-
-                for (int i = 0; i < hitCount; i++)
-                {
-                    if (s_EnemyAimHits[i].collider != null && s_EnemyAimHits[i].collider.gameObject != gameObject)
-                    {
-                        IDamageable dmg = s_EnemyAimHits[i].collider.GetComponentInParent<IDamageable>();
-                        if (dmg != null && !dmg.IsDead && StageSectorManager.IsPositionUnlocked(s_EnemyAimHits[i].collider.bounds.center))
-                        {
-                            hasTarget = true;
-                            targetEnemyPos = s_EnemyAimHits[i].collider.bounds.center;
-                            distToTarget = s_EnemyAimHits[i].distance;
-                            break;
-                        }
-                    }
-                }
+                // 2. Real-time trajectory scan for ALL enemies along aim line + ALL enemies inside DashSlash circular range
+                bool hasTarget = CollectLockTargets(playerCenter, aimDir, maxScanDist, out float distToTarget);
 
                 // 3. Dash distance calculation: if locked on enemy, guarantee dash cuts through the target
                 float dashDistance;
@@ -305,7 +258,8 @@ namespace CROW.Player
 
                 if (dashIndicator != null)
                 {
-                    dashIndicator.UpdateAim(playerCenter, indicatorTargetPos, maxRange, hasTarget, targetEnemyPos);
+                    Color visorAccent = playerVisualFeedback != null ? playerVisualFeedback.ActiveAccentColor : new Color(0.15f, 0.90f, 1f, 1f);
+                    dashIndicator.UpdateAimTargets(playerCenter, indicatorTargetPos, maxRange, hasTarget, s_LockTargets, visorAccent);
                 }
 
                 // Fire trigger: Left click while aiming
@@ -383,8 +337,14 @@ namespace CROW.Player
 
             if (dashIndicator != null)
             {
+                Color visorAccent = playerVisualFeedback != null ? playerVisualFeedback.ActiveAccentColor : new Color(0.15f, 0.90f, 1f, 1f);
+                bool hasAny = CollectLockTargets(playerCenter, dir, maxRange, out _);
+                if (lockedOn && s_LockTargets.Count == 0)
+                {
+                    s_LockTargets.Add(new DashLockTarget { EntityId = 0, Position = targetEnemyPos, IsOnAimLine = true });
+                }
                 dashIndicator.SetVisible(true);
-                dashIndicator.UpdateAim(playerCenter, clampedAim, maxRange, lockedOn, targetEnemyPos);
+                dashIndicator.UpdateAimTargets(playerCenter, clampedAim, maxRange, lockedOn || hasAny, s_LockTargets, visorAccent);
             }
 
             if (!wasPreview && startSlowMotion && TimeController.Instance != null)
@@ -603,6 +563,71 @@ namespace CROW.Player
             return hitSolidWall;
         }
 
+        private bool CollectLockTargets(Vector2 playerCenter, Vector2 aimDir, float maxScanDist, out float closestAimDist)
+        {
+            closestAimDist = float.MaxValue;
+            bool hasAimTarget = false;
+
+            ContactFilter2D enemyFilter = new ContactFilter2D();
+            enemyFilter.SetLayerMask(EnemyLayer);
+            enemyFilter.useLayerMask = true;
+            enemyFilter.useTriggers = true;
+
+            s_EnemyAimHitList.Clear();
+            s_AimedEntities.Clear();
+            int aimCount = Physics2D.BoxCast(playerCenter, new Vector2(0.7f, 1.25f), 0f, aimDir, enemyFilter, s_EnemyAimHitList, maxScanDist);
+            for (int i = 0; i < aimCount; i++)
+            {
+                Collider2D col = s_EnemyAimHitList[i].collider;
+                if (col == null || col.gameObject == gameObject) continue;
+
+                IDamageable dmg = col.GetComponentInParent<IDamageable>();
+                if (dmg != null && !dmg.IsDead && StageSectorManager.IsPositionUnlocked(col.bounds.center))
+                {
+                    s_AimedEntities.Add(dmg);
+                    if (!hasAimTarget || s_EnemyAimHitList[i].distance < closestAimDist)
+                    {
+                        hasAimTarget = true;
+                        closestAimDist = s_EnemyAimHitList[i].distance;
+                    }
+                }
+            }
+
+            s_RangeOverlapColliders.Clear();
+            s_RangeLockEntities.Clear();
+            s_LockTargets.Clear();
+
+            int rangeCount = Physics2D.OverlapCircle(playerCenter, maxRange, enemyFilter, s_RangeOverlapColliders);
+            for (int i = 0; i < rangeCount; i++)
+            {
+                Collider2D col = s_RangeOverlapColliders[i];
+                if (col == null || col.gameObject == gameObject) continue;
+
+                IDamageable dmg = col.GetComponentInParent<IDamageable>();
+                if (dmg == null || dmg.IsDead) continue;
+
+                Component dmgComp = dmg as Component;
+                Vector2 pos = col.bounds.center;
+                if (dmgComp != null && col.gameObject != dmgComp.gameObject && dmgComp.TryGetComponent<Collider2D>(out Collider2D rootCol))
+                {
+                    pos = rootCol.bounds.center;
+                }
+
+                if (!StageSectorManager.IsPositionUnlocked(pos)) continue;
+                if (!s_RangeLockEntities.Add(dmg)) continue;
+
+                int entityId = dmgComp != null ? dmgComp.gameObject.GetInstanceID() : col.gameObject.GetInstanceID();
+                s_LockTargets.Add(new DashLockTarget
+                {
+                    EntityId = entityId,
+                    Position = pos,
+                    IsOnAimLine = s_AimedEntities.Contains(dmg)
+                });
+            }
+
+            return hasAimTarget;
+        }
+
         private static void EvaluateSolidHits(
             RaycastHit2D[] hits,
             int hitCount,
@@ -685,6 +710,9 @@ namespace CROW.Player
                     };
                     damageable.TakeDamage(hit);
                     hitCount++;
+
+                    Color accent = playerVisualFeedback != null ? playerVisualFeedback.ActiveAccentColor : new Color(0.2f, 1f, 1f, 1f);
+                    CombatImpactFeedback.PlayEnemyHitImpact(hit.HitPoint, aimDir, accent, damageable.IsDead);
 
                     // Only count as kill if the enemy is actually dead!
                     if (damageable.IsDead)
@@ -902,9 +930,11 @@ namespace CROW.Player
 
             if (killCount > 0)
             {
-                // Kill Success: 0s Post-Delay! Immediate continuous action allowed!
-                if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.06f);
-                if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.2f, 0.12f);
+                // Kill Success: 0s Post-Delay + stronger multi-kill punch!
+                float extraStop = Mathf.Min(0.045f, (killCount - 1) * 0.02f);
+                float extraShake = Mathf.Min(0.12f, (killCount - 1) * 0.04f);
+                if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.085f + extraStop, 0.02f);
+                if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.28f + extraShake, 0.15f);
                 EndPostDelay();
             }
             else
@@ -922,9 +952,10 @@ namespace CROW.Player
             PostDelayDuration = duration;
             PostDelayTimer = duration;
 
-            if (postDelayBarRoot != null)
+            EnsurePostDelayUI();
+            if (postDelayBar != null)
             {
-                postDelayBarRoot.SetActive(true);
+                postDelayBar.SetVisible(true);
                 UpdatePostDelayUI();
             }
         }
@@ -933,32 +964,20 @@ namespace CROW.Player
         {
             IsPostDelay = false;
             PostDelayTimer = 0f;
-            if (postDelayBarRoot != null)
-            {
-                postDelayBarRoot.SetActive(false);
-            }
+            postDelayBar?.SetVisible(false);
         }
 
         private void UpdatePostDelayUI()
         {
-            if (postDelayBarRoot == null || !postDelayBarRoot.activeSelf) return;
+            if (postDelayBar == null || postDelayBar.Root == null || !postDelayBar.Root.activeSelf) return;
 
             float ratio = PostDelayDuration > 0f ? Mathf.Clamp01(PostDelayTimer / PostDelayDuration) : 0f;
-            if (postDelayBarRenderer != null)
-            {
-                float totalWidth = 0.8f;
-                float currentWidth = totalWidth * ratio;
-                float leftX = -0.4f;
-                float rightX = leftX + currentWidth;
-
-                postDelayBarRenderer.SetPosition(0, new Vector3(leftX, 0f, 0f));
-                postDelayBarRenderer.SetPosition(1, new Vector3(rightX, 0f, 0f));
-            }
+            postDelayBar.SetNormalizedValue(ratio);
         }
 
         private void SpawnMetalSpark(Vector2 pos)
         {
-            CROW.Combat.Hitbox.SpawnSparkEffect(pos, new Color(1f, 0.9f, 0.3f, 1f), 0.5f, 0.12f);
+            CROW.Combat.Hitbox.SpawnSparkEffect(pos, new Color(1f, 0.9f, 0.3f, 1f), 0.55f, 0.14f, SparkKind.Hit);
         }
 
         private Material ResolveAfterimageMaterial()
@@ -1151,9 +1170,9 @@ namespace CROW.Player
                 cross.lr.SetPosition(2, new Vector3(c1.x, c1.y, -0.07f));
             }
 
-            // Arrival-weighted spark bursts ahead of CROW
-            CROW.Combat.Hitbox.SpawnSparkEffect(Vector2.Lerp(beamStart, strikeCenter, 0.72f), accent, 0.38f, 0.12f);
-            CROW.Combat.Hitbox.SpawnSparkEffect(strikeCenter, hotAccent, 0.52f, 0.16f);
+            // Arrival-weighted skill spark bursts ahead of CROW
+            CROW.Combat.Hitbox.SpawnSparkEffect(Vector2.Lerp(beamStart, strikeCenter, 0.72f), accent, 0.44f, 0.14f, SparkKind.Skill);
+            CROW.Combat.Hitbox.SpawnSparkEffect(strikeCenter, hotAccent, 0.60f, 0.18f, SparkKind.Skill);
 
             bundle.routine = StartCoroutine(AnimateDashPathRoutine(bundle));
         }
@@ -1317,7 +1336,8 @@ namespace CROW.Player
             while (elapsed < maxDur)
             {
                 if (bundle == null || !bundle.isInUse || bundle.root == null) yield break;
-                elapsed += Time.unscaledDeltaTime;
+                float stepDt = Time.timeScale < 0.1f ? Time.unscaledDeltaTime * 0.18f : Time.unscaledDeltaTime;
+                elapsed += stepDt;
 
                 for (int i = 0; i < bundle.activeGhostCount; i++)
                 {
@@ -1428,11 +1448,7 @@ namespace CROW.Player
             CancelAiming();
             CleanupDashEffects();
             DestroyDashFxPool();
-            if (postDelayBarRoot != null)
-            {
-                if (Application.isPlaying) Destroy(postDelayBarRoot);
-                else DestroyImmediate(postDelayBarRoot);
-            }
+            postDelayBar?.Destroy();
         }
     }
 }

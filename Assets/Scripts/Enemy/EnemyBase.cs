@@ -252,6 +252,7 @@ namespace CROW.Enemy
 
         public OwnerType Owner => OwnerType.Enemy;
         public EnemyState CurrentState => currentState;
+        public virtual float GroggyNormalizedRemaining => 0f;
         public bool IsDead => currentState == EnemyState.Dead;
         public bool IsClimbingStairs => isClimbingStairs;
         public bool IsUsingStairDoor => isUsingStairDoor;
@@ -2981,6 +2982,7 @@ namespace CROW.Enemy
                 : (Vector2)transform.position + Vector2.up * 0.65f;
 
             CombatBloodVfx.SpawnBloodBurst(burstOrigin, new Vector2(dirX, 0.25f), GetWallLayer(), count: 34, ownerCorpse: transform);
+            CombatImpactFeedback.PlayEnemyHitImpact(burstOrigin, hitInfo.HitDirection, new Color(1.0f, 0.20f, 0.28f, 1f), isKill: true);
 
             StartCoroutine(DeathFlightRoutine(dirX, hitInfo, footBottomOffset, halfWidth));
         }

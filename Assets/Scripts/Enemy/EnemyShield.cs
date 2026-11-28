@@ -15,7 +15,7 @@ namespace CROW.Enemy
         [SerializeField] private float shieldLocalOffsetY = 0.72f;
         [SerializeField] private float normalBlockPlayerKnockback = 4.5f;
         [SerializeField] private float normalBlockRecoilDuration = 0.16f;
-        [SerializeField] private float dashSlashGuardBreakDuration = 1.5f;
+        [SerializeField] private float dashSlashGuardBreakDuration = 0.375f;
 
         [Header("Shield Bash Settings")]
         [SerializeField] private float bashTriggerRange = 1.6f;
@@ -48,9 +48,14 @@ namespace CROW.Enemy
         private bool isGuardBroken;
         private Coroutine activeGuardBreakRoutine;
         private float dodgeCatchCooldownTimer;
+        private float guardBreakTimer;
+        private float guardBreakMaxDuration;
 
         public bool IsGuardActive => !IsDead && !isGuardBroken;
         public bool IsGuardBroken => isGuardBroken;
+        public override float GroggyNormalizedRemaining => isGuardBroken && guardBreakTimer > 0f
+            ? Mathf.Clamp01(guardBreakTimer / Mathf.Max(0.01f, guardBreakMaxDuration))
+            : 0f;
         public bool IsBashingSequence => isBashingSequence;
         public bool IsInBashPostDelay => isInBashPostDelay;
         public FrontShield ShieldComponent => frontShield;
@@ -547,14 +552,20 @@ namespace CROW.Enemy
 
             Debug.Log($"[EnemyShield] {gameObject.name} 돌진 베기에 방패 가드 완전 파괴! {duration:F1}초간 그로기(무방비) 상태.");
 
-            float timer = duration;
-            while (timer > 0f)
+            guardBreakMaxDuration = Mathf.Max(0.01f, duration);
+            guardBreakTimer = duration;
+            while (guardBreakTimer > 0f)
             {
-                if (IsDead) yield break;
+                if (IsDead)
+                {
+                    guardBreakTimer = 0f;
+                    yield break;
+                }
                 targetVelocityX = 0f;
-                timer -= Time.deltaTime;
+                guardBreakTimer -= Time.deltaTime;
                 yield return null;
             }
+            guardBreakTimer = 0f;
 
             isGuardBroken = false;
             NotifyArmorState(true);

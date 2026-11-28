@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d643e890221f8d6429a4c11f3ba0f2fc, type: 3}
+  m_Name: CrowSpriteVfxRegistry
+  m_EditorClassIdentifier: Assembly-CSharp::CROW.Combat.CrowSpriteVfxRegistry
+  featherFullSprite: {fileID: 21300000, guid: eeed99d1ed69a42469dbdbf02a45ae2a, type: 3}
+  featherBrokenSprite: {fileID: 21300000, guid: e97e2fdc67728a340bb1cc188ae0e8c6, type: 3}
+  crosshairNormal: {fileID: 21300000, guid: a903927a5fb375849a7c97de35346cb5, type: 3}
+  crosshairLock: {fileID: 21300000, guid: 2ceadbdca33540e44a74aae26c019c16, type: 3}
+  dashLockBracket: {fileID: 21300000, guid: 76376e89dcf1b8c488656207444c6a0e, type: 3}
+  cyborgBeamTexture: {fileID: 2800000, guid: 6a9603b2544110c4097e799aa013ad91, type: 3}
+  sparkHitFrames:
+  - {fileID: -3549570896830692033, guid: e07c396b07915a0489e62e49e807fc69, type: 3}
+  - {fileID: 4834006218609414424, guid: e07c396b07915a0489e62e49e807fc69, type: 3}
+  - {fileID: 1789799823823806337, guid: e07c396b07915a0489e62e49e807fc69, type: 3}
+  - {fileID: 4868581770732550476, guid: e07c396b07915a0489e62e49e807fc69, type: 3}
+  sparkHurtFrames:
+  - {fileID: -7473852991352690471, guid: 258d6e144198e194db53ac95b4364458, type: 3}
+  - {fileID: 6332366820214172926, guid: 258d6e144198e194db53ac95b4364458, type: 3}
+  - {fileID: 2236117586335185511, guid: 258d6e144198e194db53ac95b4364458, type: 3}
+  - {fileID: -3449360117128081883, guid: 258d6e144198e194db53ac95b4364458, type: 3}
+  sparkSkillFrames:
+  - {fileID: -6970865511427567771, guid: 6f34eba34c29196489e97bf9994da3c0, type: 3}
+  - {fileID: -4784165337434243634, guid: 6f34eba34c29196489e97bf9994da3c0, type: 3}
+  - {fileID: -6833122967601485816, guid: 6f34eba34c29196489e97bf9994da3c0, type: 3}
+  - {fileID: -2751722912356197784, guid: 6f34eba34c29196489e97bf9994da3c0, type: 3}
+  cyborgSlashStreakFrames:
+  - {fileID: -6226123641876945838, guid: f6a2526444295804ab1cc41064797d9f, type: 3}
+  - {fileID: -6530928972284095796, guid: f6a2526444295804ab1cc41064797d9f, type: 3}
+  - {fileID: 7721522815879002270, guid: f6a2526444295804ab1cc41064797d9f, type: 3}
+  - {fileID: 3356091421883372650, guid: f6a2526444295804ab1cc41064797d9f, type: 3}
+  basicSlashFrames:
+  - {fileID: -8039318781099166224, guid: 64191299691ec504aa31ec690d15b05b, type: 3}
+  - {fileID: -8773297913573311637, guid: 64191299691ec504aa31ec690d15b05b, type: 3}
+  - {fileID: 7658641471367452246, guid: 64191299691ec504aa31ec690d15b05b, type: 3}
+  - {fileID: -238983852508476222, guid: 64191299691ec504aa31ec690d15b05b, type: 3}
+  thrustSlashFrames:
+  - {fileID: 6749938334042936674, guid: 467f284395358fe4d9aaa42796a60aa9, type: 3}
+  - {fileID: 1163745881757434872, guid: 467f284395358fe4d9aaa42796a60aa9, type: 3}
+  - {fileID: -3176664948163313661, guid: 467f284395358fe4d9aaa42796a60aa9, type: 3}
+  - {fileID: 5940191679932341670, guid: 467f284395358fe4d9aaa42796a60aa9, type: 3}

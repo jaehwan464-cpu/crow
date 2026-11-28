@@ -484,6 +484,13 @@ namespace CROW.Player
             RefreshColors();
         }
 
+        public void TriggerHurtPunch(float knockDirX, Color flashColor, float duration)
+        {
+            TriggerColorFlash(flashColor, duration);
+            squashStretch = new Vector2(0.75f, 1.26f);
+            currentLeanZ = -Mathf.Sign(Mathf.Abs(knockDirX) > 0.01f ? knockDirX : 1f) * 16f;
+        }
+
         public void UpdateDashChargeVisual(int currentCharges, float rechargeProgress)
         {
             const int MaxPaletteCharges = 3;
