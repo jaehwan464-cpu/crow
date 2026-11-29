@@ -45,6 +45,8 @@ namespace CROW.CameraSystem
         private float shakeTimer;
         private float targetOrthoSize = 5.0f;
         private int activeZoomZoneCount = 0;
+        private bool introFocusActive;
+        private Vector3 introFocusWorldPos;
 
         public bool UseBounds => useBounds;
         public Vector2 BoundsMin => boundsMin;
@@ -117,13 +119,13 @@ namespace CROW.CameraSystem
                 }
             }
 
-            Vector3 focusPoint = target.position;
-            if (secondaryTarget != null && secondaryTarget.gameObject.activeInHierarchy)
+            Vector3 focusPoint = introFocusActive ? introFocusWorldPos : target.position;
+            if (!introFocusActive && secondaryTarget != null && secondaryTarget.gameObject.activeInHierarchy)
             {
                 focusPoint = Vector3.Lerp(target.position, secondaryTarget.position, secondaryWeight);
             }
 
-            Vector3 targetPosition = ClampTargetToBounds(focusPoint + offset);
+            Vector3 targetPosition = ClampTargetToBounds(focusPoint + (introFocusActive ? new Vector3(0f, 0f, offset.z) : offset));
 
             if (!initializedPosition)
             {
@@ -131,14 +133,17 @@ namespace CROW.CameraSystem
                 initializedPosition = true;
             }
 
-            smoothedPosition = Vector3.SmoothDamp(smoothedPosition, targetPosition, ref currentVelocity, smoothTime);
+            smoothedPosition = Vector3.SmoothDamp(smoothedPosition, targetPosition, ref currentVelocity, introFocusActive ? 0.14f : smoothTime);
 
             if (useBounds && targetCamera != null)
             {
-                float camHalfWidth = targetCamera.orthographicSize * targetCamera.aspect;
-                float minReach = target.position.x - (camHalfWidth - 0.55f);
-                float maxReach = target.position.x + (camHalfWidth - 0.55f);
-                smoothedPosition.x = Mathf.Clamp(smoothedPosition.x, minReach, maxReach);
+                if (!introFocusActive)
+                {
+                    float camHalfWidth = targetCamera.orthographicSize * targetCamera.aspect;
+                    float minReach = target.position.x - (camHalfWidth - 0.55f);
+                    float maxReach = target.position.x + (camHalfWidth - 0.55f);
+                    smoothedPosition.x = Mathf.Clamp(smoothedPosition.x, minReach, maxReach);
+                }
                 smoothedPosition = ClampTargetToBounds(smoothedPosition);
             }
 
@@ -192,6 +197,17 @@ namespace CROW.CameraSystem
         {
             useBounds = false;
             secondaryTarget = null;
+        }
+
+        public void SetIntroCameraFocus(Vector3 worldPos)
+        {
+            introFocusActive = true;
+            introFocusWorldPos = worldPos;
+        }
+
+        public void ClearIntroCameraFocus()
+        {
+            introFocusActive = false;
         }
 
         public void PushZoomOverride(float orthoSize)

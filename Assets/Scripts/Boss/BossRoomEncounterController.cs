@@ -48,6 +48,7 @@ namespace CROW.Boss
         [Header("State")]
         [SerializeField] private bool encounterStarted = false;
         [SerializeField] private bool encounterCompleted = false;
+        [SerializeField] private bool playIntroOnRetry = false;
         private bool hasPlayedIntroOnce = false;
 
         public bool EncounterStarted => encounterStarted;
@@ -167,6 +168,11 @@ namespace CROW.Boss
         [ContextMenu("Force Start Encounter")]
         public void StartEncounter()
         {
+            StartEncounterInternal(playDropIntro: true);
+        }
+
+        private void StartEncounterInternal(bool playDropIntro)
+        {
             if (encounterStarted) return;
             encounterStarted = true;
             encounterCompleted = false;
@@ -203,20 +209,77 @@ namespace CROW.Boss
                 CameraFollow.Instance.Shake(0.3f, 0.2f);
             }
 
-            // 3. 중앙 구속 도크 클램프 해제 연출 및 보스 활성화
+            // 3. 중앙 구속 도크 클램프 해제 연출 및 보스 기동(초회 시 매달림->낙하 인트로, 재도전 시 즉시 기동)
             if (BossHangarAtmosphereController.Instance != null)
             {
                 BossHangarAtmosphereController.Instance.TriggerDockReleaseIntro();
             }
+
             if (boss != null)
             {
-                boss.ActivateBoss();
+                if (playDropIntro)
+                {
+                    SetPlayerInputBlocked(true);
+                    if (CameraFollow.Instance != null)
+                    {
+                        Vector3 bossFocus = new Vector3(boss.transform.position.x - 1.5f, 57.5f, 0f);
+                        CameraFollow.Instance.SetIntroCameraFocus(bossFocus);
+                    }
+
+                    boss.StartSuspendedDropIntro(
+                        onLandingImpact: () =>
+                        {
+                            if (CameraFollow.Instance != null)
+                            {
+                                CameraFollow.Instance.ClearIntroCameraFocus();
+                            }
+                        },
+                        onIntroComplete: () =>
+                        {
+                            SetPlayerInputBlocked(false);
+                        });
+                }
+                else
+                {
+                    if (CameraFollow.Instance != null)
+                    {
+                        CameraFollow.Instance.ClearIntroCameraFocus();
+                    }
+                    SetPlayerInputBlocked(false);
+                    boss.ActivateBoss();
+                }
             }
 
             Debug.Log("<color=#FF3333>==================================================</color>");
             Debug.Log("<color=#FF3333>★ [보스전 인카운터] 구형 시제품 보안 로봇 기동! ★</color>");
             Debug.Log("<color=#FF3333>★ 서쪽 방폭문 봉쇄 완료 / 격납고 전술 줌아웃(6.2) 활성화 ★</color>");
             Debug.Log("<color=#FF3333>==================================================</color>");
+        }
+
+        private static void SetPlayerInputBlocked(bool blocked)
+        {
+            var pm = Object.FindFirstObjectByType<PlayerMovement>();
+            if (pm == null) return;
+
+            pm.IsInputBlocked = blocked;
+            if (blocked)
+            {
+                var prb = pm.GetComponent<Rigidbody2D>();
+                if (prb != null) prb.linearVelocity = new Vector2(0f, Mathf.Min(prb.linearVelocity.y, 0f));
+            }
+
+            var pa = pm.GetComponent<PlayerAttack>();
+            if (pa != null) pa.IsInputBlocked = blocked;
+
+            var pd = pm.GetComponent<PlayerDodge>();
+            if (pd != null) pd.IsInputBlocked = blocked;
+
+            var pds = pm.GetComponent<PlayerSkill_DashSlash>();
+            if (pds != null)
+            {
+                pds.IsInputBlocked = blocked;
+                if (blocked) pds.CancelAiming();
+            }
         }
 
         private void HandleBossDied()
@@ -249,9 +312,12 @@ namespace CROW.Boss
 
             BindReferencesIfNeeded();
 
+            SetPlayerInputBlocked(false);
+
             // 1. 카메라 줌 및 바운드 초기화
             if (CameraFollow.Instance != null)
             {
+                CameraFollow.Instance.ClearIntroCameraFocus();
                 CameraFollow.Instance.ResetZoomImmediate();
                 CameraFollow.Instance.ClearBounds();
             }
@@ -289,7 +355,7 @@ namespace CROW.Boss
                     Rigidbody2D prb = pm.GetComponent<Rigidbody2D>();
                     if (prb != null) prb.linearVelocity = Vector2.zero;
                 }
-                StartEncounter();
+                StartEncounterInternal(playDropIntro: playIntroOnRetry);
                 if (CameraFollow.Instance != null)
                 {
                     CameraFollow.Instance.SnapToTarget();

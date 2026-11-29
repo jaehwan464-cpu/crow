@@ -56,6 +56,19 @@ namespace CROW.Boss
         [SerializeField] private bool isBossActive = false;
         public bool IsBossActive => isBossActive;
 
+        [Header("Prototype Drop Intro")]
+        [SerializeField] private bool enableSuspendedIntro = true;
+        private const float SuspendedDropHeight = 5.05f;
+        private const float CeilingCableAnchorY = 62.55f;
+
+        private bool isSuspendedDormant = false;
+        private bool isIntroSequence = false;
+        private float dormantSparkTimer = 0.8f;
+        private LineRenderer[] suspensionCables;
+        private Material suspensionCableMat;
+        private static readonly float[] CableShoulderOffsetX = { -0.86f, 0.86f };
+        public bool IsIntroPlaying => isIntroSequence;
+
         [Header("Child & Visual References")]
         public FrontShield frontShield;
         public Collider2D frontShieldCollider;
@@ -227,6 +240,11 @@ namespace CROW.Boss
             {
                 meleeHitbox.OnClash -= HandleMeleeClash;
             }
+        }
+
+        private void OnDestroy()
+        {
+            DestroySuspensionCables();
         }
 
         private void BindChildReferences()
@@ -436,7 +454,7 @@ namespace CROW.Boss
 
             if (visorEyeRenderer != null)
             {
-                visorEyeRenderer.color = isDown ? ColorVisorOffline : targetVisorColor;
+                visorEyeRenderer.color = (isDown || isSuspendedDormant) ? ColorVisorOffline : targetVisorColor;
             }
 
             UpdateCachedBaseColors();
@@ -455,7 +473,7 @@ namespace CROW.Boss
 
         private void UpdatePhaseVisualEffects()
         {
-            if (isDead) return;
+            if (isDead || isSuspendedDormant || isIntroSequence) return;
 
             // Phase 3 Down 상태: 바이저 소등(완전 암전) 및 흰색 냉각 증기
             if (isDown)
@@ -600,6 +618,18 @@ namespace CROW.Boss
 
             UpdatePhaseVisualEffects();
 
+            // 시제품 매달림 휴면(Suspended Dormant) 연출 유지 (미세 흔들림, 암전 바이저, 간헐 스파크)
+            if (isSuspendedDormant)
+            {
+                UpdateSuspendedDormantVisuals();
+                return;
+            }
+
+            if (isIntroSequence)
+            {
+                return;
+            }
+
             // 플레이어가 보스룸에 진입하기 전(인카운터 비활성)에는 AI 동작 및 타이머 정지 (완전 휴면)
             if (!isBossActive)
             {
@@ -711,19 +741,136 @@ namespace CROW.Boss
         }
 
         /// <summary>
-        /// 플레이어가 보스룸 트리거에 진입하여 인카운터가 시작될 때 호출되어 보스를 깨웁니다.
+        /// 플레이어가 보스룸 트리거에 진입하여 인카운터가 시작될 때 호출되어 보스를 즉시 깨웁니다 (재도전 등 스킵용).
         /// </summary>
         public void ActivateBoss()
         {
             if (isBossActive) return;
+
+            if (isSuspendedDormant || isIntroSequence)
+            {
+                if (activeActionRoutine != null)
+                {
+                    StopCoroutine(activeActionRoutine);
+                    activeActionRoutine = null;
+                }
+                isSuspendedDormant = false;
+                isIntroSequence = false;
+                SetSuspensionCablesActive(false);
+                SetBerserkPlatformsIgnored(false);
+                transform.position = spawnPosition;
+                if (rb != null)
+                {
+                    rb.bodyType = RigidbodyType2D.Dynamic;
+                    rb.gravityScale = DefaultBossGravityScale;
+                    rb.position = spawnPosition;
+                    rb.linearVelocity = Vector2.zero;
+                }
+                if (bodyCollider != null) bodyCollider.enabled = true;
+                if (hurtbox != null) hurtbox.gameObject.SetActive(true);
+            }
+
+            isActing = false;
             isBossActive = true;
             stanceTimer = 1.0f;
             patternsExecutedInCurrentStance = 0;
             attackCooldownTimer = 0.25f;
             verticalPursuitTimer = 0.5f;
             verticalDisparityTimer = 0f;
+            SetFacing(-1f);
             ApplyStanceState(currentStance, true);
+            ApplyPhaseVisuals(true);
+            UpdateLocomotionAnimation();
             Debug.Log("<color=#FF3333>[BossSecurityRobot] ★ 보스룸 진입 감지 -> 보스 AI 활성화(전투 개시)! ★</color>");
+        }
+
+        /// <summary>
+        /// 초회 조우 시 천장 케이블에 매달려 휴면 중이던 시제품이 기동·낙하·착지하며 전투를 시작합니다.
+        /// </summary>
+        public void StartSuspendedDropIntro(System.Action onLandingImpact = null, System.Action onIntroComplete = null)
+        {
+            if (!Application.isPlaying) return;
+
+            if (!enableSuspendedIntro)
+            {
+                ActivateBoss();
+                onLandingImpact?.Invoke();
+                onIntroComplete?.Invoke();
+                return;
+            }
+
+            if (isBossActive || isIntroSequence) return;
+
+            if (!isSuspendedDormant)
+            {
+                EnterSuspendedStandby();
+            }
+
+            if (activeActionRoutine != null)
+            {
+                StopCoroutine(activeActionRoutine);
+            }
+            activeActionRoutine = StartCoroutine(PlaySuspendedDropIntroRoutine(onLandingImpact, onIntroComplete));
+        }
+
+        /// <summary>
+        /// 보스를 천장 케이블에 매달린 무동력 휴면(Standby) 상태로 전환합니다.
+        /// </summary>
+        public void EnterSuspendedStandby()
+        {
+            if (!Application.isPlaying) return;
+
+            if (spawnPosition == Vector3.zero)
+            {
+                spawnPosition = transform.position.x > 50f ? transform.position : new Vector3(132f, 52.80f, 0f);
+            }
+
+            if (activeActionRoutine != null)
+            {
+                StopCoroutine(activeActionRoutine);
+                activeActionRoutine = null;
+            }
+
+            isBossActive = false;
+            isSuspendedDormant = true;
+            isIntroSequence = false;
+            isActing = false;
+            dormantSparkTimer = 0.7f;
+            SetFacing(-1f);
+
+            Vector3 hangPos = spawnPosition + Vector3.up * SuspendedDropHeight;
+            transform.position = hangPos;
+            transform.rotation = Quaternion.identity;
+
+            if (rb != null)
+            {
+                rb.bodyType = RigidbodyType2D.Kinematic;
+                rb.gravityScale = 0f;
+                rb.linearVelocity = Vector2.zero;
+                rb.position = hangPos;
+            }
+
+            if (bodyCollider != null) bodyCollider.enabled = false;
+            if (hurtbox != null) hurtbox.gameObject.SetActive(false);
+            if (frontShieldCollider != null) frontShieldCollider.enabled = false;
+
+            ApplyStanceState(Stance.MeleeBaton, true);
+            if (frontShieldCollider != null) frontShieldCollider.enabled = false;
+
+            // 무동력 시제품 암전 연출: 바이저 완전 소등 + 외장 톤 다운
+            if (bodyRenderer != null)
+            {
+                bodyRenderer.color = new Color(0.72f, 0.76f, 0.82f, 1f);
+            }
+            if (visorEyeRenderer != null)
+            {
+                visorEyeRenderer.color = ColorVisorOffline;
+            }
+
+            PlayBossAnim("Boss_Melee_Idle", true);
+            EnsureSuspensionCables();
+            SetSuspensionCablesActive(true);
+            UpdateSuspensionCablePositions(hangPos, 0f);
         }
 
         /// <summary>
@@ -734,6 +881,290 @@ namespace CROW.Boss
             isBossActive = false;
             MoveHorizontal(0f);
             CleanupActionStates();
+
+            if (enableSuspendedIntro && Application.isPlaying)
+            {
+                EnterSuspendedStandby();
+            }
+        }
+
+        private void UpdateSuspendedDormantVisuals()
+        {
+            float swayX = Mathf.Sin(Time.time * 1.35f) * 0.035f;
+            float swayY = Mathf.Sin(Time.time * 2.7f) * 0.02f;
+            Vector3 hangPos = spawnPosition + new Vector3(swayX, SuspendedDropHeight + swayY, 0f);
+            transform.position = hangPos;
+            if (rb != null) rb.position = hangPos;
+
+            if (visorEyeRenderer != null)
+            {
+                visorEyeRenderer.color = ColorVisorOffline;
+            }
+
+            UpdateSuspensionCablePositions(hangPos, 0f);
+
+            dormantSparkTimer -= Time.deltaTime;
+            if (dormantSparkTimer <= 0f)
+            {
+                dormantSparkTimer = Random.Range(1.3f, 2.5f);
+                float side = Random.value < 0.5f ? CableShoulderOffsetX[0] : CableShoulderOffsetX[1];
+                Vector2 sparkPos = (Vector2)hangPos + new Vector2(side, 3.35f);
+                Hitbox.SpawnSparkEffect(sparkPos, new Color(0.28f, 0.85f, 1f, 0.9f), 0.55f, 0.14f);
+            }
+        }
+
+        private IEnumerator PlaySuspendedDropIntroRoutine(System.Action onLandingImpact, System.Action onIntroComplete)
+        {
+            isSuspendedDormant = false;
+            isIntroSequence = true;
+            isActing = true;
+            isBossActive = false;
+
+            Vector3 baseHangPos = spawnPosition + Vector3.up * SuspendedDropHeight;
+            EnsureSuspensionCables();
+            SetSuspensionCablesActive(true);
+
+            // 1단계 (1.15초): 카메라 패닝 도착 후 전원 공급, 케이블 셔클 스파크 & 외눈 바이저 점등 플리커
+            float powerUpDuration = 1.15f;
+            float elapsed = 0f;
+            bool spark1Done = false;
+            bool spark2Done = false;
+            bool ignitedFull = false;
+
+            while (elapsed < powerUpDuration)
+            {
+                elapsed += Time.deltaTime;
+                float u = Mathf.Clamp01(elapsed / powerUpDuration);
+
+                // 구속 해제 직전 미세한 기체 진동
+                float jitterAmp = Mathf.Lerp(0.015f, 0.055f, u);
+                float jitterX = Mathf.Sin(elapsed * 55f) * jitterAmp;
+                float jitterY = Mathf.Cos(elapsed * 42f) * (jitterAmp * 0.5f);
+                Vector3 curPos = baseHangPos + new Vector3(jitterX, jitterY, 0f);
+                transform.position = curPos;
+                if (rb != null) rb.position = curPos;
+                UpdateSuspensionCablePositions(curPos, 0f);
+
+                if (bodyRenderer != null)
+                {
+                    bodyRenderer.color = Color.Lerp(new Color(0.72f, 0.76f, 0.82f, 1f), ColorBodyPhase1, u);
+                }
+
+                if (!spark1Done && elapsed >= 0.35f)
+                {
+                    spark1Done = true;
+                    Hitbox.SpawnSparkEffect((Vector2)curPos + new Vector2(CableShoulderOffsetX[0], 3.3f), new Color(0.3f, 0.92f, 1f, 1f), 0.9f, 0.18f);
+                    Hitbox.SpawnSparkEffect((Vector2)curPos + new Vector2(CableShoulderOffsetX[1], 3.3f), new Color(0.3f, 0.92f, 1f, 1f), 0.9f, 0.18f);
+                }
+
+                if (!spark2Done && elapsed >= 0.74f)
+                {
+                    spark2Done = true;
+                    Hitbox.SpawnSparkEffect((Vector2)curPos + new Vector2(CableShoulderOffsetX[0], 3.3f), new Color(1f, 0.75f, 0.25f, 1f), 1.05f, 0.20f);
+                    Hitbox.SpawnSparkEffect((Vector2)curPos + new Vector2(CableShoulderOffsetX[1], 3.3f), new Color(1f, 0.75f, 0.25f, 1f), 1.05f, 0.20f);
+                    if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.14f, 0.24f);
+                }
+
+                // 바이저 점등 리듬: 0.45~0.55s 점등1 -> 꺼짐 -> 0.70~0.80s 점등2 -> 0.92s 이후 완전 점등
+                if (visorEyeRenderer != null)
+                {
+                    bool eyeOn = (elapsed >= 0.45f && elapsed <= 0.55f)
+                        || (elapsed >= 0.70f && elapsed <= 0.80f)
+                        || (elapsed >= 0.92f);
+                    visorEyeRenderer.color = eyeOn ? ColorVisorPhase1 : ColorVisorOffline;
+                }
+
+                if (!ignitedFull && elapsed >= 0.92f)
+                {
+                    ignitedFull = true;
+                    Hitbox.SpawnSparkEffect(GetCenterPosition() + new Vector2(facingDirection * 0.3f, 0.8f), ColorVisorPhase1, 0.95f, 0.16f);
+                }
+
+                yield return null;
+            }
+
+            // 2단계: 상단 케이블 절단 스파크 & 발판을 뚫고 내려오는 중량감 있는 자유 낙하
+            Vector2 detachLeft = (Vector2)transform.position + new Vector2(CableShoulderOffsetX[0], 3.35f);
+            Vector2 detachRight = (Vector2)transform.position + new Vector2(CableShoulderOffsetX[1], 3.35f);
+            Hitbox.SpawnSparkEffect(detachLeft, new Color(0.55f, 0.95f, 1f, 1f), 1.25f, 0.22f);
+            Hitbox.SpawnSparkEffect(detachRight, new Color(0.55f, 0.95f, 1f, 1f), 1.25f, 0.22f);
+            if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.18f, 0.14f);
+
+            if (rb != null)
+            {
+                rb.bodyType = RigidbodyType2D.Dynamic;
+                rb.gravityScale = DefaultBossGravityScale;
+                rb.linearVelocity = new Vector2(0f, -3.5f);
+            }
+
+            if (bodyCollider != null) bodyCollider.enabled = true;
+            SetBerserkPlatformsIgnored(true);
+            EnsurePlayerCollisionIgnored();
+            PlayBossAnim(GetFallAnimName(), true);
+
+            float fallElapsed = 0f;
+            float maxFallTime = 1.4f;
+            while (transform.position.y > spawnPosition.y + 0.04f && fallElapsed < maxFallTime)
+            {
+                fallElapsed += Time.deltaTime;
+                if (rb != null)
+                {
+                    rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+                }
+                Vector3 cur = transform.position;
+                cur.x = spawnPosition.x;
+                transform.position = cur;
+
+                // 절단된 상단 케이블이 천장으로 빠르게 말려 올라가며 사라짐
+                float retractU = Mathf.Clamp01(fallElapsed / 0.24f);
+                if (retractU < 1f)
+                {
+                    UpdateSuspensionCablePositions(baseHangPos, retractU);
+                }
+                else
+                {
+                    SetSuspensionCablesActive(false);
+                }
+
+                yield return null;
+            }
+
+            SetSuspensionCablesActive(false);
+
+            // 3단계: 바닥 강타 착지 (육중한 카메라 셰이크 + 금속 파편 + 스팀 분출)
+            transform.position = spawnPosition;
+            transform.rotation = Quaternion.identity;
+            if (rb != null)
+            {
+                rb.position = spawnPosition;
+                rb.linearVelocity = Vector2.zero;
+            }
+            SetBerserkPlatformsIgnored(false);
+
+            if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.42f, 0.26f);
+
+            Vector2 footLeft = (Vector2)spawnPosition + new Vector2(-0.75f, 0.15f);
+            Vector2 footRight = (Vector2)spawnPosition + new Vector2(0.75f, 0.15f);
+            Hitbox.SpawnSparkEffect(footLeft, new Color(0.28f, 0.90f, 1f, 1f), 1.45f, 0.24f);
+            Hitbox.SpawnSparkEffect(footRight, new Color(1f, 0.72f, 0.22f, 1f), 1.45f, 0.24f);
+            SpawnSteamSmokePuff((Vector2)spawnPosition + new Vector2(-0.4f, 0.35f));
+            SpawnSteamSmokePuff((Vector2)spawnPosition + new Vector2(0.4f, 0.35f));
+
+            for (int i = 0; i < 6; i++)
+            {
+                Color c = (i % 2 == 0) ? new Color(0.32f, 0.85f, 1f, 1f) : new Color(0.35f, 0.38f, 0.44f, 1f);
+                Vector2 vel = new Vector2(Random.Range(-5.2f, 5.2f), Random.Range(2.4f, 6.2f));
+                SpawnPhysicsShard((Vector2)spawnPosition + Vector2.up * 0.25f, c, vel, Random.Range(0.14f, 0.26f), 0.75f);
+            }
+
+            PlayBossAnim("Boss_GroundSlamShockwave", true);
+            onLandingImpact?.Invoke();
+            yield return WaitCache.ForSeconds(0.28f);
+
+            // 4단계: 플레이어를 향해 정면 방패·진압봉 전개 후 전투 개시
+            SetFacing(-1f);
+            ApplyStanceState(Stance.MeleeBaton, false);
+            PlayBossAnim("Boss_Melee_Idle", true);
+            ApplyPhaseVisuals(true);
+
+            yield return WaitCache.ForSeconds(0.42f);
+
+            if (hurtbox != null) hurtbox.gameObject.SetActive(true);
+            if (frontShieldCollider != null) frontShieldCollider.enabled = true;
+
+            isIntroSequence = false;
+            isActing = false;
+            isBossActive = true;
+            stanceTimer = 1.6f;
+            patternsExecutedInCurrentStance = 0;
+            attackCooldownTimer = 0.28f;
+            verticalPursuitTimer = 0.4f;
+            verticalDisparityTimer = 0f;
+            activeActionRoutine = null;
+
+            onIntroComplete?.Invoke();
+            Debug.Log("<color=#33CCFF>[BossSecurityRobot] ★ 시제품 보스 낙하 기동 인트로 완료 -> 전투 개시! ★</color>");
+        }
+
+        private void EnsureSuspensionCables()
+        {
+            if (suspensionCables != null) return;
+
+            if (suspensionCableMat == null)
+            {
+                Shader sh = Shader.Find("Sprites/Default");
+                if (sh == null) sh = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
+                suspensionCableMat = new Material(sh != null ? sh : Shader.Find("Hidden/Internal-Colored"));
+            }
+
+            suspensionCables = new LineRenderer[2];
+            for (int i = 0; i < 2; i++)
+            {
+                GameObject cableObj = new GameObject($"Boss_SuspensionCable_{i}");
+                LineRenderer lr = cableObj.AddComponent<LineRenderer>();
+                lr.material = suspensionCableMat;
+                lr.positionCount = 2;
+                lr.startWidth = 0.095f;
+                lr.endWidth = 0.095f;
+                lr.startColor = new Color(0.18f, 0.22f, 0.28f, 0.96f);
+                lr.endColor = new Color(0.36f, 0.44f, 0.54f, 0.98f);
+                lr.useWorldSpace = true;
+                lr.sortingOrder = 14;
+                lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                lr.receiveShadows = false;
+                suspensionCables[i] = lr;
+            }
+        }
+
+        private void UpdateSuspensionCablePositions(Vector3 bossWorldPos, float retractProgress)
+        {
+            if (suspensionCables == null) return;
+
+            float topY = CeilingCableAnchorY;
+            float attachY = bossWorldPos.y + 3.25f;
+            float currentBottomY = Mathf.Lerp(attachY, topY - 0.15f, Mathf.Clamp01(retractProgress));
+
+            for (int i = 0; i < suspensionCables.Length && i < CableShoulderOffsetX.Length; i++)
+            {
+                LineRenderer lr = suspensionCables[i];
+                if (lr == null) continue;
+                float topX = spawnPosition.x + CableShoulderOffsetX[i];
+                float botX = Mathf.Lerp(bossWorldPos.x + CableShoulderOffsetX[i], topX, Mathf.Clamp01(retractProgress));
+                lr.SetPosition(0, new Vector3(topX, topY, -0.04f));
+                lr.SetPosition(1, new Vector3(botX, currentBottomY, -0.04f));
+            }
+        }
+
+        private void SetSuspensionCablesActive(bool active)
+        {
+            if (suspensionCables == null) return;
+            for (int i = 0; i < suspensionCables.Length; i++)
+            {
+                if (suspensionCables[i] != null)
+                {
+                    suspensionCables[i].gameObject.SetActive(active);
+                }
+            }
+        }
+
+        private void DestroySuspensionCables()
+        {
+            if (suspensionCables != null)
+            {
+                for (int i = 0; i < suspensionCables.Length; i++)
+                {
+                    if (suspensionCables[i] != null)
+                    {
+                        Destroy(suspensionCables[i].gameObject);
+                    }
+                }
+                suspensionCables = null;
+            }
+            if (suspensionCableMat != null)
+            {
+                Destroy(suspensionCableMat);
+                suspensionCableMat = null;
+            }
         }
 
         public void SwitchStance(Stance newStance)
@@ -2914,6 +3345,9 @@ namespace CROW.Boss
             StopAllCoroutines();
             activeActionRoutine = null;
             invulnerabilityRoutine = null;
+            isSuspendedDormant = false;
+            isIntroSequence = false;
+            SetSuspensionCablesActive(false);
 
             for (int i = spawnedRuntimeEffects.Count - 1; i >= 0; i--)
             {
@@ -2958,6 +3392,8 @@ namespace CROW.Boss
 
             if (rb != null)
             {
+                rb.bodyType = RigidbodyType2D.Dynamic;
+                rb.gravityScale = DefaultBossGravityScale;
                 rb.simulated = true;
                 rb.position = spawnPosition;
                 rb.linearVelocity = Vector2.zero;
