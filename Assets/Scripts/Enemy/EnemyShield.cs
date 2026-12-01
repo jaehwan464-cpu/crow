@@ -632,6 +632,14 @@ namespace CROW.Enemy
             BreakGuard(dashSlashGuardBreakDuration);
         }
 
+        public override bool WillDieFromDashSlash(Vector2 attackerOrigin, Vector2 dashDir, bool ignoresGuard)
+        {
+            if (IsDead) return false;
+            if (isGuardBroken || CurrentState == EnemyState.Groggy) return true;
+            if (ignoresGuard) return true;
+            return !IsAttackInFrontShieldArc(attackerOrigin, dashDir);
+        }
+
         public override void TakeDamage(HitInfo hitInfo)
         {
             if (IsDead) return;

@@ -9,6 +9,7 @@ namespace CROW.Player
         public int EntityId;
         public Vector2 Position;
         public bool IsOnAimLine;
+        public bool WillDieOnCast;
     }
 
     public class DashSlashIndicator : MonoBehaviour
@@ -17,7 +18,10 @@ namespace CROW.Player
         {
             public GameObject Root;
             public SpriteRenderer Renderer;
+            public SpriteRenderer KillMarkRenderer;
         }
+
+        private static Sprite s_KatanaCutLineSprite;
 
         private LineRenderer rangeCircleRenderer;
         private LineRenderer aimLineRenderer;
@@ -159,7 +163,89 @@ namespace CROW.Player
             sr.sharedMaterial = spriteMaterial;
             sr.sortingOrder = 58;
             sr.color = currentAccentColor;
+
+            EnsureKillMarkRenderer(obj);
             obj.SetActive(false);
+        }
+
+        private SpriteRenderer EnsureKillMarkRenderer(GameObject bracketObj)
+        {
+            Transform legacy = bracketObj.transform.Find("KillCrossMark");
+            if (legacy != null) Destroy(legacy.gameObject);
+
+            Transform existing = bracketObj.transform.Find("KillCutLine");
+            GameObject markObj = existing != null ? existing.gameObject : new GameObject("KillCutLine");
+            if (markObj.transform.parent != bracketObj.transform)
+            {
+                markObj.transform.SetParent(bracketObj.transform, false);
+            }
+            markObj.transform.localPosition = new Vector3(0f, 0f, -0.02f);
+            markObj.transform.localRotation = Quaternion.identity;
+            markObj.transform.localScale = Vector3.one;
+
+            SpriteRenderer markSr = markObj.GetComponent<SpriteRenderer>();
+            if (markSr == null) markSr = markObj.AddComponent<SpriteRenderer>();
+            markSr.sprite = GetOrCreateKatanaCutLineSprite();
+            markSr.sharedMaterial = spriteMaterial;
+            markSr.sortingOrder = 61;
+            markSr.color = Color.white;
+            markSr.enabled = false;
+            return markSr;
+        }
+
+        private static Sprite GetOrCreateKatanaCutLineSprite()
+        {
+            if (s_KatanaCutLineSprite != null) return s_KatanaCutLineSprite;
+
+            const int Width = 56;
+            const int Height = 14;
+            Texture2D tex = new Texture2D(Width, Height, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Point;
+            tex.wrapMode = TextureWrapMode.Clamp;
+
+            Color32 clear = new Color32(0, 0, 0, 0);
+            Color32 shadow = new Color32(22, 2, 10, 200);
+            Color32 crimson = new Color32(255, 28, 52, 255);
+            Color32 hotCore = new Color32(255, 238, 242, 255);
+            Color32[] pixels = new Color32[Width * Height];
+            for (int i = 0; i < pixels.Length; i++) pixels[i] = clear;
+
+            float cy = (Height - 1) * 0.5f;
+            float cx = (Width - 1) * 0.5f;
+
+            for (int y = 0; y < Height; y++)
+            {
+                for (int x = 0; x < Width; x++)
+                {
+                    float nx = Mathf.Abs(x - cx) / (Width * 0.5f); // 0 at center, 1 at tips
+                    float dy = Mathf.Abs(y - cy);
+                    float dx = Mathf.Abs(x - cx);
+
+                    // Crisp katana pinpoint glint at exact center
+                    bool isCenterGlint = (dx <= 0.6f && dy <= 4.2f) || (dx <= 1.5f && dy <= 2.2f);
+
+                    float bladeHalfThickness = Mathf.Lerp(1.35f, 0.28f, Mathf.Pow(nx, 0.85f));
+                    float coreHalfThickness = Mathf.Lerp(0.75f, 0.0f, Mathf.Clamp01(nx / 0.78f));
+
+                    if (dy <= bladeHalfThickness + 1.0f || (dx <= 1.6f && dy <= 5.0f))
+                    {
+                        pixels[y * Width + x] = shadow;
+                    }
+                    if (dy <= bladeHalfThickness || isCenterGlint)
+                    {
+                        pixels[y * Width + x] = crimson;
+                    }
+                    if ((nx < 0.78f && dy <= coreHalfThickness) || (dx <= 0.6f && dy <= 2.6f))
+                    {
+                        pixels[y * Width + x] = hotCore;
+                    }
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            s_KatanaCutLineSprite = Sprite.Create(tex, new Rect(0, 0, Width, Height), new Vector2(0.5f, 0.5f), 34f);
+            return s_KatanaCutLineSprite;
         }
 
         private LockBracketSlot GetOrCreateBracketSlot(int index)
@@ -176,7 +262,8 @@ namespace CROW.Player
                 bracketPool.Add(new LockBracketSlot
                 {
                     Root = obj,
-                    Renderer = obj.GetComponent<SpriteRenderer>()
+                    Renderer = obj.GetComponent<SpriteRenderer>(),
+                    KillMarkRenderer = EnsureKillMarkRenderer(obj)
                 });
             }
 
@@ -185,6 +272,10 @@ namespace CROW.Player
             {
                 if (bracketSprite != null) slot.Renderer.sprite = bracketSprite;
                 slot.Renderer.sharedMaterial = spriteMaterial;
+            }
+            if (slot.KillMarkRenderer == null && slot.Root != null)
+            {
+                slot.KillMarkRenderer = EnsureKillMarkRenderer(slot.Root);
             }
             return slot;
         }
@@ -305,10 +396,18 @@ namespace CROW.Player
             }
 
             // 3. Cyborg Enemy Lock-On Brackets for ALL enemies within DashSlash range
+            //    + Katana Bisect Cut Line for enemies that WILL DIE on cast
             currAimLockedIds.Clear();
             int targetCount = lockTargets != null ? lockTargets.Count : 0;
             float dt = Time.unscaledDeltaTime;
             float now = Time.unscaledTime;
+            Color killCrimson = new Color(1.0f, 0.12f, 0.22f, 1.0f);
+            Vector2 aimDelta = targetPos - playerCenter;
+            float aimAngleDeg = aimDelta.sqrMagnitude > 0.0001f
+                ? Mathf.Atan2(aimDelta.y, aimDelta.x) * Mathf.Rad2Deg
+                : 0f;
+            float bisectTiltDeg = (aimDelta.x < 0f) ? 20f : -20f;
+            float cutLineAngleDeg = aimAngleDeg + bisectTiltDeg;
 
             for (int i = 0; i < targetCount; i++)
             {
@@ -335,15 +434,44 @@ namespace CROW.Player
                     aimSnapTimers[t.EntityId] = snapTimer;
 
                     float snapT = snapTimer / 0.14f;
-                    float pulse = 1.0f + 0.06f * Mathf.Sin(now * 16f);
-                    float scale = Mathf.Lerp(1.18f, 1.56f, snapT) * pulse;
-                    slot.Root.transform.localScale = new Vector3(scale, scale, 1f);
-                    slot.Root.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Sin(now * 4f) * 8f);
 
-                    Color bracketCol = Color.Lerp(visorAccentColor, Color.white, 0.25f + snapT * 0.45f);
-                    bracketCol.a = 0.98f;
-                    slot.Renderer.color = bracketCol;
-                    slot.Renderer.sortingOrder = 59;
+                    if (t.WillDieOnCast)
+                    {
+                        float killPulse = 1.0f + 0.03f * Mathf.Sin(now * 18f);
+                        float scale = Mathf.Lerp(1.06f, 1.32f, snapT) * killPulse;
+                        slot.Root.transform.localScale = new Vector3(scale, scale, 1f);
+                        slot.Root.transform.rotation = Quaternion.identity;
+
+                        Color bracketCol = Color.Lerp(killCrimson, Color.white, snapT * 0.35f);
+                        bracketCol.a = 0.96f;
+                        slot.Renderer.color = bracketCol;
+                        slot.Renderer.sortingOrder = 60;
+
+                        if (slot.KillMarkRenderer != null)
+                        {
+                            slot.KillMarkRenderer.enabled = true;
+                            float gleam = 0.88f + 0.12f * Mathf.Sin(now * 22f);
+                            slot.KillMarkRenderer.color = new Color(1f, gleam, gleam, 1f);
+                            float lenScale = Mathf.Lerp(1.0f, 1.24f, snapT);
+                            float thinScale = Mathf.Lerp(0.95f, 1.15f, snapT);
+                            slot.KillMarkRenderer.transform.localScale = new Vector3(lenScale, thinScale, 1f);
+                            slot.KillMarkRenderer.transform.rotation = Quaternion.Euler(0f, 0f, cutLineAngleDeg);
+                        }
+                    }
+                    else
+                    {
+                        float pulse = 1.0f + 0.06f * Mathf.Sin(now * 16f);
+                        float scale = Mathf.Lerp(1.16f, 1.48f, snapT) * pulse;
+                        slot.Root.transform.localScale = new Vector3(scale, scale, 1f);
+                        slot.Root.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Sin(now * 4f) * 8f);
+
+                        Color bracketCol = Color.Lerp(visorAccentColor, Color.white, 0.25f + snapT * 0.45f);
+                        bracketCol.a = 0.96f;
+                        slot.Renderer.color = bracketCol;
+                        slot.Renderer.sortingOrder = 59;
+
+                        if (slot.KillMarkRenderer != null) slot.KillMarkRenderer.enabled = false;
+                    }
                 }
                 else
                 {
@@ -353,9 +481,11 @@ namespace CROW.Player
                     slot.Root.transform.rotation = Quaternion.identity;
 
                     Color bracketCol = visorAccentColor;
-                    bracketCol.a = 0.82f;
+                    bracketCol.a = 0.80f;
                     slot.Renderer.color = bracketCol;
                     slot.Renderer.sortingOrder = 58;
+
+                    if (slot.KillMarkRenderer != null) slot.KillMarkRenderer.enabled = false;
                 }
             }
 
@@ -394,7 +524,8 @@ namespace CROW.Player
                 {
                     EntityId = 0,
                     Position = targetEnemyPos,
-                    IsOnAimLine = true
+                    IsOnAimLine = true,
+                    WillDieOnCast = true
                 });
             }
             UpdateAimTargets(playerCenter, targetPos, maxRange, hasTarget, singleTargetScratch, visorAccentColor);

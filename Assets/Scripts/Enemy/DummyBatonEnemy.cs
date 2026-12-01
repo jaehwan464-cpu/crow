@@ -429,6 +429,12 @@ namespace CROW.Enemy
             SetState(EnemyState.Groggy);
         }
 
+        public override bool WillDieFromDashSlash(Vector2 attackerOrigin, Vector2 dashDir, bool ignoresGuard)
+        {
+            if (IsDead) return false;
+            return ignoresGuard || groggyTimer > 0f || currentGuardCount <= 0;
+        }
+
         public override void TakeDamage(HitInfo hitInfo)
         {
             if (IsDead) return;

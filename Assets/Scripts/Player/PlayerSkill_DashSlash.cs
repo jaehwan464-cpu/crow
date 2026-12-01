@@ -83,7 +83,7 @@ namespace CROW.Player
         private static readonly List<RaycastHit2D> s_EnemyAimHitList = new List<RaycastHit2D>(16);
         private static readonly List<Collider2D> s_RangeOverlapColliders = new List<Collider2D>(24);
         private static readonly List<DashLockTarget> s_LockTargets = new List<DashLockTarget>(24);
-        private static readonly HashSet<IDamageable> s_AimedEntities = new HashSet<IDamageable>();
+        private static readonly Dictionary<IDamageable, float> s_AimedEntityDistances = new Dictionary<IDamageable, float>(16);
         private static readonly HashSet<IDamageable> s_RangeLockEntities = new HashSet<IDamageable>();
         private static readonly RaycastHit2D[] s_GroundAimHits = new RaycastHit2D[16];
         private static readonly RaycastHit2D[] s_GroundRayHits = new RaycastHit2D[16];
@@ -239,8 +239,8 @@ namespace CROW.Player
                     ? (closestSolidObstacle.normal.y > 0.7f ? Mathf.Min(maxRange, closestSolidObstacle.distance + 0.6f) : closestSolidObstacle.distance)
                     : maxRange;
 
-                // 2. Real-time trajectory scan for ALL enemies along aim line + ALL enemies inside DashSlash circular range
-                bool hasTarget = CollectLockTargets(playerCenter, aimDir, maxScanDist, out float distToTarget);
+                // 2. Real-time trajectory scan for ALL enemies along aim line up to solid obstacle
+                bool hasTarget = ScanAimPathEntities(playerCenter, aimDir, maxScanDist, out float distToTarget);
 
                 // 3. Dash distance calculation: if locked on enemy, guarantee dash cuts through the target
                 float dashDistance;
@@ -252,6 +252,9 @@ namespace CROW.Player
                 {
                     dashDistance = Mathf.Clamp(currentDistance, 0.4f, maxRange);
                 }
+
+                // 4. Populate range lock brackets AND exact lethal-kill cross marks for enemies that will die on cast
+                BuildRangeAndKillTargets(playerCenter, playerFeet, aimDir, aimAngle, dashDistance);
 
                 Vector2 indicatorTargetPos = playerCenter + aimDir * (hitSolidObstacle ? Mathf.Min(dashDistance, closestSolidObstacle.distance) : dashDistance);
                 Vector2 targetPos = playerCenter + aimDir * dashDistance;
@@ -338,10 +341,12 @@ namespace CROW.Player
             if (dashIndicator != null)
             {
                 Color visorAccent = playerVisualFeedback != null ? playerVisualFeedback.ActiveAccentColor : new Color(0.15f, 0.90f, 1f, 1f);
-                bool hasAny = CollectLockTargets(playerCenter, dir, maxRange, out _);
+                float dirAngle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
+                bool hasAny = ScanAimPathEntities(playerCenter, dir, maxRange, out _);
+                BuildRangeAndKillTargets(playerCenter, (Vector2)transform.position, dir, dirAngle, dist);
                 if (lockedOn && s_LockTargets.Count == 0)
                 {
-                    s_LockTargets.Add(new DashLockTarget { EntityId = 0, Position = targetEnemyPos, IsOnAimLine = true });
+                    s_LockTargets.Add(new DashLockTarget { EntityId = 0, Position = targetEnemyPos, IsOnAimLine = true, WillDieOnCast = true });
                 }
                 dashIndicator.SetVisible(true);
                 dashIndicator.UpdateAimTargets(playerCenter, clampedAim, maxRange, lockedOn || hasAny, s_LockTargets, visorAccent);
@@ -563,7 +568,7 @@ namespace CROW.Player
             return hitSolidWall;
         }
 
-        private bool CollectLockTargets(Vector2 playerCenter, Vector2 aimDir, float maxScanDist, out float closestAimDist)
+        private bool ScanAimPathEntities(Vector2 playerCenter, Vector2 aimDir, float maxScanDist, out float closestAimDist)
         {
             closestAimDist = float.MaxValue;
             bool hasAimTarget = false;
@@ -574,7 +579,7 @@ namespace CROW.Player
             enemyFilter.useTriggers = true;
 
             s_EnemyAimHitList.Clear();
-            s_AimedEntities.Clear();
+            s_AimedEntityDistances.Clear();
             int aimCount = Physics2D.BoxCast(playerCenter, new Vector2(0.7f, 1.25f), 0f, aimDir, enemyFilter, s_EnemyAimHitList, maxScanDist);
             for (int i = 0; i < aimCount; i++)
             {
@@ -584,14 +589,53 @@ namespace CROW.Player
                 IDamageable dmg = col.GetComponentInParent<IDamageable>();
                 if (dmg != null && !dmg.IsDead && StageSectorManager.IsPositionUnlocked(col.bounds.center))
                 {
-                    s_AimedEntities.Add(dmg);
-                    if (!hasAimTarget || s_EnemyAimHitList[i].distance < closestAimDist)
+                    float d = s_EnemyAimHitList[i].distance;
+                    if (!s_AimedEntityDistances.TryGetValue(dmg, out float prevD) || d < prevD)
+                    {
+                        s_AimedEntityDistances[dmg] = d;
+                    }
+                    if (!hasAimTarget || d < closestAimDist)
                     {
                         hasAimTarget = true;
-                        closestAimDist = s_EnemyAimHitList[i].distance;
+                        closestAimDist = d;
                     }
                 }
             }
+
+            return hasAimTarget;
+        }
+
+        private void BuildRangeAndKillTargets(Vector2 playerCenter, Vector2 playerFeet, Vector2 aimDir, float aimAngle, float dashDistance)
+        {
+            bool isOverloaded = playerOverload != null && playerOverload.IsOverloaded;
+            bool hitSolidWall = DetectSolidWall(playerCenter, playerFeet, aimAngle, aimDir, dashDistance, out RaycastHit2D closestSolidWall);
+            RaycastHit2D closestShieldHit = default;
+            FrontShield blockedShield = null;
+            bool hitFrontShield = !isOverloaded && DetectFrontShield(playerCenter, aimAngle, aimDir, dashDistance, out closestShieldHit, out blockedShield);
+            bool blockedByFrontShield = hitFrontShield && (!hitSolidWall || closestShieldHit.distance <= closestSolidWall.distance);
+
+            float lethalSliceDist = dashDistance;
+            IDamageable ignoredShieldOwner = null;
+            if (blockedByFrontShield)
+            {
+                lethalSliceDist = Mathf.Max(0f, closestShieldHit.distance - 0.12f);
+                if (blockedShield != null)
+                {
+                    if (blockedShield.OwnerBoss != null) ignoredShieldOwner = blockedShield.OwnerBoss;
+                    else if (blockedShield.OwnerShield != null) ignoredShieldOwner = blockedShield.OwnerShield;
+                }
+            }
+            else if (hitSolidWall)
+            {
+                lethalSliceDist = closestSolidWall.normal.y > 0.7f
+                    ? Mathf.Min(dashDistance, closestSolidWall.distance + 0.6f)
+                    : closestSolidWall.distance;
+            }
+
+            ContactFilter2D enemyFilter = new ContactFilter2D();
+            enemyFilter.SetLayerMask(EnemyLayer);
+            enemyFilter.useLayerMask = true;
+            enemyFilter.useTriggers = true;
 
             s_RangeOverlapColliders.Clear();
             s_RangeLockEntities.Clear();
@@ -616,16 +660,29 @@ namespace CROW.Player
                 if (!StageSectorManager.IsPositionUnlocked(pos)) continue;
                 if (!s_RangeLockEntities.Add(dmg)) continue;
 
+                bool isOnAimLine = s_AimedEntityDistances.TryGetValue(dmg, out float aimHitDist);
+                bool willDieOnCast = isOnAimLine
+                    && aimHitDist <= lethalSliceDist + 0.05f
+                    && dmg != ignoredShieldOwner
+                    && WillEntityDieFromDashSlash(dmg, playerCenter, aimDir, isOverloaded);
+
                 int entityId = dmgComp != null ? dmgComp.gameObject.GetInstanceID() : col.gameObject.GetInstanceID();
                 s_LockTargets.Add(new DashLockTarget
                 {
                     EntityId = entityId,
                     Position = pos,
-                    IsOnAimLine = s_AimedEntities.Contains(dmg)
+                    IsOnAimLine = isOnAimLine,
+                    WillDieOnCast = willDieOnCast
                 });
             }
+        }
 
-            return hasAimTarget;
+        private static bool WillEntityDieFromDashSlash(IDamageable dmg, Vector2 playerCenter, Vector2 aimDir, bool isOverloaded)
+        {
+            if (dmg == null || dmg.IsDead) return false;
+            if (dmg is EnemyBase enemy) return enemy.WillDieFromDashSlash(playerCenter, aimDir, isOverloaded);
+            if (dmg is CROW.Boss.BossSecurityRobot boss) return boss.WillDieFromDashSlash();
+            return true;
         }
 
         private static void EvaluateSolidHits(

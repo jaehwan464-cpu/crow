@@ -23,8 +23,8 @@ namespace CROW.Boss
         public static event System.Action<Vector2> OnBossGroundSlamGlobal;
 
         [Header("Health & Hit-Count Settings")]
-        public int maxHP = 6;
-        public int currentHP = 6;
+        public int maxHP = 8;
+        public int currentHP = 8;
         [SerializeField] private float hitInvulnerabilityDuration = 1.35f; // 피격 무적 시간 (1.35초, 연속 다단히트 방지)
         private bool isInvulnerable = false; // 피격 무적 (빨간색 점멸)
         public bool isShieldBroken = false;  // 체력 4 이하 시 true
@@ -38,8 +38,8 @@ namespace CROW.Boss
         private int patternsExecutedInCurrentStance = 0;
 
         [Header("Arena & Movement Settings")]
-        [SerializeField] private float moveSpeed = 7.8f;
-        [SerializeField] private float phase2SpeedMultiplier = 1.35f;
+        [SerializeField] private float moveSpeed = 9.2f;
+        [SerializeField] private float phase2SpeedMultiplier = 1.42f;
         [SerializeField] private float aggroRange = 55.0f;
         [SerializeField] private float shieldArcHalfAngleDeg = 45f; // 정면 90도(±45도) 커버
         [SerializeField] private float arenaMinX = 103.0f;
@@ -158,6 +158,7 @@ namespace CROW.Boss
         public bool IsDown => isDown;
         public bool IsActing => isActing;
         public float FacingDirection => facingDirection;
+        public bool WillDieFromDashSlash() => !isDead && isDown;
 
         /// <summary>
         /// 정면 방패 가드가 현재 활성화되어 있는지 여부 (HP 6~5 근접 태세일 때만 true)
@@ -200,9 +201,10 @@ namespace CROW.Boss
             CacheRenderers();
             EnsurePlayerCollisionIgnored();
 
-            // 인스펙터 직렬화 구버전 수치가 남아 있더라도 상향된 속도/무적 시간 보장
-            if (moveSpeed < 7.8f) moveSpeed = 7.8f;
-            if (phase2SpeedMultiplier < 1.35f) phase2SpeedMultiplier = 1.35f;
+            // 인스펙터 직렬화 구버전 수치가 남아 있더라도 상향된 체력/속도/무적 시간 보장
+            if (maxHP < 8) maxHP = 8;
+            if (moveSpeed < 9.2f) moveSpeed = 9.2f;
+            if (phase2SpeedMultiplier < 1.42f) phase2SpeedMultiplier = 1.42f;
             if (stanceSwitchInterval > 2.6f) stanceSwitchInterval = 2.6f;
             if (verticalPursuitCooldown > 0.65f) verticalPursuitCooldown = 0.65f;
             if (hitInvulnerabilityDuration < 1.35f) hitInvulnerabilityDuration = 1.35f;
@@ -405,7 +407,7 @@ namespace CROW.Boss
         }
 
         /// <summary>
-        /// 남은 체력에 따른 보스 외형 단계 (Phase 1: HP 6~5, Phase 2: HP 4~2, Phase 3: HP 1)
+        /// 남은 체력에 따른 보스 외형 단계 (Phase 1: HP 8~5, Phase 2: HP 4~2, Phase 3: HP 1)
         /// </summary>
         public int CurrentVisualPhase
         {
@@ -1075,10 +1077,10 @@ namespace CROW.Boss
             isIntroSequence = false;
             isActing = false;
             isBossActive = true;
-            stanceTimer = 1.6f;
+            stanceTimer = 1.4f;
             patternsExecutedInCurrentStance = 0;
-            attackCooldownTimer = 0.28f;
-            verticalPursuitTimer = 0.4f;
+            attackCooldownTimer = 0.10f;
+            verticalPursuitTimer = 0.20f;
             verticalDisparityTimer = 0f;
             activeActionRoutine = null;
 
@@ -1268,6 +1270,7 @@ namespace CROW.Boss
             float timeToPeak = vy / g;
 
             float targetX = playerTransform != null ? playerTransform.position.x : transform.position.x;
+            targetX = ClampJumpTargetX(targetX);
             float deltaX = targetX - transform.position.x;
             float vx = Mathf.Clamp(deltaX / Mathf.Max(0.18f, timeToPeak * 0.9f), -18.5f, 18.5f);
 
@@ -1284,6 +1287,7 @@ namespace CROW.Boss
             while (leapTimeout > 0f)
             {
                 leapTimeout -= Time.deltaTime;
+                ClampAirborneWallVelocity();
                 if (rb != null && rb.linearVelocity.y <= 0.15f && IsGrounded())
                 {
                     break;
@@ -1321,6 +1325,7 @@ namespace CROW.Boss
             DropThroughCurrentPlatform(0.5f);
 
             float targetX = playerTransform != null ? playerTransform.position.x : transform.position.x;
+            targetX = ClampJumpTargetX(targetX);
             float deltaX = targetX - transform.position.x;
             float vx = Mathf.Clamp(deltaX * 2.2f, -14.0f, 14.0f);
 
@@ -1335,6 +1340,7 @@ namespace CROW.Boss
             while (slamTimeout > 0f)
             {
                 slamTimeout -= Time.deltaTime;
+                ClampAirborneWallVelocity();
                 if (rb != null && rb.linearVelocity.y >= -0.5f && IsGrounded())
                 {
                     break;
@@ -1353,15 +1359,42 @@ namespace CROW.Boss
             activeActionRoutine = null;
         }
 
-        public bool IsGrounded()
+        private float GetFootCheckWidth()
+        {
+            return bodyCollider != null ? Mathf.Max(0.9f, bodyCollider.bounds.size.x - 0.12f) : 2.18f;
+        }
+
+        private float ClampJumpTargetX(float targetX)
+        {
+            return Mathf.Clamp(targetX, arenaMinX + 0.85f, arenaMaxX - 0.85f);
+        }
+
+        private void ClampAirborneWallVelocity()
+        {
+            if (rb == null) return;
+            float minSafeX = arenaMinX + 0.15f;
+            float maxSafeX = arenaMaxX - 0.15f;
+            if ((rb.position.x <= minSafeX && rb.linearVelocity.x < 0f) ||
+                (rb.position.x >= maxSafeX && rb.linearVelocity.x > 0f))
+            {
+                rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+            }
+        }
+
+        private void EnsureGroundLayerMask()
         {
             if (groundLayerMask == 0)
             {
                 int gLayer = LayerMask.NameToLayer("Ground");
                 groundLayerMask = gLayer != -1 ? (1 << gLayer) : LayerMask.GetMask("Ground", "Default");
             }
+        }
+
+        public bool IsGrounded()
+        {
+            EnsureGroundLayerMask();
             Vector2 origin = (Vector2)transform.position + Vector2.up * 0.15f;
-            int hitCount = Physics2D.BoxCast(origin, new Vector2(0.9f, 0.1f), 0f, Vector2.down, CreateLayerFilter(groundLayerMask), s_BossHitBuffer, 0.35f);
+            int hitCount = Physics2D.BoxCast(origin, new Vector2(GetFootCheckWidth(), 0.1f), 0f, Vector2.down, CreateLayerFilter(groundLayerMask), s_BossHitBuffer, 0.35f);
             for (int i = 0; i < hitCount; i++)
             {
                 Collider2D col = s_BossHitBuffer[i].collider;
@@ -1374,8 +1407,9 @@ namespace CROW.Boss
 
         private void DropThroughCurrentPlatform(float duration = 0.45f)
         {
+            EnsureGroundLayerMask();
             Vector2 origin = (Vector2)transform.position + Vector2.up * 0.2f;
-            int hitCount = Physics2D.Raycast(origin, Vector2.down, CreateLayerFilter(groundLayerMask), s_BossHitBuffer, 0.7f);
+            int hitCount = Physics2D.BoxCast(origin, new Vector2(GetFootCheckWidth(), 0.12f), 0f, Vector2.down, CreateLayerFilter(groundLayerMask), s_BossHitBuffer, 0.75f);
             for (int i = 0; i < hitCount; i++)
             {
                 Collider2D col = s_BossHitBuffer[i].collider;
@@ -1923,11 +1957,11 @@ namespace CROW.Boss
             }
 
             // 원거리 사정거리 유지 이동:
-            // 플레이어가 9.5m보다 멀리 있으면 빠르게 다가가고, 4.0m 미만 근접 시(1페이즈) 거리 조절 보폭으로 움직임
+            // 플레이어가 6.8m보다 멀리 있으면 빠르게 다가가고, 4.0m 미만 근접 시(1페이즈) 거리 조절 보폭으로 움직임
             float baseSpeed = GetEffectiveMoveSpeed();
-            if (horizontalDist > 9.5f)
+            if (horizontalDist > 6.8f)
             {
-                MoveHorizontal(facingDirection * (baseSpeed * 1.15f));
+                MoveHorizontal(facingDirection * (baseSpeed * 1.20f));
             }
             else if (!isShieldBroken && horizontalDist < 4.0f && !IsWallAhead(-facingDirection, 1.0f))
             {
@@ -2848,7 +2882,8 @@ namespace CROW.Boss
             float deltaY = Mathf.Clamp(targetFootY - transform.position.y, 1.2f, 9.5f);
             float vy = Mathf.Sqrt(2f * g * deltaY);
             float timeToPeak = Mathf.Max(0.2f, vy / g);
-            float vx = Mathf.Clamp((targetX - transform.position.x) / (timeToPeak * 0.95f), -15.0f, 15.0f);
+            float clampedTargetX = ClampJumpTargetX(targetX);
+            float vx = Mathf.Clamp((clampedTargetX - transform.position.x) / (timeToPeak * 0.95f), -15.0f, 15.0f);
             rb.linearVelocity = new Vector2(vx, vy);
             Hitbox.SpawnSparkEffect((Vector2)transform.position + Vector2.up * 0.15f, new Color(0.25f, 0.85f, 1f, 1f), 0.9f, 0.18f);
         }

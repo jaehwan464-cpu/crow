@@ -143,11 +143,13 @@ MonoBehaviour:
   groundLayer:
     serializedVersion: 2
     m_Bits: 512
-  wallCheckDistance: 0.12
-  wallSlideMaxFallSpeed: 3.2
-  wallJumpVelocity: {x: 11.5, y: 15.5}
-  wallJumpControlLockDuration: 0.16
-  wallCoyoteTime: 0.12
+  wallCheckDistance: 0.24
+  wallSlideMaxFallSpeed: 2.2
+  wallJumpVelocity: {x: 10.2, y: 15.6}
+  wallJumpControlLockDuration: 0.11
+  wallCoyoteTime: 0.18
+  wallSlideMinHangDuration: 0.09
+  wallAwayDetachDelay: 0.13
   wallJumpGhostDuration: 0.24
   wallJumpGhostInterval: 0.045
   wallJumpGhostLifetime: 0.2

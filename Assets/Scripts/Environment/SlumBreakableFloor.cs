@@ -49,6 +49,10 @@ namespace CROW.Environment
             if (isBroken) return;
             isBroken = true;
 
+            Bounds floorBounds = solidFloorCollider != null
+                ? solidFloorCollider.bounds
+                : new Bounds(transform.position, new Vector3(3.8f, 0.35f, 0f));
+
             if (solidFloorCollider != null) solidFloorCollider.enabled = false;
             if (spriteRenderer != null && brokenSprite != null) spriteRenderer.sprite = brokenSprite;
 
@@ -56,8 +60,56 @@ namespace CROW.Environment
             {
                 if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.15f, 0.12f);
                 Hitbox.SpawnSparkEffect(transform.position, new Color(0.88f, 0.72f, 0.45f, 1f), 0.65f, 0.18f);
+                ApplyCollapseCombatImpact(floorBounds);
                 EnemyBase.InvalidateSceneNavCaches();
             }
+        }
+
+        private void ApplyCollapseCombatImpact(Bounds floorBounds)
+        {
+            var impacted = new System.Collections.Generic.HashSet<EnemyBase>();
+
+            void DamageInBox(Vector2 center, Vector2 size, Vector2 hitDir, float knockback)
+            {
+                Collider2D[] hits = Physics2D.OverlapBoxAll(center, size, 0f);
+                for (int i = 0; i < hits.Length; i++)
+                {
+                    if (hits[i] == null) continue;
+                    EnemyBase enemy = hits[i].GetComponentInParent<EnemyBase>();
+                    if (enemy == null || enemy.IsDead || !enemy.gameObject.activeInHierarchy) continue;
+                    if (!impacted.Add(enemy)) continue;
+
+                    enemy.TakeDamage(new HitInfo
+                    {
+                        Attacker = OwnerType.Player,
+                        AttackType = AttackType.Melee,
+                        HitDirection = hitDir,
+                        KnockbackForce = knockback,
+                        HitPoint = enemy.transform.position,
+                        IgnoresGuard = true
+                    });
+                    var erb = enemy.GetComponent<Rigidbody2D>();
+                    if (erb != null && erb.simulated)
+                    {
+                        erb.linearVelocity = new Vector2(erb.linearVelocity.x * 0.5f, Mathf.Min(erb.linearVelocity.y, -4.5f));
+                    }
+                    Hitbox.SpawnSparkEffect(enemy.transform.position + Vector3.up * 0.55f, new Color(0.95f, 0.78f, 0.45f, 1f), 0.55f, 0.16f);
+                }
+            }
+
+            // 바닥 위에서 서 있던 적: 낙하 타격
+            DamageInBox(
+                new Vector2(floorBounds.center.x, floorBounds.max.y + 0.65f),
+                new Vector2(floorBounds.size.x + 0.35f, 1.40f),
+                Vector2.down,
+                4.5f);
+
+            // 바닥 바로 아래 대기 중이던 적: 붕괴 파편 타격
+            DamageInBox(
+                new Vector2(floorBounds.center.x, floorBounds.min.y - 1.35f),
+                new Vector2(floorBounds.size.x + 0.50f, 2.70f),
+                Vector2.down,
+                6.0f);
         }
 
         public void ResetForSectorRetry(bool hasEnteredLowerZone)

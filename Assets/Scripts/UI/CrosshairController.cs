@@ -116,12 +116,23 @@ namespace CROW.UI
         {
             if (Application.isPlaying && isActiveAndEnabled)
             {
-                ApplyCursorMode(hasFocus);
+                ApplyCursorMode(hasFocus && !PlayScreenCursorConfine.IsCursorReleased);
             }
         }
 
         private void LateUpdate()
         {
+            bool released = PlayScreenCursorConfine.IsCursorReleased;
+            if (released && crosshairRenderer != null && crosshairRenderer.enabled)
+            {
+                ApplyCursorMode(false);
+            }
+            else if (!released && Application.isFocused && hideHardwareCursor && normalCrosshairSprite != null &&
+                     (Cursor.visible || (crosshairRenderer != null && !crosshairRenderer.enabled)))
+            {
+                ApplyCursorMode(true);
+            }
+
             SyncToMouseWorldPosition();
             UpdateCyborgHudReaction();
         }
@@ -132,6 +143,7 @@ namespace CROW.UI
             {
                 Cursor.SetCursor(null, Vector2.zero, CursorMode.Auto);
                 Cursor.visible = true;
+                if (crosshairRenderer != null) crosshairRenderer.enabled = false;
                 return;
             }
 

@@ -80,6 +80,8 @@ namespace CROW.Environment
         private bool stageAllCleared = false;
         private bool bossDefeated = false;
         private bool isTransitioningScene = false;
+        private static bool pendingJumpToWallShaftOnLoad = false;
+        private int lastWallShaftPairIndex = -1;
         private float stageBannerTimer = 3.2f;
         private float sectorClearBannerTimer = 0f;
         private string activeBannerText = "";
@@ -234,6 +236,12 @@ namespace CROW.Environment
                 CameraFollow.Instance.SnapToTarget();
             }
             LockdownDoor.BumpUnlockVersion();
+
+            if (pendingJumpToWallShaftOnLoad)
+            {
+                pendingJumpToWallShaftOnLoad = false;
+                TryWarpToWallJumpSection();
+            }
         }
 
         public int FindSectorIndexForEnemyPosition(Vector2 pos)
@@ -1082,6 +1090,11 @@ namespace CROW.Environment
                     LoadNextSceneByName("05_Boss_Prototype");
                     return;
                 }
+                if (kb.jKey.wasPressedThisFrame)
+                {
+                    JumpToWallJumpTestZone();
+                    return;
+                }
             }
 
             if (isBossStage || !stageAllCleared || isTransitioningScene || string.IsNullOrEmpty(nextSceneName))
@@ -1107,6 +1120,118 @@ namespace CROW.Environment
             {
                 LoadNextSceneByName(nextSceneName);
             }
+        }
+
+        public void JumpToWallJumpTestZone()
+        {
+            if (isTransitioningScene) return;
+
+            if (!TryWarpToWallJumpSection())
+            {
+                LoadNextSceneByName("01_Slum_Early");
+                pendingJumpToWallShaftOnLoad = true;
+            }
+        }
+
+        private bool TryWarpToWallJumpSection()
+        {
+            var candidates = new (string leftName, string rightName, string label)[]
+            {
+                ("S8_Tutorial_ShaftWall_L", "S8_Tutorial_ShaftWall_R", "튜토리얼 연속 벽점프 구간"),
+                ("S4_Lower11th_ShaftWall_L", "S4_Lower11th_ShaftWall_R", "하층 연속 벽점프 구간"),
+                ("S7_CanyonRecovery_ShaftWall_L", "S7_CanyonRecovery_ShaftWall_R", "협곡 복귀 연속 벽점프 구간")
+            };
+
+            var found = new List<(Collider2D colL, Collider2D colR, string label)>();
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                GameObject goL = GameObject.Find(candidates[i].leftName);
+                GameObject goR = GameObject.Find(candidates[i].rightName);
+                if (goL == null || goR == null) continue;
+                Collider2D cL = goL.GetComponent<Collider2D>();
+                Collider2D cR = goR.GetComponent<Collider2D>();
+                if (cL != null && cR != null)
+                {
+                    found.Add((cL, cR, candidates[i].label));
+                }
+            }
+
+            if (found.Count == 0) return false;
+
+            lastWallShaftPairIndex = (lastWallShaftPairIndex + 1) % found.Count;
+            var picked = found[lastWallShaftPairIndex];
+
+            float centerX = (picked.colL.bounds.max.x + picked.colR.bounds.min.x) * 0.5f;
+            float scanTopY = Mathf.Max(picked.colL.bounds.min.y, picked.colR.bounds.min.y) + 0.5f;
+            float groundY = Mathf.Min(picked.colL.bounds.min.y, picked.colR.bounds.min.y);
+
+            RaycastHit2D[] hits = Physics2D.RaycastAll(new Vector2(centerX, scanTopY), Vector2.down, 25f);
+            float bestY = float.MinValue;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                Collider2D c = hits[i].collider;
+                if (c == null || c.isTrigger || c.usedByEffector || c == picked.colL || c == picked.colR) continue;
+                if (hits[i].normal.y > 0.5f && hits[i].point.y > bestY)
+                {
+                    bestY = hits[i].point.y;
+                }
+            }
+            if (bestY > float.MinValue)
+            {
+                groundY = bestY;
+            }
+
+            Vector3 spawnPos = new Vector3(centerX, groundY + 0.05f, 0f);
+
+            if (playerMovement == null)
+            {
+                playerMovement = UnityEngine.Object.FindFirstObjectByType<PlayerMovement>();
+            }
+
+            if (sectors != null && sectors.Count > 0)
+            {
+                int targetIdx = FindSectorIndexForPosition(spawnPos);
+                if (targetIdx >= 0 && targetIdx < sectors.Count)
+                {
+                    stageAllCleared = false;
+                    activeSectorIndex = targetIdx;
+                    for (int i = 0; i < sectors.Count; i++)
+                    {
+                        var sec = sectors[i];
+                        if (i < targetIdx)
+                        {
+                            sec.isCleared = true;
+                            SetSectorBarrierLocked(sec, false);
+                        }
+                        else
+                        {
+                            sec.isCleared = false;
+                            SetSectorBarrierLocked(sec, true);
+                        }
+                    }
+
+                    RecalculateSectorCameraLockBounds(resetMinToActiveSector: true);
+                    LockdownDoor.BumpUnlockVersion();
+                }
+            }
+
+            if (playerMovement != null)
+            {
+                playerMovement.SetSpawnPosition(spawnPos);
+                playerMovement.ResetToSpawn();
+                Physics2D.SyncTransforms();
+            }
+
+            if (CameraFollow.Instance != null)
+            {
+                CameraFollow.Instance.ResetZoomImmediate();
+                CameraFollow.Instance.SnapToTarget();
+            }
+
+            activeBannerText = $"★ {picked.label} 워프 [J] ★";
+            sectorClearBannerTimer = 2.0f;
+            Debug.Log($"[StageSectorManager] 벽점프 테스트 구간으로 이동: {picked.label} @ {spawnPos} (Sector {activeSectorIndex + 1})");
+            return true;
         }
 
         public void LoadNextSceneByName(string targetScene)
@@ -1155,11 +1280,11 @@ namespace CROW.Environment
 
             bool ownerExecuted = FactoryOwnerEndingController.Instance != null && FactoryOwnerEndingController.Instance.IsOwnerExecuted;
             string hudText = isBossStage
-                ? $"{stageDisplayTitle}  |  {(ownerExecuted ? "MISSION COMPLETE" : (bossDefeated ? "BLACKOUT — TARGET OFFICE" : "PROTOTYPE ACTIVE"))}  |  [1~5] 스테이지 이동"
-                : $"{stageDisplayTitle}  |  {currentSectorLabel}  |  {(stageAllCleared ? "출구 개방됨 (EXIT OPEN)" : $"남은 적: {aliveInSector}")}  |  [1~5] 씬 이동";
+                ? $"{stageDisplayTitle}  |  {(ownerExecuted ? "MISSION COMPLETE" : (bossDefeated ? "BLACKOUT — TARGET OFFICE" : "PROTOTYPE ACTIVE"))}  |  [1~5] 이동  [J] 벽점프"
+                : $"{stageDisplayTitle}  |  {currentSectorLabel}  |  {(stageAllCleared ? "출구 개방됨 (EXIT OPEN)" : $"남은 적: {aliveInSector}")}  |  [1~5] 씬 이동  [J] 벽점프";
 
             GUI.color = new Color(0.06f, 0.08f, 0.12f, 0.78f);
-            GUI.Box(new Rect(16f, 14f, 610f, 32f), "");
+            GUI.Box(new Rect(16f, 14f, 675f, 32f), "");
             GUI.color = stageAllCleared ? new Color(0.35f, 1f, 0.58f, 1f) : new Color(0.92f, 0.95f, 1f, 1f);
             GUIStyle hudStyle = new GUIStyle(GUI.skin.label)
             {
@@ -1168,7 +1293,7 @@ namespace CROW.Environment
                 fontStyle = FontStyle.Bold
             };
             hudStyle.normal.textColor = GUI.color;
-            GUI.Label(new Rect(28f, 14f, 590f, 32f), hudText, hudStyle);
+            GUI.Label(new Rect(28f, 14f, 655f, 32f), hudText, hudStyle);
             GUI.color = Color.white;
 
             if (sectorClearBannerTimer > 0f && !string.IsNullOrEmpty(activeBannerText))

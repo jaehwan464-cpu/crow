@@ -28,11 +28,13 @@ namespace CROW.Player
         [SerializeField] private LayerMask groundLayer;
 
         [Header("Wall Slide & Wall Jump Settings")]
-        [SerializeField] private float wallCheckDistance = 0.12f;
-        [SerializeField] private float wallSlideMaxFallSpeed = 3.2f;
-        [SerializeField] private Vector2 wallJumpVelocity = new Vector2(11.5f, 15.5f);
-        [SerializeField] private float wallJumpControlLockDuration = 0.16f;
-        [SerializeField] private float wallCoyoteTime = 0.12f;
+        [SerializeField] private float wallCheckDistance = 0.24f;
+        [SerializeField] private float wallSlideMaxFallSpeed = 2.2f;
+        [SerializeField] private Vector2 wallJumpVelocity = new Vector2(10.2f, 15.6f);
+        [SerializeField] private float wallJumpControlLockDuration = 0.11f;
+        [SerializeField] private float wallCoyoteTime = 0.18f;
+        [SerializeField] private float wallSlideMinHangDuration = 0.09f;
+        [SerializeField] private float wallAwayDetachDelay = 0.13f;
 
         [Header("Wall Jump Ghost Settings")]
         [SerializeField] private float wallJumpGhostDuration = 0.24f;
@@ -94,6 +96,8 @@ namespace CROW.Player
         private float wallCoyoteTimer;
         private float wallJumpLockTimer;
         private float wallReleaseLockTimer;
+        private float wallClingSettleTimer;
+        private float wallAwayHoldTimer;
         private float wallJumpGhostRemaining;
         private float wallJumpGhostTimer;
 
@@ -338,6 +342,8 @@ namespace CROW.Player
             wallCoyoteTimer = 0f;
             wallJumpLockTimer = 0f;
             wallReleaseLockTimer = 0f;
+            wallClingSettleTimer = 0f;
+            wallAwayHoldTimer = 0f;
             wallJumpGhostRemaining = 0f;
             wallJumpGhostTimer = 0f;
             isJumping = false;
@@ -718,6 +724,11 @@ namespace CROW.Player
             UpdateWallSlide();
             HandleMovement();
             HandleJump();
+
+            if (isWallSliding && wallClingSettleTimer > 0f)
+            {
+                wallClingSettleTimer = Mathf.Max(0f, wallClingSettleTimer - Time.fixedDeltaTime);
+            }
         }
         #endregion
 
@@ -766,6 +777,8 @@ namespace CROW.Player
                 coyoteTimeCounter = coyoteTime;
                 wallCoyoteTimer = 0f;
                 wallJumpLockTimer = 0f;
+                wallClingSettleTimer = 0f;
+                wallAwayHoldTimer = 0f;
                 isWallJumpingAirborne = false;
             }
             else
@@ -821,18 +834,30 @@ namespace CROW.Player
 
             if (isWallSliding)
             {
-                rb.linearVelocity = new Vector2(0f, Mathf.Max(rb.linearVelocity.y, -wallSlideMaxFallSpeed));
+                rb.gravityScale = defaultGravityScale;
+                float clampedY = Mathf.Max(rb.linearVelocity.y, -wallSlideMaxFallSpeed);
+                rb.linearVelocity = new Vector2(0f, clampedY);
                 return;
             }
 
             if (wallJumpLockTimer > 0f)
             {
-                // 벽 점프 초기 구간에는 벽 반동 수평 추진력을 보존 (착지/공중제어 전환 전)
+                // 벽 점프 초기 반동 구간에는 수평 추진력을 보존
                 return;
             }
 
-            // 공중 이동
-            rb.linearVelocity = new Vector2(effectiveHorizontal * currentMoveSpeed, rb.linearVelocity.y);
+            // 공중 이동 (벽 점프 직후에는 관성을 유지해 반대편 벽까지 자연스럽게 도달하고, 방향키 입력 시에만 부드럽게 조향)
+            float targetAirVx = effectiveHorizontal * currentMoveSpeed;
+            if (isWallJumpingAirborne)
+            {
+                float accel = Mathf.Abs(effectiveHorizontal) > 0.01f ? 68f : 10f;
+                float smoothVx = Mathf.MoveTowards(rb.linearVelocity.x, targetAirVx, accel * Time.fixedDeltaTime);
+                rb.linearVelocity = new Vector2(smoothVx, rb.linearVelocity.y);
+            }
+            else
+            {
+                rb.linearVelocity = new Vector2(targetAirVx, rb.linearVelocity.y);
+            }
         }
 
         private void HandleJump()
@@ -842,6 +867,13 @@ namespace CROW.Player
             // 공중에서 벽에 붙어있거나 막 떨어진 직후(wallCoyote) 점프 입력 시 코요테 타임보다 벽 점프 우선
             if (jumpBufferCounter > 0f && !isGrounded && (isWallSliding || wallCoyoteTimer > 0f) && lastWallDir != 0)
             {
+                // 공중 선입력으로 벽에 닿자마자 발사되는 경우에만 최소 1~2프레임 대기 자세를 보여준 뒤 도약
+                if (isWallSliding && wallClingSettleTimer > 0f)
+                {
+                    jumpBufferCounter = Mathf.Max(jumpBufferCounter, wallClingSettleTimer + 0.04f);
+                    return;
+                }
+
                 int kickWallDir = isWallSliding ? wallContactDir : lastWallDir;
                 if (kickWallDir != 0)
                 {
@@ -884,6 +916,8 @@ namespace CROW.Player
             isJumping = true;
             facingDirection = jumpDir;
             wallJumpLockTimer = wallJumpControlLockDuration;
+            wallClingSettleTimer = 0f;
+            wallAwayHoldTimer = 0f;
 
             rb.gravityScale = defaultGravityScale;
             rb.linearVelocity = new Vector2(jumpDir * wallJumpVelocity.x, wallJumpVelocity.y);
@@ -911,11 +945,16 @@ namespace CROW.Player
             SpawnWallJumpGhost();
         }
 
-        public void DetachFromWall(float relockDelay = 0.25f)
+        public void DetachFromWall(float relockDelay = 0.25f, bool preserveCoyote = false)
         {
             isWallSliding = false;
             isWallJumpingAirborne = false;
-            wallCoyoteTimer = 0f;
+            wallClingSettleTimer = 0f;
+            wallAwayHoldTimer = 0f;
+            if (!preserveCoyote)
+            {
+                wallCoyoteTimer = 0f;
+            }
             wallReleaseLockTimer = Mathf.Max(wallReleaseLockTimer, relockDelay);
             if (animator != null)
             {
@@ -923,8 +962,33 @@ namespace CROW.Player
             }
         }
 
+        private void SyncWallSlidePoseImmediate()
+        {
+            EnsureComponents();
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.flipX = facingDirection < 0f;
+            }
+            if (animator != null)
+            {
+                animator.ResetTrigger("WallJump");
+                animator.SetBool("IsGrounded", false);
+                animator.SetBool("IsWallSliding", true);
+                if (animator.isActiveAndEnabled)
+                {
+                    animator.Update(0f);
+                    if (!animator.GetCurrentAnimatorStateInfo(0).IsName("CROW_WallSlide"))
+                    {
+                        animator.Play("CROW_WallSlide", 0, 0f);
+                        animator.Update(0f);
+                    }
+                }
+            }
+        }
+
         private void UpdateWallSlide()
         {
+            bool wasWallSliding = isWallSliding;
             wallContactDir = DetectWallContact();
 
             bool hitOppositeWallAfterJump = isWallJumpingAirborne && wallContactDir != 0 && wallContactDir != lastWallDir;
@@ -938,21 +1002,49 @@ namespace CROW.Player
             if (isGrounded || IsDashing || stairClimbEngaged || isStunned || wallJumpLockTimer > 0f || wallReleaseLockTimer > 0f || wallContactDir == 0)
             {
                 isWallSliding = false;
+                wallClingSettleTimer = 0f;
+                wallAwayHoldTimer = 0f;
                 return;
             }
 
-            // 방향키를 계속 누르고 있지 않아도 공중에서 벽에 닿아 있으면 붙은 상태 유지
-            // 단, 점프(Space/W) 외의 다른 조작키(벽 반대 방향키, 아래 S)를 누르면 즉시 벽에서 떨어짐
+            bool pressingTowardWall = horizontalInput * wallContactDir > 0.1f;
             bool pressingAwayFromWall = horizontalInput * wallContactDir < -0.1f;
             bool pressingVerticalDetach = verticalInput < -0.5f;
-            if (pressingAwayFromWall || pressingVerticalDetach)
+
+            if (pressingVerticalDetach)
             {
-                DetachFromWall(0.22f);
+                DetachFromWall(0.22f, preserveCoyote: false);
                 return;
             }
 
-            bool fallingOrSlowAscent = rb != null && rb.linearVelocity.y <= 0.6f;
-            if (fallingOrSlowAscent || hitOppositeWallAfterJump)
+            // 이미 벽을 등지고 실제로 멀어지며 이탈 중인 경우에만 재부착 방지 (선입력 방향 전환 시에는 벽에 정상 부착)
+            bool movingAwayFromWall = rb != null && rb.linearVelocity.x * wallContactDir < -1.0f;
+            if (!wasWallSliding && pressingAwayFromWall && movingAwayFromWall && !hitOppositeWallAfterJump)
+            {
+                isWallSliding = false;
+                wallClingSettleTimer = 0f;
+                wallAwayHoldTimer = 0f;
+                return;
+            }
+
+            // 벽에 매달린 상태에서 반대 방향키 탭만으로 즉시 떨어지지 않도록 짧은 유예 후 이탈 (코요테 타임 보존)
+            if (wasWallSliding && pressingAwayFromWall && wallClingSettleTimer <= 0f && jumpBufferCounter <= 0f)
+            {
+                wallAwayHoldTimer += Time.fixedDeltaTime;
+                if (wallAwayHoldTimer >= wallAwayDetachDelay)
+                {
+                    DetachFromWall(0.16f, preserveCoyote: true);
+                    return;
+                }
+            }
+            else
+            {
+                wallAwayHoldTimer = 0f;
+            }
+
+            float maxGrabVy = pressingTowardWall ? 12.0f : 5.0f;
+            bool canGrabWall = (rb != null && rb.linearVelocity.y <= maxGrabVy) || hitOppositeWallAfterJump || wasWallSliding;
+            if (canGrabWall)
             {
                 isWallSliding = true;
                 isWallJumpingAirborne = false;
@@ -961,14 +1053,25 @@ namespace CROW.Player
                 coyoteTimeCounter = 0f;
                 facingDirection = wallContactDir;
                 isJumping = false;
-                if (hitOppositeWallAfterJump && rb != null && rb.linearVelocity.y > 0f)
+
+                if (!wasWallSliding)
                 {
-                    rb.linearVelocity = new Vector2(0f, 0f);
+                    // 스페이스 연타 시에도 벽에 붙어 있는 CROW_WallSlide 자세가 최소 몇 프레임은 분명히 보이도록 보장
+                    wallClingSettleTimer = wallSlideMinHangDuration;
+                    if (rb != null)
+                    {
+                        float carryVy = rb.linearVelocity.y > 0f
+                            ? Mathf.Min(rb.linearVelocity.y * 0.55f, 5.5f)
+                            : Mathf.Max(rb.linearVelocity.y, -wallSlideMaxFallSpeed);
+                        rb.linearVelocity = new Vector2(0f, carryVy);
+                    }
+                    SyncWallSlidePoseImmediate();
                 }
             }
             else
             {
                 isWallSliding = false;
+                wallClingSettleTimer = 0f;
             }
         }
 
@@ -977,7 +1080,7 @@ namespace CROW.Player
             if (bodyCollider == null || groundLayer.value == 0) return 0;
 
             Bounds b = bodyCollider.bounds;
-            Vector2 castSize = new Vector2(0.06f, Mathf.Max(0.4f, b.size.y * 0.65f));
+            Vector2 castSize = new Vector2(0.06f, Mathf.Max(0.4f, b.size.y * 0.85f));
             Vector2 origin = b.center;
 
             bool HasSolidWallOnSide(int dir)
@@ -990,7 +1093,7 @@ namespace CROW.Player
                     if (col == null || col == bodyCollider || col.isTrigger || col.transform.IsChildOf(transform)) continue;
                     if (col.usedByEffector || StairPlatform.IsStairCollider(col)) continue;
                     if (Physics2D.GetIgnoreCollision(bodyCollider, col)) continue;
-                    if (Mathf.Abs(hit.normal.x) < 0.85f) continue;
+                    if (Mathf.Abs(hit.normal.x) < 0.8f) continue;
                     return true;
                 }
                 return false;

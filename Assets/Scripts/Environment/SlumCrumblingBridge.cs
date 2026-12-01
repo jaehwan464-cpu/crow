@@ -5,7 +5,7 @@ using CROW.Enemy;
 
 namespace CROW.Environment
 {
-    public class SlumCrumblingBridge : MonoBehaviour, ISlumSectorResettable
+    public class SlumCrumblingBridge : MonoBehaviour, IDamageable, ISlumSectorResettable
     {
         [SerializeField] private int ownerSectorIndex = 0;
         [SerializeField] private SpriteRenderer spriteRenderer;
@@ -24,6 +24,8 @@ namespace CROW.Environment
 
         public int OwnerSectorIndex => ownerSectorIndex;
         public bool IsCollapsed => isCollapsed;
+        public OwnerType Owner => OwnerType.Enemy;
+        public bool IsDead => isCollapsed;
 
         public void Configure(int sectorIdx, SpriteRenderer sr, Sprite intact, Sprite broken, BoxCollider2D col, float delay = 0.06f)
         {
@@ -73,6 +75,23 @@ namespace CROW.Environment
                     {
                         TriggerCollapse();
                     }
+                    else
+                    {
+                        // 넉백되어 날아온 적이 다리 위에 닿으면 즉시 붕괴
+                        Collider2D[] hits = Physics2D.OverlapBoxAll(
+                            new Vector2(b.center.x, b.max.y + 0.45f),
+                            new Vector2(b.size.x + 0.25f, 1.0f),
+                            0f);
+                        for (int i = 0; i < hits.Length; i++)
+                        {
+                            var kb = hits[i] != null ? hits[i].GetComponentInParent<KnockbackReceiver>() : null;
+                            if (kb != null && kb.IsKnockedBack)
+                            {
+                                TriggerCollapse();
+                                break;
+                            }
+                        }
+                    }
                 }
             }
             else
@@ -89,6 +108,14 @@ namespace CROW.Environment
             }
         }
 
+        public void TakeDamage(HitInfo hitInfo)
+        {
+            if (isCollapsed || hitInfo.Attacker == OwnerType.Enemy) return;
+            TriggerCollapse();
+            collapseTimer = 0f;
+            CompleteCollapse();
+        }
+
         public void TriggerCollapse()
         {
             if (isCollapsed || isTriggered) return;
@@ -101,6 +128,10 @@ namespace CROW.Environment
             isCollapsed = true;
             isTriggered = false;
             if (initialPosCached) transform.localPosition = initialLocalPos;
+            Bounds b = bridgeCollider != null
+                ? bridgeCollider.bounds
+                : new Bounds(transform.position, new Vector3(3.8f, 0.3f, 0f));
+
             if (bridgeCollider != null) bridgeCollider.enabled = false;
             if (spriteRenderer != null && brokenSprite != null) spriteRenderer.sprite = brokenSprite;
 
@@ -108,6 +139,29 @@ namespace CROW.Environment
             {
                 if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.12f, 0.10f);
                 Hitbox.SpawnSparkEffect(transform.position, new Color(0.78f, 0.56f, 0.36f, 1f), 0.55f, 0.16f);
+
+                // 다리 위에 서 있던 적도 함께 아래로 낙하·경직
+                Collider2D[] hits = Physics2D.OverlapBoxAll(
+                    new Vector2(b.center.x, b.max.y + 0.65f),
+                    new Vector2(b.size.x + 0.4f, 1.4f),
+                    0f);
+                for (int i = 0; i < hits.Length; i++)
+                {
+                    var enemy = hits[i] != null ? hits[i].GetComponentInParent<EnemyBase>() : null;
+                    if (enemy == null || enemy.IsDead || !enemy.gameObject.activeInHierarchy) continue;
+                    var kb = enemy.GetComponent<KnockbackReceiver>();
+                    if (kb != null)
+                    {
+                        float dir = enemy.transform.position.x >= b.center.x ? 1f : -1f;
+                        kb.ApplyKnockback(new Vector2(dir * 0.4f, -1f).normalized, 2.5f, 0.55f);
+                    }
+                    var erb = enemy.GetComponent<Rigidbody2D>();
+                    if (erb != null && erb.simulated)
+                    {
+                        erb.linearVelocity = new Vector2(erb.linearVelocity.x * 0.5f, Mathf.Min(erb.linearVelocity.y, -4.5f));
+                    }
+                }
+
                 EnemyBase.InvalidateSceneNavCaches();
             }
         }

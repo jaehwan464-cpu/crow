@@ -1073,7 +1073,6 @@ MonoBehaviour:
   attackTweenDuration: 0.12
   groggyWobbleFrequency: 52
   groggyWobbleAngle: 5
-  stunSpinSpeed: 360
   deathFlashDuration: 0.11
   laserMaxDistance: 18
 --- !u!1 &7356271390800657534

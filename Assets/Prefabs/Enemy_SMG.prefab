@@ -1037,7 +1037,6 @@ MonoBehaviour:
   attackTweenDuration: 0.12
   groggyWobbleFrequency: 52
   groggyWobbleAngle: 5
-  stunSpinSpeed: 360
   deathFlashDuration: 0.11
   laserMaxDistance: 18
 --- !u!114 &496331803426790154
@@ -1061,6 +1060,7 @@ MonoBehaviour:
   initialFacingDirection: -1
   outfitVariant: 0
   workUntilPlayerDetected: 0
+  alwaysAwareOfPlayer: 0
   attackRange: 7
   detectionRange: 10
   burstCount: 8

@@ -1001,6 +1001,7 @@ MonoBehaviour:
   initialFacingDirection: -1
   outfitVariant: 0
   workUntilPlayerDetected: 0
+  alwaysAwareOfPlayer: 0
   frontShield: {fileID: 7667597081072532928}
   shieldArcHalfAngleDeg: 45
   shieldLocalOffsetX: 0.44
@@ -1053,7 +1054,6 @@ MonoBehaviour:
   attackTweenDuration: 0.12
   groggyWobbleFrequency: 52
   groggyWobbleAngle: 5
-  stunSpinSpeed: 360
   deathFlashDuration: 0.11
   laserMaxDistance: 18
 --- !u!1 &7321297414052418006

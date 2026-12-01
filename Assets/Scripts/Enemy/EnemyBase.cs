@@ -3147,6 +3147,11 @@ namespace CROW.Enemy
             return found;
         }
 
+        public virtual bool WillDieFromDashSlash(Vector2 attackerOrigin, Vector2 dashDir, bool ignoresGuard)
+        {
+            return !IsDead;
+        }
+
         public abstract void ResetEnemy();
 
         public abstract void TakeDamage(HitInfo hitInfo);

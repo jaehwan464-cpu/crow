@@ -973,16 +973,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f9f2cd9ac1bff5a4d90070700285a536, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CROW.Boss.BossSecurityRobot
-  maxHP: 6
-  currentHP: 6
+  maxHP: 8
+  currentHP: 8
   isShieldBroken: 0
   currentStance: 0
   stanceSwitchInterval: 2.5
   rangedSwitchDistance: 4.5
   meleeSwitchDistance: 3
   maxPatternsPerStance: 2
-  moveSpeed: 5.4
-  phase2SpeedMultiplier: 1.25
+  moveSpeed: 9.2
+  phase2SpeedMultiplier: 1.42
   aggroRange: 30
   shieldArcHalfAngleDeg: 45
   arenaMinX: 103

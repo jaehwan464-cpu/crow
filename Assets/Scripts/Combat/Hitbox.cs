@@ -326,7 +326,39 @@ namespace CROW.Combat
         private void TryHandleHurtboxInteraction(Collider2D other)
         {
             Hurtbox hurtbox = other.GetComponent<Hurtbox>();
-            if (hurtbox == null || hurtbox.Owner == ownerType || hurtbox.IsDead)
+            if (hurtbox == null)
+            {
+                IDamageable envDamageable = other.GetComponentInParent<IDamageable>();
+                if (envDamageable == null || envDamageable.Owner == ownerType || envDamageable.IsDead || hitTargets.Contains(envDamageable))
+                {
+                    return;
+                }
+
+                // 파괴 바닥/무너지는 다리/폭발 드럼통 등 Hurtbox가 없는 환경 기믹 직접 타격
+                if (ownerType == OwnerType.Player && (envDamageable is CROW.Environment.SlumBreakableFloor ||
+                    envDamageable is CROW.Environment.SlumCrumblingBridge ||
+                    envDamageable is CROW.Environment.SlumExplosiveBarrel ||
+                    envDamageable is CROW.Environment.SlumBreakableBarricade))
+                {
+                    Vector2 envDelta = (Vector2)other.transform.position - (Vector2)OwnerRoot.position;
+                    Vector2 envHitDir = attachedProjectile != null && attachedProjectile.Direction.sqrMagnitude > 0.001f
+                        ? attachedProjectile.Direction.normalized
+                        : (envDelta.sqrMagnitude >= 0.01f ? envDelta.normalized : Vector2.right);
+                    hitTargets.Add(envDamageable);
+                    envDamageable.TakeDamage(new HitInfo
+                    {
+                        Attacker = ownerType,
+                        AttackType = attackType,
+                        HitDirection = envHitDir,
+                        KnockbackForce = knockbackForce,
+                        HitPoint = other.ClosestPoint(transform.position),
+                        IgnoresGuard = IsOwnerOverloaded() || (attachedProjectile != null && attachedProjectile.IgnoresGuard)
+                    });
+                }
+                return;
+            }
+
+            if (hurtbox.Owner == ownerType || hurtbox.IsDead)
             {
                 return;
             }
