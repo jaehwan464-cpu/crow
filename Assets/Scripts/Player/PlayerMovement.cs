@@ -109,6 +109,8 @@ namespace CROW.Player
 
         private bool canMove = true;
         private bool canJump = true;
+        private bool scriptedWalkActive;
+        private float scriptedWalkInputX;
         private bool isDead;
         private bool isStunned;
         private float stunTimer;
@@ -128,6 +130,24 @@ namespace CROW.Player
         public bool IsStaggered { get; set; }
         public bool IsInputBlocked { get; set; }
         public bool CanMove => canMove;
+
+        /// <summary>
+        /// 컷신/튜토리얼 연출용 스크립트 수평 이동 제어(플레이어 키 입력 대신 지정된 속도로 보행).
+        /// </summary>
+        public void SetScriptedHorizontalWalk(bool active, float inputX = 0f)
+        {
+            scriptedWalkActive = active;
+            scriptedWalkInputX = active ? Mathf.Clamp(inputX, -1f, 1f) : 0f;
+            if (active && Mathf.Abs(scriptedWalkInputX) > 0.01f)
+            {
+                facingDirection = scriptedWalkInputX >= 0f ? 1f : -1f;
+            }
+            if (!active)
+            {
+                horizontalInput = 0f;
+            }
+            UpdateAnimationSync();
+        }
         public bool CanJump => canJump;
         public bool IsStunned => isStunned;
         public float RemainingStunTime => stunTimer;
@@ -449,6 +469,17 @@ namespace CROW.Player
 
         private void Update()
         {
+            if (scriptedWalkActive)
+            {
+                horizontalInput = scriptedWalkInputX;
+                verticalInput = 0f;
+                coyoteTimeCounter = 0f;
+                jumpBufferCounter = 0f;
+                SetCrouchState(false);
+                UpdateAnimationSync();
+                return;
+            }
+
             if (IsInputBlocked || !canMove)
             {
                 horizontalInput = 0f;

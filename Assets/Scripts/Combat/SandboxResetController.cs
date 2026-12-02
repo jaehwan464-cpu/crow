@@ -33,6 +33,7 @@ namespace CROW.Combat
         private PlayerDodge playerDodge;
         private PlayerHealth playerHealth;
         private PlayerVisualFeedback playerVisualFeedback;
+        public static event System.Action OnAfterSandboxReset;
         private bool isResetting;
 
         private void Awake()
@@ -88,6 +89,8 @@ namespace CROW.Combat
 
         private void Update()
         {
+            if (CROW.UI.KatanaGameLoopUI.IsBlockingGameplayInput) return;
+
             var keyboard = Keyboard.current;
             if (keyboard == null) return;
 
@@ -288,6 +291,7 @@ namespace CROW.Combat
                         CameraFollow.Instance.SnapToTarget();
                     }
 
+                    OnAfterSandboxReset?.Invoke();
                     Debug.Log($"[Sandbox] 구역 체크포인트 재시작 완료 ({reason} / Sector {sectorMgr.ActiveSectorIndex + 1})");
                     return;
                 }
@@ -358,6 +362,7 @@ namespace CROW.Combat
                     CameraFollow.Instance.SnapToTarget();
                 }
 
+                OnAfterSandboxReset?.Invoke();
                 Debug.Log($"[Sandbox] 빠른 재시작 완료 ({reason})");
             }
             finally

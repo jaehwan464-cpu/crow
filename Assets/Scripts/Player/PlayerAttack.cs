@@ -255,7 +255,23 @@ namespace CROW.Player
             activeAttackRoutine = StartCoroutine(ExecuteAttackRoutine());
         }
 
-        private IEnumerator ExecuteAttackRoutine()
+        /// <summary>
+        /// 튜토리얼 탄환 패링 등 스크립트 연출 시 지정 방향으로 즉시 근접 베기를 실행합니다.
+        /// </summary>
+        public void ForceTutorialSlashToward(Vector2 worldDirection)
+        {
+            if (IsDead) return;
+            if (activeAttackRoutine != null)
+            {
+                StopCoroutine(activeAttackRoutine);
+                activeAttackRoutine = null;
+            }
+            isAttacking = false;
+            Vector2 dir = worldDirection.sqrMagnitude > 0.0001f ? worldDirection.normalized : Vector2.right;
+            activeAttackRoutine = StartCoroutine(ExecuteAttackRoutine(dir));
+        }
+
+        private IEnumerator ExecuteAttackRoutine(Vector2? forcedAimDir = null)
         {
             isAttacking = true;
             lastAttackTime = Time.time;
@@ -265,14 +281,22 @@ namespace CROW.Player
                 mainCamera = Camera.main;
             }
 
-            // 마우스 월드 좌표 및 조준 방향/각도 계산
-            Vector2 mouseScreenPos = Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
-            Vector3 mouseWorldPos = mainCamera != null
-                ? mainCamera.ScreenToWorldPoint(new Vector3(mouseScreenPos.x, mouseScreenPos.y, -mainCamera.transform.position.z))
-                : (Vector3)mouseScreenPos;
-
             Vector2 aimOrigin = (Vector2)transform.position + Vector2.up * PlayerChestOffsetY;
-            Vector2 aimDirection = ((Vector2)mouseWorldPos - aimOrigin).normalized;
+            Vector2 aimDirection;
+            if (forcedAimDir.HasValue)
+            {
+                aimDirection = forcedAimDir.Value.normalized;
+            }
+            else
+            {
+                // 마우스 월드 좌표 및 조준 방향/각도 계산
+                Vector2 mouseScreenPos = Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
+                Vector3 mouseWorldPos = mainCamera != null
+                    ? mainCamera.ScreenToWorldPoint(new Vector3(mouseScreenPos.x, mouseScreenPos.y, -mainCamera.transform.position.z))
+                    : (Vector3)mouseScreenPos;
+
+                aimDirection = ((Vector2)mouseWorldPos - aimOrigin).normalized;
+            }
             if (aimDirection == Vector2.zero)
             {
                 aimDirection = Vector2.right;

@@ -98,6 +98,12 @@ namespace CROW.Environment
 
         public int ActiveSectorIndex => activeSectorIndex;
         public bool IsStageAllCleared => stageAllCleared;
+        public string StageDisplayTitle => stageDisplayTitle;
+        public bool IsBossStage => isBossStage;
+        public bool IsBossDefeated => bossDefeated;
+        public string ActiveBannerText => activeBannerText;
+        public float SectorClearBannerTimer => sectorClearBannerTimer;
+        public float StageBannerTimer => stageBannerTimer;
         public IReadOnlyList<StageSectorDefinition> Sectors => sectors;
 
         public static bool IsPositionUnlocked(Vector2 worldPos)
@@ -1060,9 +1066,10 @@ namespace CROW.Environment
 
             CheckAndTriggerActiveSectorAmbush();
 
-            bool dialogueBlocksDigits = FactoryOwnerEndingController.Instance != null &&
-                                        FactoryOwnerEndingController.Instance.IsDialogueActive;
-            if (Keyboard.current != null && !isTransitioningScene && !dialogueBlocksDigits)
+            bool uiBlocksHotkeys = CROW.UI.KatanaGameLoopUI.IsBlockingGameplayInput ||
+                                 (FactoryOwnerEndingController.Instance != null &&
+                                  FactoryOwnerEndingController.Instance.IsDialogueActive);
+            if (Keyboard.current != null && !isTransitioningScene && !uiBlocksHotkeys)
             {
                 var kb = Keyboard.current;
                 if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame || kb.f1Key.wasPressedThisFrame)
@@ -1244,82 +1251,13 @@ namespace CROW.Environment
             CombatBloodVfx.DespawnAll();
             EnemyBase.InvalidateSceneNavCaches();
             Debug.Log($"[StageSectorManager] 다음 스테이지 씬으로 이동: {targetScene}");
-            SceneManager.LoadScene(targetScene);
-        }
-
-        private void OnGUI()
-        {
-            GUIStyle boxStyle = new GUIStyle(GUI.skin.box)
+            if (CROW.UI.KatanaGameLoopUI.Instance != null)
             {
-                alignment = TextAnchor.MiddleCenter,
-                fontSize = 16,
-                fontStyle = FontStyle.Bold
-            };
-            boxStyle.normal.textColor = new Color(0.95f, 0.96f, 0.98f, 1f);
-
-            // Top-left minimal HUD: Current Stage & Sector / Remaining Enemies
-            int aliveInSector = 0;
-            string currentSectorLabel = isBossStage ? "BOSS HANGAR" : "";
-            if (!isBossStage && sectors != null && activeSectorIndex >= 0 && activeSectorIndex < sectors.Count)
-            {
-                var s = sectors[activeSectorIndex];
-                currentSectorLabel = s.sectorName;
-                for (int i = 0; i < s.sectorEnemies.Count; i++)
-                {
-                    EnemyBase e = s.sectorEnemies[i];
-                    if (e == null) continue;
-                    var opt = e.GetComponent<SlumOptionalEnemyMarker>();
-                    if (opt != null && !opt.IsCurrentlyRequired) continue;
-                    bool isWaitingInAmbush = !s.ambushTriggered && s.ambushEnemies != null && s.ambushEnemies.Contains(e);
-                    if (isWaitingInAmbush || (e.gameObject.activeInHierarchy && !e.IsDead))
-                    {
-                        aliveInSector++;
-                    }
-                }
+                CROW.UI.KatanaGameLoopUI.Instance.TransitionToScene(targetScene);
             }
-
-            bool ownerExecuted = FactoryOwnerEndingController.Instance != null && FactoryOwnerEndingController.Instance.IsOwnerExecuted;
-            string hudText = isBossStage
-                ? $"{stageDisplayTitle}  |  {(ownerExecuted ? "MISSION COMPLETE" : (bossDefeated ? "BLACKOUT — TARGET OFFICE" : "PROTOTYPE ACTIVE"))}  |  [1~5] 이동  [J] 벽점프"
-                : $"{stageDisplayTitle}  |  {currentSectorLabel}  |  {(stageAllCleared ? "출구 개방됨 (EXIT OPEN)" : $"남은 적: {aliveInSector}")}  |  [1~5] 씬 이동  [J] 벽점프";
-
-            GUI.color = new Color(0.06f, 0.08f, 0.12f, 0.78f);
-            GUI.Box(new Rect(16f, 14f, 675f, 32f), "");
-            GUI.color = stageAllCleared ? new Color(0.35f, 1f, 0.58f, 1f) : new Color(0.92f, 0.95f, 1f, 1f);
-            GUIStyle hudStyle = new GUIStyle(GUI.skin.label)
+            else
             {
-                alignment = TextAnchor.MiddleLeft,
-                fontSize = 14,
-                fontStyle = FontStyle.Bold
-            };
-            hudStyle.normal.textColor = GUI.color;
-            GUI.Label(new Rect(28f, 14f, 655f, 32f), hudText, hudStyle);
-            GUI.color = Color.white;
-
-            if (sectorClearBannerTimer > 0f && !string.IsNullOrEmpty(activeBannerText))
-            {
-                float w = 640f;
-                float h = bossDefeated ? 64f : 42f;
-                Rect r = new Rect((Screen.width - w) * 0.5f, 64f, w, h);
-                GUI.color = new Color(0.05f, 0.08f, 0.12f, 0.86f);
-                GUI.Box(r, "");
-                GUI.color = new Color(0.35f, 1f, 0.62f, 1f);
-                boxStyle.normal.textColor = GUI.color;
-                GUI.Label(r, activeBannerText, boxStyle);
-                GUI.color = Color.white;
-            }
-            else if (stageBannerTimer > 0f)
-            {
-                float alpha = Mathf.Clamp01(stageBannerTimer);
-                float w = 480f;
-                float h = 40f;
-                Rect r = new Rect((Screen.width - w) * 0.5f, 64f, w, h);
-                GUI.color = new Color(0.06f, 0.08f, 0.12f, 0.80f * alpha);
-                GUI.Box(r, "");
-                GUI.color = new Color(0.95f, 0.92f, 0.78f, alpha);
-                boxStyle.normal.textColor = GUI.color;
-                GUI.Label(r, stageDisplayTitle, boxStyle);
-                GUI.color = Color.white;
+                SceneManager.LoadScene(targetScene);
             }
         }
     }

@@ -295,6 +295,43 @@ namespace CROW.Enemy
             }
         }
 
+        /// <summary>
+        /// 튜토리얼 연출용으로 플레이어 흉부를 향해 지정 속도의 단일 권총탄을 즉시 발사합니다.
+        /// </summary>
+        public Projectile FireScriptedTutorialShot(float customSpeed = 12f)
+        {
+            FindPlayerIfNeeded();
+            Vector2 targetPos = playerTransform != null
+                ? (Vector2)playerTransform.position + Vector2.up * 0.65f
+                : (Vector2)transform.position + new Vector2(-5f, 0.65f);
+
+            float facingDir = targetPos.x >= transform.position.x ? 1f : -1f;
+            SetFacing(facingDir);
+
+            if (muzzleTransform != null)
+            {
+                muzzleTransform.localPosition = new Vector3(facingDir * 0.52f, 0.75f, 0f);
+            }
+
+            Vector2 spawnPos = muzzleTransform != null
+                ? (Vector2)muzzleTransform.position
+                : (Vector2)transform.position + new Vector2(facingDir * 0.52f, 0.75f);
+
+            Vector2 aimDir = (targetPos - spawnPos).normalized;
+            if (aimDir.sqrMagnitude < 0.001f)
+            {
+                aimDir = new Vector2(facingDir, 0f);
+            }
+
+            SetState(EnemyState.Attack);
+            Projectile instance = SpawnProjectileInstance(spawnPos);
+            if (instance != null)
+            {
+                instance.Initialize(aimDir, OwnerType.Enemy, customSpeed > 0f ? customSpeed : projectileSpeed, transform);
+            }
+            return instance;
+        }
+
         private void FireProjectileAtPlayer()
         {
             FindPlayerIfNeeded();

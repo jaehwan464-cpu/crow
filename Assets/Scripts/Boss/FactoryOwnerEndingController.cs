@@ -1139,6 +1139,19 @@ namespace CROW.Boss
                     showEndingScreen = true;
                 }
             }
+
+            if (showEndingScreen && Keyboard.current != null &&
+                (Keyboard.current.tKey.wasPressedThisFrame || Keyboard.current.escapeKey.wasPressedThisFrame))
+            {
+                if (CROW.UI.KatanaGameLoopUI.Instance != null)
+                {
+                    CROW.UI.KatanaGameLoopUI.Instance.TransitionToScene("00_Title");
+                }
+                else
+                {
+                    UnityEngine.SceneManagement.SceneManager.LoadScene("00_Title");
+                }
+            }
         }
 
         private void UpdateShatteredBubbleAndGlyphs(float udt)
@@ -1982,7 +1995,7 @@ namespace CROW.Boss
             promptStyle.normal.textColor = new Color(0.92f, 0.78f, 0.38f, panelAlpha);
             GUI.Label(
                 new Rect(0f, Screen.height - 92f, Screen.width, 32f),
-                "[R] ◄◄ REWIND (보스전 재도전)      |      [1] ▲ STAGE 01 (처음부터)",
+                "[R] RETRY (보스전 재도전)    |    [1] STAGE 01    |    [ESC / T] TITLE",
                 promptStyle);
 
             GUI.color = Color.white;

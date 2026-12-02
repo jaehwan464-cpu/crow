@@ -366,17 +366,44 @@ namespace CROW.Player
                 yield return null;
             }
 
-            // 5. 스폰 지점으로 위치 리셋 및 체력 3 완전 복구 (이전 트라이 핏자국 제거 보장)
-            ResetHealth();
-            CombatBloodVfx.DespawnAll();
+            // 5. 사이버네틱 기체 셧다운 암전 → 시안 바이저 재기동 연출 후 스폰 지점으로 복구 (이전 트라이 핏자국 제거 보장)
+            if (CROW.UI.KatanaGameLoopUI.Instance != null)
+            {
+                bool sequenceCompleted = false;
+                CROW.UI.KatanaGameLoopUI.Instance.BeginDeathShutdownSequence(() =>
+                {
+                    ResetHealth();
+                    CombatBloodVfx.DespawnAll();
 
-            if (SandboxResetController.Instance != null)
-            {
-                SandboxResetController.Instance.ResetSandbox("플레이어 사망");
+                    if (SandboxResetController.Instance != null)
+                    {
+                        SandboxResetController.Instance.ResetSandbox("플레이어 사망");
+                    }
+                    else if (playerMovement != null)
+                    {
+                        playerMovement.ResetToSpawn();
+                    }
+                    sequenceCompleted = true;
+                });
+
+                while (!sequenceCompleted)
+                {
+                    yield return null;
+                }
             }
-            else if (playerMovement != null)
+            else
             {
-                playerMovement.ResetToSpawn();
+                ResetHealth();
+                CombatBloodVfx.DespawnAll();
+
+                if (SandboxResetController.Instance != null)
+                {
+                    SandboxResetController.Instance.ResetSandbox("플레이어 사망");
+                }
+                else if (playerMovement != null)
+                {
+                    playerMovement.ResetToSpawn();
+                }
             }
 
             deathRoutine = null;

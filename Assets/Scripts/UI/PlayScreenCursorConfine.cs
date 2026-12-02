@@ -104,9 +104,13 @@ namespace CROW.UI
 
         private void Update()
         {
-            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+            bool titleScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "00_Title";
+            if (titleScene || KatanaGameLoopUI.IsBlockingGameplayInput)
             {
-                SetReleasedByEsc(!releasedByEsc);
+                if (!releasedByEsc)
+                {
+                    SetReleasedByEsc(true);
+                }
                 return;
             }
 

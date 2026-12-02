@@ -243,6 +243,7 @@ namespace CROW.CameraSystem
 
         public void Shake(float intensity, float duration)
         {
+            intensity *= CROW.UI.GameSettingsManager.ScreenShakeScale;
             if (intensity <= 0f || duration <= 0f)
             {
                 return;

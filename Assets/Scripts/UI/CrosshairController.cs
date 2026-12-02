@@ -122,8 +122,8 @@ namespace CROW.UI
 
         private void LateUpdate()
         {
-            bool released = PlayScreenCursorConfine.IsCursorReleased;
-            if (released && crosshairRenderer != null && crosshairRenderer.enabled)
+            bool released = PlayScreenCursorConfine.IsCursorReleased || KatanaGameLoopUI.IsBlockingGameplayInput;
+            if (released && ((crosshairRenderer != null && crosshairRenderer.enabled) || !Cursor.visible))
             {
                 ApplyCursorMode(false);
             }

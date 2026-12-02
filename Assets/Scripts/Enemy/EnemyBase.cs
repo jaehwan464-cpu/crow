@@ -2588,6 +2588,15 @@ namespace CROW.Enemy
             return defaultDirToPlayer;
         }
 
+        /// <summary>
+        /// 튜토리얼/컷신 연출용으로 적의 바라보는 방향과 애니메이션 상태를 외부에서 제어합니다.
+        /// </summary>
+        public void SetScriptedPose(float facingDir, EnemyState state)
+        {
+            SetFacing(facingDir);
+            SetState(state, forceNotify: true);
+        }
+
         protected void SetState(EnemyState newState, bool forceNotify = false)
         {
             if (!forceNotify && currentState == newState) return;

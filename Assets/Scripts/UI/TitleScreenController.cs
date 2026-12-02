@@ -22,9 +22,10 @@ namespace CROW.UI
         }
 
         [Header("Scene Routing")]
-        [SerializeField] private string firstStageSceneName = "01_Slum_Early";
+        [SerializeField] private string firstStageSceneName = "00_Tutorial_Gate";
         [SerializeField] private string[] stageSceneNames = new[]
         {
+            "00_Tutorial_Gate",
             "01_Slum_Early",
             "02_Slum_Late",
             "03_Factory_Lower",
@@ -33,6 +34,7 @@ namespace CROW.UI
         };
         [SerializeField] private string[] stageDisplayNames = new[]
         {
+            "PROLOGUE - 슬럼 검문소",
             "STAGE 1 - 슬럼 외곽",
             "STAGE 2 - 슬럼 후반",
             "STAGE 3 - 공장 하층",
@@ -51,7 +53,13 @@ namespace CROW.UI
         [SerializeField] private Texture2D titleLogoTexture;
         [SerializeField] private Texture2D deskTexture;
         [SerializeField] private Texture2D closedDossierTexture;
+        [SerializeField] private Texture2D earlyLiftDossierTexture;
+        [SerializeField] private Texture2D midOpenDossierTexture;
         [SerializeField] private Texture2D openDossierTexture;
+        [SerializeField] private Texture2D frontRigidCoverTexture;
+        [SerializeField] private Texture2D leftInteriorBoardTexture;
+        [SerializeField] private Texture2D rightBoardTexture;
+        [SerializeField] private Texture2D leftRobotHandTexture;
         [SerializeField] private Texture2D targetPhotoTexture;
         [SerializeField] private Sprite escortPhotoSprite;
         [SerializeField] private Texture2D featherTexture;
@@ -64,10 +72,11 @@ namespace CROW.UI
         private string pendingTargetScene;
         private bool showStageSelect;
         private bool showControls;
+        private bool showOptions;
         private int hoveredMenuId = -1;
         private int selectedMenuIndex = 0;
         private bool wasHoveringTarget;
-        private readonly Rect[] menuItemRects = new Rect[4];
+        private readonly Rect[] menuItemRects = new Rect[5];
         private Rect[] stageItemRects = Array.Empty<Rect>();
 
         // Dossier animation state
@@ -99,6 +108,9 @@ namespace CROW.UI
         private GUIStyle panelBodyStyle;
         private GUIStyle dossierHeaderStyle;
         private GUIStyle dossierBodyStyle;
+        private GUIStyle dossierLeftHeaderStyle;
+        private GUIStyle dossierLeftBodyStyle;
+        private GUIStyle dossierLeftSubStyle;
         private GUIStyle dossierSubStyle;
         private GUIStyle escortLabelStyle;
         private GUIStyle stampStyle;
@@ -129,13 +141,6 @@ namespace CROW.UI
 
             EnsureRuntimeTextures();
             EnsureAudio();
-
-            var crowObj = GameObject.Find("Title_CROW_Actor");
-            if (crowObj != null)
-            {
-                var anim = crowObj.GetComponent<Animator>();
-                if (anim != null) anim.SetBool("IsGrounded", true);
-            }
         }
 
         private void OnDisable()
@@ -200,8 +205,10 @@ namespace CROW.UI
                     fadeAlpha = Mathf.MoveTowards(fadeAlpha, 0f, dt * 2.2f);
                     if (escPressed)
                     {
+                        if (showOptions) GameSettingsManager.Save();
                         showStageSelect = false;
                         showControls = false;
+                        showOptions = false;
                     }
                     else
                     {
@@ -235,12 +242,13 @@ namespace CROW.UI
                     break;
 
                 case ScreenState.DossierOpening:
-                    dossierOpenProgress = Mathf.Clamp01(stateTimer / 0.85f);
+                    dossierOpenProgress = Mathf.Clamp01(stateTimer / 1.85f);
                     if (dossierOpenProgress >= 1f)
                     {
                         inspectElapsed = 0f;
                         stampSlammed = false;
                         deskShakeTimer = 0.08f;
+                        PlaySfx(clipDeskThud, 0.38f);
                         SetState(ScreenState.DossierInspect);
                     }
                     break;
@@ -292,28 +300,31 @@ namespace CROW.UI
 
         private void HandleTitleMenuInput(bool spaceOrEnter, bool leftClick)
         {
-            if (Keyboard.current != null && !showStageSelect && !showControls)
+            if (Keyboard.current != null && !showStageSelect && !showControls && !showOptions)
             {
                 if (Keyboard.current.downArrowKey.wasPressedThisFrame || Keyboard.current.sKey.wasPressedThisFrame)
                 {
-                    selectedMenuIndex = (selectedMenuIndex + 1) % 4;
+                    selectedMenuIndex = (selectedMenuIndex + 1) % menuItemRects.Length;
                     PlaySfx(clipHoverTick, 0.45f);
                 }
                 else if (Keyboard.current.upArrowKey.wasPressedThisFrame || Keyboard.current.wKey.wasPressedThisFrame)
                 {
-                    selectedMenuIndex = (selectedMenuIndex + 3) % 4;
+                    selectedMenuIndex = (selectedMenuIndex + menuItemRects.Length - 1) % menuItemRects.Length;
                     PlaySfx(clipHoverTick, 0.45f);
                 }
             }
 
             Vector2 guiMouse = GetGuiMousePos();
             int clickedMain = -1;
-            for (int i = 0; i < menuItemRects.Length; i++)
+            if (!showOptions)
             {
-                if (menuItemRects[i].width > 0f && menuItemRects[i].Contains(guiMouse))
+                for (int i = 0; i < menuItemRects.Length; i++)
                 {
-                    selectedMenuIndex = i;
-                    if (leftClick) clickedMain = i;
+                    if (menuItemRects[i].width > 0f && menuItemRects[i].Contains(guiMouse))
+                    {
+                        selectedMenuIndex = i;
+                        if (leftClick) clickedMain = i;
+                    }
                 }
             }
 
@@ -330,7 +341,7 @@ namespace CROW.UI
             }
 
             int activated = clickedMain;
-            if (activated < 0 && spaceOrEnter && !showStageSelect && !showControls)
+            if (activated < 0 && spaceOrEnter && !showStageSelect && !showControls && !showOptions)
             {
                 activated = selectedMenuIndex;
             }
@@ -344,13 +355,21 @@ namespace CROW.UI
                     PlaySfx(clipClickConfirm, 0.7f);
                     showStageSelect = !showStageSelect;
                     showControls = false;
+                    showOptions = false;
                     break;
                 case 2:
                     PlaySfx(clipClickConfirm, 0.7f);
                     showControls = !showControls;
                     showStageSelect = false;
+                    showOptions = false;
                     break;
                 case 3:
+                    PlaySfx(clipClickConfirm, 0.7f);
+                    showOptions = !showOptions;
+                    showStageSelect = false;
+                    showControls = false;
+                    break;
+                case 4:
                     PlaySfx(clipClickConfirm, 0.7f);
                     QuitGame();
                     break;
@@ -371,6 +390,7 @@ namespace CROW.UI
             pendingTargetScene = firstStageSceneName;
             showStageSelect = false;
             showControls = false;
+            showOptions = false;
             PlaySfx(clipClickConfirm, 0.8f);
             SetState(ScreenState.FadingToDesk);
         }
@@ -394,7 +414,14 @@ namespace CROW.UI
         {
             string target = string.IsNullOrEmpty(pendingTargetScene) ? firstStageSceneName : pendingTargetScene;
             Cursor.visible = true;
-            SceneManager.LoadScene(target);
+            if (KatanaGameLoopUI.Instance != null)
+            {
+                KatanaGameLoopUI.Instance.TransitionToScene(target);
+            }
+            else
+            {
+                SceneManager.LoadScene(target);
+            }
         }
 
         private void OnGUI()
@@ -430,7 +457,7 @@ namespace CROW.UI
             Color prev = GUI.color;
 
             // Subtle Katana Zero VHS/CRT scanline pass across screen
-            if (scanlineTex != null)
+            if (GameSettingsManager.ScanlinesEnabled && scanlineTex != null)
             {
                 GUI.color = new Color(1f, 1f, 1f, 0.22f);
                 GUI.DrawTextureWithTexCoords(new Rect(0f, 0f, sw, sh), scanlineTex, new Rect(0f, 0f, 1f, sh / 4f));
@@ -480,12 +507,12 @@ namespace CROW.UI
             {
                 Rect r = new Rect(btnX, btnY + yOffset, btnW, btnH);
                 menuItemRects[id] = r;
-                bool mouseHover = currentState == ScreenState.TitleMenu && r.Contains(guiMouse);
+                bool mouseHover = currentState == ScreenState.TitleMenu && !showOptions && r.Contains(guiMouse);
                 if (mouseHover)
                 {
                     newHover = id;
                 }
-                bool active = mouseHover || (!showStageSelect && !showControls && selectedMenuIndex == id);
+                bool active = mouseHover || (!showStageSelect && !showControls && !showOptions && selectedMenuIndex == id);
 
                 if (active)
                 {
@@ -504,13 +531,14 @@ namespace CROW.UI
             DrawNeonItem(0, "NEW GAME", 0f);
             DrawNeonItem(1, showStageSelect ? "STAGE SELECT  ▲" : "STAGE SELECT  ▼", (btnH + gap) * 1f);
             DrawNeonItem(2, showControls ? "CONTROLS  ▲" : "CONTROLS  ▼", (btnH + gap) * 2f);
-            DrawNeonItem(3, "EXIT", (btnH + gap) * 3f);
+            DrawNeonItem(3, showOptions ? "OPTIONS  ▲" : "OPTIONS  ▼", (btnH + gap) * 3f);
+            DrawNeonItem(4, "EXIT", (btnH + gap) * 4f);
 
-            // Compact floating modal card when Stage Select / Controls open
+            // Compact floating modal card when Stage Select / Controls / Options open
             if (showStageSelect)
             {
-                float px = btnX;
-                float py = btnY + (btnH + gap) * 4f + 10f * s;
+                float px = btnX + btnW + 32f * s;
+                float py = btnY;
                 float pw = 380f * s;
                 float rowH = 38f * s;
                 float ph = 46f * s + stageSceneNames.Length * (rowH + 6f * s);
@@ -540,8 +568,8 @@ namespace CROW.UI
             }
             else if (showControls)
             {
-                float px = btnX;
-                float py = btnY + (btnH + gap) * 4f + 10f * s;
+                float px = btnX + btnW + 32f * s;
+                float py = btnY;
                 float pw = 450f * s;
                 float ph = 224f * s;
                 GUI.color = new Color(0.03f, 0.04f, 0.08f, 0.88f);
@@ -558,6 +586,20 @@ namespace CROW.UI
                     "우클릭         일섬 (Dash Slash 조준 슬로우 & 돌진)\n" +
                     "Q              오버로드 (체력 1 소모, 가드/탄 무시 폭주)",
                     panelBodyStyle);
+            }
+            else if (showOptions)
+            {
+                float pw = Mathf.Min(sw * 0.56f, 640f * s);
+                float ph = 454f * s;
+                Rect optRect = new Rect(Mathf.Min(btnX + btnW + 32f * s, sw - pw - 40f * s), Mathf.Min(btnY - 40f * s, sh - ph - 54f * s), pw, ph);
+                bool closeRequested = GameSettingsManager.DrawOptionsPanel(
+                    optRect, s,
+                    () => PlaySfx(clipHoverTick, 0.45f),
+                    () => PlaySfx(clipClickConfirm, 0.72f));
+                if (closeRequested)
+                {
+                    showOptions = false;
+                }
             }
 
             if (newHover != -1 && newHover != hoveredMenuId)
@@ -624,7 +666,7 @@ namespace CROW.UI
             }
             else if (currentState == ScreenState.DossierOpening)
             {
-                // 실제 책/서류철을 척추(중앙) 기준으로 오른쪽에서 왼쪽으로 젖혀 여는 3단계 연출
+                // 딱딱한 하드커버 표지가 척추(중앙 x=50%) 경첩을 축으로 0° -> 90° -> 180° 일자로 젖혀지는 연속 연출
                 float p = dossierOpenProgress;
                 float closedH = sh * 0.90f;
                 float closedRatio = closedDossierTexture != null
@@ -636,106 +678,155 @@ namespace CROW.UI
                 float openH = openW * (9f / 16f);
                 float openBaseY = sh - openH * 0.96f;
                 Rect openRect = new Rect((sw - openW) * 0.5f + shakeOff.x, openBaseY + shakeOff.y, openW, openH);
-                float spineX = openRect.x + openRect.width * 0.50f;
+                float halfW = openRect.width * 0.50f;
+                float spineX = openRect.x + halfW;
 
-                if (p < 0.28f)
+                if (p < 0.22f)
                 {
-                    // Stage 1: 닫힌 서류철을 오른손으로 살짝 들어 올리며 중앙-우측 위치로 정렬
-                    float u = p / 0.28f;
+                    // Stage 1 (0.00 -> 0.22): 닫힌 파일철을 중앙 척추 오른쪽 자리로 똑바로 정렬
+                    float u = p / 0.22f;
                     float smoothU = u * u * (3f - 2f * u);
                     float startX = (sw - closedW) * 0.5f;
-                    float targetX = spineX - closedW * 0.08f;
-                    float liftY = Mathf.Sin(smoothU * Mathf.PI * 0.5f) * 18f * s;
-                    float scaleBoost = Mathf.Lerp(1.0f, 1.04f, smoothU);
-                    float curW = closedW * scaleBoost;
-                    float curH = closedH * scaleBoost;
-                    Rect r = new Rect(Mathf.Lerp(startX, targetX, smoothU) + shakeOff.x, (sh - curH * 0.97f) - liftY + shakeOff.y, curW, curH);
+                    float targetX = spineX - closedW * 0.14f;
+                    float liftY = Mathf.Sin(smoothU * Mathf.PI * 0.5f) * 12f * s;
+                    float scaleBoost = Mathf.Lerp(1.0f, 1.02f, smoothU);
+                    float cW = closedW * scaleBoost;
+                    float cH = closedH * scaleBoost;
+                    Rect closedR = new Rect(Mathf.Lerp(startX, targetX, smoothU) + shakeOff.x, (sh - cH * 0.97f) - liftY + shakeOff.y, cW, cH);
+
                     if (closedDossierTexture != null)
                     {
-                        GUI.DrawTexture(r, closedDossierTexture, ScaleMode.StretchToFill);
+                        Matrix4x4 oldClosedMat = GUI.matrix;
+                        GUIUtility.RotateAroundPivot(Mathf.Lerp(0f, 9.5f, smoothU), closedR.center);
+                        GUI.DrawTexture(closedR, closedDossierTexture, ScaleMode.StretchToFill);
+                        GUI.matrix = oldClosedMat;
                     }
                 }
-                else if (p < 0.76f)
+                else if (p < 0.86f)
                 {
-                    // Stage 2: 표지가 중앙 척추를 축으로 오른쪽에서 왼쪽으로 180도 회전하며 속지·사진 공개
-                    float flipT = (p - 0.28f) / 0.48f; // 0 -> 1
-                    float angle = flipT * Mathf.PI;
-                    float cosA = Mathf.Cos(angle); // +1 -> 0 -> -1
+                    // Stage 2 (0.22 -> 0.86): 구부러짐 없는 딱딱한 하드커버 경첩 회전 (0° -> 180°)
+                    float openT = Mathf.Clamp01((p - 0.22f) / 0.64f);
+                    float easedT = openT * openT * (3f - 2f * openT);
+                    float angleRad = easedT * Mathf.PI;
+                    float cosA = Mathf.Cos(angleRad); // +1 -> 0 -> -1
+                    float sinA = Mathf.Sin(angleRad); //  0 -> +1 -> 0
 
-                    // 바닥 쪽 열린 서류철 오른쪽 페이지 + 타겟 사진 미리 노출
-                    if (openDossierTexture != null)
+                    // 1) 바닥에 고정된 오른쪽 내지(크림 종이 + 클립 + 오른손) + 타겟 감시 사진
+                    Rect rightRect = new Rect(spineX, openRect.y, halfW, openRect.height);
+                    if (rightBoardTexture != null)
                     {
-                        Rect rightBase = new Rect(spineX, openRect.y, openRect.width * 0.5f, openRect.height);
-                        GUI.DrawTextureWithTexCoords(rightBase, openDossierTexture, new Rect(0.5f, 0f, 0.5f, 1f));
+                        GUI.DrawTexture(rightRect, rightBoardTexture, ScaleMode.StretchToFill);
+                    }
+                    else if (openDossierTexture != null)
+                    {
+                        GUI.DrawTextureWithTexCoords(rightRect, openDossierTexture, new Rect(0.5f, 0f, 0.5f, 1f));
                     }
 
-                    // 타겟 사진 (오른쪽 페이지 위에 미리 자리 잡고 있음, 표지 그림자 걷힘)
-                    if (targetPhotoTexture != null && flipT > 0.10f)
+                    if (targetPhotoTexture != null)
                     {
-                        Rect rp = new Rect(openRect.x + openRect.width * 0.53f, openRect.y + openRect.height * 0.13f, openRect.width * 0.29f, openRect.height * 0.70f);
-                        float pw = rp.width * 0.78f;
-                        float ph = pw * 1.18f;
-                        Rect pr = new Rect(rp.x + (rp.width - pw) * 0.5f, rp.y + 10f * s, pw, ph);
-                        float revealA = Mathf.Clamp01((flipT - 0.10f) / 0.42f);
-                        GUI.color = new Color(1f, 1f, 1f, revealA);
-                        GUI.DrawTexture(pr, targetPhotoTexture, ScaleMode.StretchToFill);
+                        Rect rp = new Rect(
+                            openRect.x + openRect.width * 0.535f,
+                            openRect.y + openRect.height * 0.115f,
+                            openRect.width * 0.255f,
+                            openRect.height * 0.68f);
+                        float pw = rp.width * 0.76f;
+                        float ph = pw * 1.15f;
+                        Rect pr = new Rect(rp.x + (rp.width - pw) * 0.5f, rp.y + 8f * s, pw, ph);
+                        GUI.color = new Color(0f, 0f, 0f, 0.34f);
+                        GUI.DrawTexture(new Rect(pr.x + 6f * s, pr.y + 7f * s, pr.width, pr.height), whiteTex);
                         GUI.color = prev;
+                        GUI.DrawTexture(pr, targetPhotoTexture, ScaleMode.StretchToFill);
                     }
 
-                    // 회전하는 표지 판넬 (서류철 속지 크기에 딱 맞춤)
-                    float leafMaxW = openRect.width * 0.34f;
-                    float leafW = Mathf.Max(6f * s, Mathf.Abs(cosA) * leafMaxW);
-                    float leafH = openRect.height * 0.83f;
-                    float leafY = openRect.y + openRect.height * 0.088f - Mathf.Sin(angle) * 20f * s;
+                    // 2) 경첩 회전하는 딱딱한 직선 표지 판넬
+                    float liftY = sinA * 10f * s;
+                    float boardTop = openRect.y - liftY;
+                    float boardH = openRect.height * (1f + sinA * 0.025f);
+                    float boardTopInner = boardTop + boardH * 0.0625f;
+                    float boardInnerH = boardH * 0.878f;
 
                     if (cosA >= 0f)
                     {
-                        Rect coverLeaf = new Rect(spineX, leafY, leafW, leafH);
-                        GUI.color = new Color(0.76f, 0.62f, 0.42f, 0.96f);
-                        GUI.DrawTexture(new Rect(coverLeaf.x - 2f, coverLeaf.y - 2f, coverLeaf.width + 4f, coverLeaf.height + 4f), whiteTex);
-                        GUI.color = new Color(0.18f, 0.20f, 0.24f, 0.98f);
-                        GUI.DrawTexture(coverLeaf, whiteTex);
-                        GUI.color = new Color(0.55f, 0.12f, 0.14f, 0.95f);
-                        GUI.DrawTexture(new Rect(coverLeaf.x, coverLeaf.y + coverLeaf.height * 0.45f, coverLeaf.width, coverLeaf.height * 0.08f), whiteTex);
-                        GUI.color = new Color(0f, 0f, 0f, 0.42f * (1f - flipT));
-                        GUI.DrawTexture(new Rect(coverLeaf.xMax, coverLeaf.y, 16f * s, coverLeaf.height), whiteTex);
+                        float curW = Mathf.Max(6f * s, halfW * cosA);
+                        float boardRightX = spineX + curW * 0.7645f;
+
+                        // 오른쪽 속지/사진 위로 떨어지는 표지 그림자 (표지가 들릴수록 길어지다 90°에서 수축)
+                        float shadowW = sinA * 44f * s;
+                        GUI.color = new Color(0f, 0f, 0f, 0.36f * (1f - easedT * 0.3f));
+                        GUI.DrawTexture(new Rect(boardRightX, boardTopInner, shadowW, boardInnerH), whiteTex);
+                        GUI.color = prev;
+
+                        if (frontRigidCoverTexture != null)
+                        {
+                            GUI.DrawTexture(new Rect(spineX, boardTop, curW, boardH), frontRigidCoverTexture, ScaleMode.StretchToFill);
+                        }
+
+                        // 딱딱한 하드커버 판재의 두께감 (90°에 가까워질수록 두꺼운 단면 테두리 노출)
+                        float edgeW = Mathf.Lerp(2f, 8f, sinA) * s;
+                        GUI.color = new Color(0.54f, 0.45f, 0.32f, 0.96f);
+                        GUI.DrawTexture(new Rect(boardRightX - edgeW * 0.5f, boardTopInner, edgeW, boardInnerH), whiteTex);
                         GUI.color = prev;
                     }
                     else
                     {
-                        Rect flippedLeaf = new Rect(spineX - leafW, leafY, leafW, leafH);
-                        float shade = Mathf.Lerp(0.65f, 0.96f, -cosA);
-                        GUI.color = new Color(0.84f * shade, 0.77f * shade, 0.63f * shade, 0.95f);
-                        GUI.DrawTexture(flippedLeaf, whiteTex);
+                        float negCos = -cosA;
+                        float curW = Mathf.Max(6f * s, halfW * negCos);
+                        float boardLeftX = spineX - curW * 0.763f;
+
+                        // 책상 위에 드리워지는 그림자
+                        float shadowPad = sinA * 26f * s;
+                        GUI.color = new Color(0f, 0f, 0f, 0.42f * sinA);
+                        GUI.DrawTexture(new Rect(boardLeftX - shadowPad, boardTopInner + 6f * s, curW * 0.76f + shadowPad, boardInnerH), whiteTex);
                         GUI.color = prev;
 
-                        // 왼손과 왼쪽 폴더가 넘어온 페이지 위에서 자연스럽게 잡도록 오버레이
-                        if (openDossierTexture != null && flipT > 0.48f)
+                        if (leftInteriorBoardTexture != null)
                         {
-                            float leftAlpha = Mathf.Clamp01((flipT - 0.48f) / 0.36f);
-                            GUI.color = new Color(1f, 1f, 1f, leftAlpha);
-                            Rect leftBase = new Rect(openRect.x, openRect.y, openRect.width * 0.5f, openRect.height);
-                            GUI.DrawTextureWithTexCoords(leftBase, openDossierTexture, new Rect(0f, 0f, 0.5f, 1f));
+                            GUI.DrawTexture(new Rect(spineX - curW, boardTop, curW, boardH), leftInteriorBoardTexture, ScaleMode.StretchToFill);
+                        }
+                        else if (openDossierTexture != null)
+                        {
+                            GUI.DrawTextureWithTexCoords(new Rect(spineX - curW, boardTop, curW, boardH), openDossierTexture, new Rect(0f, 0f, 0.5f, 1f));
+                        }
+
+                        // 90° -> 180°로 내려앉는 하드커버 바깥쪽 두께 단면
+                        float edgeW = Mathf.Lerp(0f, 8f, sinA) * s;
+                        if (edgeW > 0.6f)
+                        {
+                            GUI.color = new Color(0.24f, 0.24f, 0.25f, 0.96f);
+                            GUI.DrawTexture(new Rect(boardLeftX - edgeW * 0.5f, boardTopInner, edgeW, boardInnerH), whiteTex);
                             GUI.color = prev;
                         }
+                    }
+
+                    // 3) 왜곡(찌그러짐) 없이 1:1 비율 그대로 표지 끝단을 잡고 넘기는 맨 기계 왼손
+                    if (leftRobotHandTexture != null)
+                    {
+                        float handCenterX = spineX + cosA * halfW * 0.66f;
+                        float handLiftY = sinA * 6f * s;
+                        Rect handRect = new Rect(handCenterX - halfW * 0.34f, openRect.y - handLiftY, halfW, openRect.height + handLiftY);
+                        GUI.DrawTexture(handRect, leftRobotHandTexture, ScaleMode.StretchToFill);
                     }
                 }
                 else
                 {
-                    // Stage 3: 양손으로 서류철을 완전히 펼쳐 책상 위에 탁 내려놓는 정착 바운스
-                    float settleU = (p - 0.76f) / 0.24f;
-                    float bounceY = Mathf.Sin(settleU * Mathf.PI) * 10f * s;
-                    Rect settleRect = new Rect(openRect.x, openRect.y + bounceY, openRect.width, openRect.height);
+                    // Stage 3 (0.86 -> 1.00): 양쪽 기계 손으로 딱딱한 서류철을 책상 위에 내려놓는 정착 바운스
+                    float settleU = (p - 0.86f) / 0.14f;
+                    float dampedBounce = Mathf.Sin(settleU * Mathf.PI) * (1f - settleU * 0.45f) * 7f * s;
+                    Rect settleRect = new Rect(openRect.x, openRect.y + dampedBounce, openRect.width, openRect.height);
                     if (openDossierTexture != null)
                     {
                         GUI.DrawTexture(settleRect, openDossierTexture, ScaleMode.ScaleToFit);
                     }
                     if (targetPhotoTexture != null)
                     {
-                        Rect rp = new Rect(settleRect.x + settleRect.width * 0.53f, settleRect.y + settleRect.height * 0.13f, settleRect.width * 0.29f, settleRect.height * 0.70f);
-                        float pw = rp.width * 0.78f;
-                        float ph = pw * 1.18f;
-                        Rect pr = new Rect(rp.x + (rp.width - pw) * 0.5f, rp.y + 10f * s, pw, ph);
+                        Rect rp = new Rect(
+                            settleRect.x + settleRect.width * 0.535f,
+                            settleRect.y + settleRect.height * 0.115f,
+                            settleRect.width * 0.255f,
+                            settleRect.height * 0.68f);
+                        float pw = rp.width * 0.76f;
+                        float ph = pw * 1.15f;
+                        Rect pr = new Rect(rp.x + (rp.width - pw) * 0.5f, rp.y + 8f * s, pw, ph);
                         GUI.color = new Color(0f, 0f, 0f, 0.35f);
                         GUI.DrawTexture(new Rect(pr.x + 6f * s, pr.y + 7f * s, pr.width, pr.height), whiteTex);
                         GUI.color = prev;
@@ -755,20 +846,20 @@ namespace CROW.UI
                     GUI.DrawTexture(openRect, openDossierTexture, ScaleMode.ScaleToFit);
                 }
 
-                // Left Page: Briefing Text
+                // Left Page: Briefing Text (warm manila interior cover above MISSION BRIEF pocket)
                 Rect leftPage = new Rect(
-                    openRect.x + openRect.width * 0.18f,
-                    openRect.y + openRect.height * 0.14f,
-                    openRect.width * 0.28f,
-                    openRect.height * 0.68f);
+                    openRect.x + openRect.width * 0.195f,
+                    openRect.y + openRect.height * 0.135f,
+                    openRect.width * 0.265f,
+                    openRect.height * 0.36f);
 
-                GUI.Label(new Rect(leftPage.x, leftPage.y, leftPage.width, 36f * s), "CLASSIFIED // CONTRACT #04-K", dossierHeaderStyle);
-                GUI.color = new Color(0.32f, 0.26f, 0.20f, 0.65f);
-                GUI.DrawTexture(new Rect(leftPage.x, leftPage.y + 34f * s, leftPage.width * 0.92f, 2f), whiteTex);
+                GUI.Label(new Rect(leftPage.x, leftPage.y, leftPage.width, 32f * s), "CLASSIFIED // CONTRACT #04-K", dossierHeaderStyle);
+                GUI.color = new Color(0.55f, 0.10f, 0.12f, 0.72f);
+                GUI.DrawTexture(new Rect(leftPage.x, leftPage.y + 30f * s, leftPage.width * 0.94f, 2f), whiteTex);
                 GUI.color = prev;
 
-                float bodyY = leftPage.y + 52f * s;
-                float lineStep = 34f * s;
+                float bodyY = leftPage.y + 42f * s;
+                float lineStep = 27f * s;
                 float charRate = 55f; // fast crisp typewriter
                 int budgetChars = Mathf.FloorToInt(inspectElapsed * charRate);
                 int consumed = 0;
@@ -787,16 +878,16 @@ namespace CROW.UI
 
                 // Right Page: Target Surveillance Portrait + Escort Note + ELIMINATE Stamp
                 Rect rightPage = new Rect(
-                    openRect.x + openRect.width * 0.53f,
-                    openRect.y + openRect.height * 0.13f,
-                    openRect.width * 0.29f,
-                    openRect.height * 0.70f);
+                    openRect.x + openRect.width * 0.535f,
+                    openRect.y + openRect.height * 0.115f,
+                    openRect.width * 0.255f,
+                    openRect.height * 0.68f);
 
-                float photoW = rightPage.width * 0.78f;
-                float photoH = photoW * 1.18f;
+                float photoW = rightPage.width * 0.76f;
+                float photoH = photoW * 1.15f;
                 Rect photoRect = new Rect(
                     rightPage.x + (rightPage.width - photoW) * 0.5f,
-                    rightPage.y + 10f * s,
+                    rightPage.y + 8f * s,
                     photoW,
                     photoH);
 
@@ -1027,7 +1118,7 @@ namespace CROW.UI
             clipHoverTick = BuildTone("TitleHover", 920f, 1180f, 0.035f, 0.16f, 0.1f);
             clipClickConfirm = BuildTone("TitleConfirm", 540f, 880f, 0.08f, 0.28f, 0.15f);
             clipDeskThud = BuildTone("DeskThud", 140f, 45f, 0.14f, 0.45f, 0.55f);
-            clipPaperFlip = BuildTone("PaperFlip", 420f, 220f, 0.18f, 0.30f, 0.85f);
+            clipPaperFlip = BuildTone("PaperFlip", 420f, 200f, 0.42f, 0.28f, 0.85f);
             clipStampSlam = BuildTone("StampSlam", 180f, 52f, 0.16f, 0.52f, 0.65f);
             clipSlashDraw = BuildTone("SlashDraw", 1450f, 340f, 0.22f, 0.48f, 0.6f);
         }
@@ -1036,7 +1127,7 @@ namespace CROW.UI
         {
             if (sfxSource != null && clip != null)
             {
-                sfxSource.PlayOneShot(clip, volume);
+                sfxSource.PlayOneShot(clip, volume * GameSettingsManager.EffectiveSfxGain);
             }
         }
 
@@ -1078,7 +1169,8 @@ namespace CROW.UI
 
             titleSubStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = Mathf.RoundToInt(15 * f),
+                font = CrowHudFontsAndArt.GetMonoFont(Mathf.RoundToInt(14 * f)),
+                fontSize = Mathf.RoundToInt(14 * f),
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleLeft
             };
@@ -1086,6 +1178,7 @@ namespace CROW.UI
 
             menuBtnStyle = new GUIStyle(GUI.skin.label)
             {
+                font = CrowHudFontsAndArt.GetDisplayFont(Mathf.RoundToInt(25 * f)),
                 fontSize = Mathf.RoundToInt(25 * f),
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleLeft
@@ -1094,12 +1187,14 @@ namespace CROW.UI
 
             menuBtnHoverStyle = new GUIStyle(menuBtnStyle)
             {
+                font = CrowHudFontsAndArt.GetDisplayFont(Mathf.RoundToInt(27 * f)),
                 fontSize = Mathf.RoundToInt(27 * f)
             };
             menuBtnHoverStyle.normal.textColor = new Color(0.32f, 0.98f, 1f, 1f);
 
             panelHeaderStyle = new GUIStyle(GUI.skin.label)
             {
+                font = CrowHudFontsAndArt.GetDisplayFont(Mathf.RoundToInt(18 * f)),
                 fontSize = Mathf.RoundToInt(18 * f),
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleLeft
@@ -1108,7 +1203,8 @@ namespace CROW.UI
 
             panelBodyStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = Mathf.RoundToInt(18 * f),
+                font = CrowHudFontsAndArt.GetDisplayFont(Mathf.RoundToInt(17 * f)),
+                fontSize = Mathf.RoundToInt(17 * f),
                 alignment = TextAnchor.MiddleLeft,
                 wordWrap = true
             };
@@ -1130,6 +1226,32 @@ namespace CROW.UI
                 wordWrap = true
             };
             dossierBodyStyle.normal.textColor = new Color(0.14f, 0.12f, 0.10f, 1f);
+
+            dossierLeftHeaderStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = Mathf.RoundToInt(20 * f),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft
+            };
+            dossierLeftHeaderStyle.normal.textColor = new Color(0.95f, 0.30f, 0.32f, 1f);
+
+            dossierLeftBodyStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = Mathf.RoundToInt(17 * f),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                wordWrap = true
+            };
+            dossierLeftBodyStyle.normal.textColor = new Color(0.93f, 0.90f, 0.82f, 1f);
+
+            dossierLeftSubStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = Mathf.RoundToInt(15 * f),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                wordWrap = true
+            };
+            dossierLeftSubStyle.normal.textColor = new Color(0.74f, 0.82f, 0.88f, 0.96f);
 
             dossierSubStyle = new GUIStyle(GUI.skin.label)
             {

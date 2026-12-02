@@ -149,7 +149,6 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1801437043}
-  - {fileID: 1993060218}
   - {fileID: 1021433226}
   - {fileID: 2141676964}
   - {fileID: 1174767494}
@@ -321,14 +320,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8af5e1824ee46db41885143c3b9025a0, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CROW.UI.TitleScreenController
-  firstStageSceneName: 01_Slum_Early
+  firstStageSceneName: 00_Tutorial_Gate
   stageSceneNames:
+  - 00_Tutorial_Gate
   - 01_Slum_Early
   - 02_Slum_Late
   - 03_Factory_Lower
   - 04_Factory_Upper
   - 05_Boss_Prototype
   stageDisplayNames:
+  - "PROLOGUE - \uC2AC\uB7FC \uAC80\uBB38\uC18C"
   - "STAGE 1 - \uC2AC\uB7FC \uC678\uACFD"
   - "STAGE 2 - \uC2AC\uB7FC \uD6C4\uBC18"
   - "STAGE 3 - \uACF5\uC7A5 \uD558\uCE35"
@@ -342,7 +343,13 @@ MonoBehaviour:
   titleLogoTexture: {fileID: 2800000, guid: 54ddda85d1208b94783e71cc233af0e1, type: 3}
   deskTexture: {fileID: 2800000, guid: 71de697305cb0e0458ba9f1b191de1ed, type: 3}
   closedDossierTexture: {fileID: 2800000, guid: 2f7592233bb93bf409e733801ab51d71, type: 3}
+  earlyLiftDossierTexture: {fileID: 2800000, guid: 7ea78fe7d6684314ca5b454776d4c380, type: 3}
+  midOpenDossierTexture: {fileID: 2800000, guid: 5f1d88b9be4fd54429345d1afdfb162a, type: 3}
   openDossierTexture: {fileID: 2800000, guid: b5f66497be51edf47b582a7781823643, type: 3}
+  frontRigidCoverTexture: {fileID: 2800000, guid: 08e93708819f499418a2365dc36e0dd9, type: 3}
+  leftInteriorBoardTexture: {fileID: 2800000, guid: 2201120325930f54c8706a68faa12ccb, type: 3}
+  rightBoardTexture: {fileID: 2800000, guid: 78af646b843d9744e95cefd52defcbdd, type: 3}
+  leftRobotHandTexture: {fileID: 2800000, guid: ed46c5891af7410419f977b88b37a572, type: 3}
   targetPhotoTexture: {fileID: 2800000, guid: 43e4aec1a1db00b45a08a966c88ea598, type: 3}
   escortPhotoSprite: {fileID: -3603853705758702148, guid: a4dc76bd025668a4a9fc9603498e88cb, type: 3}
   featherTexture: {fileID: 2800000, guid: eeed99d1ed69a42469dbdbf02a45ae2a, type: 3}
@@ -5449,120 +5456,6 @@ SpriteRenderer:
   m_FlipY: 0
   m_DrawMode: 0
   m_Size: {x: 1, y: 1}
-  m_AdaptiveModeThreshold: 0.5
-  m_SpriteTileMode: 0
-  m_WasSpriteAssigned: 1
-  m_SpriteSortPoint: 0
---- !u!1 &1993060217
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1993060218}
-  - component: {fileID: 1993060220}
-  - component: {fileID: 1993060219}
-  m_Layer: 0
-  m_Name: Title_CROW_Actor
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &1993060218
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1993060217}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 4.25, y: -3.1, z: 0}
-  m_LocalScale: {x: 1.65, y: 1.65, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 233110356}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!95 &1993060219
-Animator:
-  serializedVersion: 7
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1993060217}
-  m_Enabled: 1
-  m_Avatar: {fileID: 0}
-  m_Controller: {fileID: 9100000, guid: f87b88323c1d66a48b0ee66495ea5ae4, type: 2}
-  m_CullingMode: 0
-  m_UpdateMode: 0
-  m_ApplyRootMotion: 0
-  m_LinearVelocityBlending: 0
-  m_StabilizeFeet: 0
-  m_AnimatePhysics: 0
-  m_WarningMessage: 
-  m_HasTransformHierarchy: 1
-  m_AllowConstantClipSamplingOptimization: 1
-  m_KeepAnimatorStateOnDisable: 0
-  m_WriteDefaultValuesOnDisable: 0
---- !u!212 &1993060220
-SpriteRenderer:
-  serializedVersion: 2
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1993060217}
-  m_Enabled: 1
-  m_CastShadows: 0
-  m_ReceiveShadows: 0
-  m_DynamicOccludee: 1
-  m_StaticShadowCaster: 0
-  m_MotionVectors: 1
-  m_LightProbeUsage: 1
-  m_ReflectionProbeUsage: 1
-  m_RayTracingMode: 0
-  m_RayTraceProcedural: 0
-  m_RayTracingAccelStructBuildFlagsOverride: 0
-  m_RayTracingAccelStructBuildFlags: 1
-  m_SmallMeshCulling: 1
-  m_ForceMeshLod: -1
-  m_MeshLodSelectionBias: 0
-  m_RenderingLayerMask: 1
-  m_RendererPriority: 0
-  m_Materials:
-  - {fileID: 2100000, guid: 2930c8b60f82d9342bfe68b4a715c650, type: 2}
-  m_StaticBatchInfo:
-    firstSubMesh: 0
-    subMeshCount: 0
-  m_StaticBatchRoot: {fileID: 0}
-  m_ProbeAnchor: {fileID: 0}
-  m_LightProbeVolumeOverride: {fileID: 0}
-  m_ScaleInLightmap: 1
-  m_ReceiveGI: 1
-  m_PreserveUVs: 0
-  m_IgnoreNormalsForChartDetection: 0
-  m_ImportantGI: 0
-  m_StitchLightmapSeams: 1
-  m_SelectedEditorRenderState: 0
-  m_MinimumChartSize: 4
-  m_AutoUVMaxDistance: 0.5
-  m_AutoUVMaxAngle: 89
-  m_LightmapParameters: {fileID: 0}
-  m_GlobalIlluminationMeshLod: 0
-  m_SortingLayerID: 0
-  m_SortingLayer: 0
-  m_SortingOrder: 5
-  m_MaskInteraction: 0
-  m_Sprite: {fileID: -8448772472859514772, guid: 17c47e80d67b28843b4bec6e9312bccf, type: 3}
-  m_Color: {r: 1, g: 1, b: 1, a: 1}
-  m_FlipX: 1
-  m_FlipY: 0
-  m_DrawMode: 0
-  m_Size: {x: 0.33333334, y: 0.5}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1
