@@ -549,7 +549,7 @@ namespace CROW.Player
         private bool DetectSolidWall(Vector2 startPos, Vector2 playerFeet, float aimAngle, Vector2 aimDir, float dashDistance, out RaycastHit2D closestSolidWall)
         {
             closestSolidWall = default;
-            int hitCount = Physics2D.BoxCastNonAlloc(startPos, new Vector2(0.35f, 0.35f), 0f, aimDir, s_GroundAimHits, dashDistance, GroundLayer);
+            int hitCount = Physics2DQuery.BoxCast(startPos, new Vector2(0.35f, 0.35f), 0f, aimDir, s_GroundAimHits, dashDistance, GroundLayer);
             bool hitSolidWall = false;
             bool skippedOverlap = false;
 
@@ -739,7 +739,7 @@ namespace CROW.Player
         {
             Vector2 scanStart = startPos - aimDir * 0.2f;
             float scanDist = effectiveSliceDist + 0.2f;
-            int rayHitCount = Physics2D.BoxCastNonAlloc(scanStart, new Vector2(0.7f, 1.25f), 0f, aimDir, s_SliceEnemyHits, scanDist, EnemyLayer);
+            int rayHitCount = Physics2DQuery.BoxCast(scanStart, new Vector2(0.7f, 1.25f), 0f, aimDir, s_SliceEnemyHits, scanDist, EnemyLayer);
             int killCount = 0;
             hitCount = 0;
             s_DamagedEntities.Clear();

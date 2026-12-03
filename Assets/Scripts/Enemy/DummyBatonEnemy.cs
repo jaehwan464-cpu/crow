@@ -21,7 +21,6 @@ namespace CROW.Enemy
         [SerializeField] private float detectRangeFront = 8.0f;
         [SerializeField] private float detectRangeBack = 2.5f;
         [SerializeField] private float attackRange = 1.35f;
-        [SerializeField] private float cautiousRange = 1.7f;
 
         [Header("Armor, Clash & Respawn Settings")]
         [SerializeField] private int maxGuardCount = 1;
@@ -93,9 +92,10 @@ namespace CROW.Enemy
 
         protected override void OnDisable()
         {
+            base.OnDisable();
+
             if (meleeHitbox != null)
             {
-                base.OnDisable();
                 meleeHitbox.OnClash -= HandleClash;
             }
 
@@ -167,104 +167,33 @@ namespace CROW.Enemy
                 }
 
                 bool hasGuard = currentGuardCount > 0;
-                if (hasGuard)
+                if (canReachToAttack)
                 {
-                    // 1) 가드 보유 시: 적극적 전진 압박
-                    if (canReachToAttack)
+                    ClearNavigationIntent();
+                    targetVelocityX = 0f;
+                    if (attackTimer <= 0f)
                     {
-                        ClearNavigationIntent();
-                        targetVelocityX = 0f;
-                        if (attackTimer <= 0f)
-                        {
-                            attackTimer = attackInterval;
-                            activeAttackRoutine = StartCoroutine(AttackPatternRoutine());
-                        }
-                        else
-                        {
-                            SetState(EnemyState.Idle);
-                        }
+                        attackTimer = attackInterval;
+                        activeAttackRoutine = StartCoroutine(AttackPatternRoutine());
                     }
                     else
                     {
-                        SetState(EnemyState.Chase);
-                        if ((isClimbingStairs || differentFloor || HasGroundAhead(chaseMoveDir)) && !HasWallAhead(chaseMoveDir))
-                        {
-                            targetVelocityX = chaseMoveDir * chaseSpeed;
-                        }
-                        else
-                        {
-                            targetVelocityX = 0f;
-                        }
+                        SetState(EnemyState.Idle);
                     }
                 }
                 else
                 {
-                    // 2) 가드 파괴 시: 공격 가능 범위면 즉시 공격, 사거리 밖이면서 계단/층간 이동 중이면 지속 전진, 평지에서는 안전거리 조절
-                    if (canReachToAttack && attackTimer <= 0f)
+                    SetState(EnemyState.Chase);
+                    if ((isClimbingStairs || differentFloor || HasGroundAhead(chaseMoveDir)) && !HasWallAhead(chaseMoveDir))
                     {
-                        ClearNavigationIntent();
-                        targetVelocityX = 0f;
-                        attackTimer = attackInterval;
-                        activeAttackRoutine = StartCoroutine(AttackPatternRoutine());
-                    }
-                    else if (isClimbingStairs || differentFloor)
-                    {
-                        if (canReachToAttack)
-                        {
-                            targetVelocityX = 0f;
-                            SetState(EnemyState.Idle);
-                        }
-                        else
-                        {
-                            SetState(EnemyState.Chase);
-                            targetVelocityX = chaseMoveDir * chaseSpeed;
-                        }
-                    }
-                    else if (attackTimer <= 0f)
-                    {
-                        SetState(EnemyState.Chase);
-                        if ((isClimbingStairs || differentFloor || HasGroundAhead(chaseMoveDir)) && !HasWallAhead(chaseMoveDir))
-                        {
-                            targetVelocityX = chaseMoveDir * chaseSpeed;
-                        }
-                        else
-                        {
-                            targetVelocityX = 0f;
-                        }
+                        float moveSpeed = (hasGuard || attackTimer <= 0f || isClimbingStairs || differentFloor)
+                            ? chaseSpeed
+                            : Mathf.Max(cautiousSpeed * 2.4f, chaseSpeed * 0.65f);
+                        targetVelocityX = chaseMoveDir * moveSpeed;
                     }
                     else
                     {
-                        // 쿨다운 중 거리 유지: 히스테리시스(1.4m ~ 2.0m) 적용으로 제자리 진동 완전 방지
-                        if (dist < cautiousRange - 0.25f)
-                        {
-                            float retreatDir = -dirToPlayer;
-                            if (HasGroundAhead(retreatDir) && !HasWallAhead(retreatDir))
-                            {
-                                targetVelocityX = retreatDir * cautiousSpeed;
-                            }
-                            else
-                            {
-                                targetVelocityX = 0f;
-                            }
-                            SetState(EnemyState.Idle);
-                        }
-                        else if (dist > cautiousRange + 0.35f)
-                        {
-                            if ((isClimbingStairs || differentFloor || HasGroundAhead(chaseMoveDir)) && !HasWallAhead(chaseMoveDir))
-                            {
-                                targetVelocityX = chaseMoveDir * cautiousSpeed;
-                            }
-                            else
-                            {
-                                targetVelocityX = 0f;
-                            }
-                            SetState(EnemyState.Patrol);
-                        }
-                        else
-                        {
-                            targetVelocityX = 0f;
-                            SetState(EnemyState.Idle);
-                        }
+                        targetVelocityX = 0f;
                     }
                 }
             }
@@ -444,6 +373,10 @@ namespace CROW.Enemy
             {
                 currentGuardCount--;
                 NotifyArmorState(currentGuardCount > 0);
+                WakeFromWorkIfNeeded();
+                UpdateTargetMemory(true);
+                FaceTowardsPlayer();
+                attackTimer = Mathf.Min(attackTimer, 0.25f);
                 Hitbox.SpawnSparkEffect((Vector2)transform.position + Vector2.up * 0.75f, new Color(1f, 0.65f, 0.2f, 1f), 0.7f, 0.16f);
 
                 if (knockbackReceiver != null)
@@ -487,6 +420,7 @@ namespace CROW.Enemy
             yield return CROW.Combat.WaitCache.ForSeconds(respawnDelay);
 
             ResetBasePhysicsAndPosition();
+            SetRespawnAggroGrace(0.25f);
             activeAttackRoutine = null;
             isAttacking = false;
             groggyTimer = 0f;

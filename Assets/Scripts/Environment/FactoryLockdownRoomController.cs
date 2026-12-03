@@ -4,6 +4,7 @@ using UnityEngine.InputSystem;
 using CROW.Combat;
 using CROW.CameraSystem;
 using CROW.Enemy;
+using CROW.UI;
 
 namespace CROW.Environment
 {
@@ -49,6 +50,8 @@ namespace CROW.Environment
         private float doorOpenRatio = 1.0f; // 1 = open, 0 = closed
         private Transform playerTransform;
         private Rigidbody2D playerRb;
+        private GUIStyle cachedPromptStyle;
+        private int cachedPromptFontSize = -1;
 
         public static FactoryLockdownRoomController ActiveLockedRoom { get; private set; }
 
@@ -431,25 +434,35 @@ namespace CROW.Environment
             Vector3 p = playerTransform.position;
             if (p.x < roomMin.x - 4.0f || p.x > roomMax.x + 4.0f || p.y < roomMin.y - 2.0f || p.y > roomMax.y + 3.0f) return;
 
-            GUIStyle style = new GUIStyle(GUI.skin.box)
+            float s = Mathf.Clamp(Screen.height / 1080f, 0.72f, 1.35f);
+            int fSize = Mathf.Max(11, Mathf.RoundToInt(15f * s));
+            if (cachedPromptStyle == null || cachedPromptFontSize != fSize)
             {
-                alignment = TextAnchor.MiddleCenter,
-                fontSize = 15,
-                fontStyle = FontStyle.Bold
-            };
+                cachedPromptFontSize = fSize;
+                cachedPromptStyle = new GUIStyle(GUI.skin.label)
+                {
+                    font = CrowHudFontsAndArt.GetDisplayFont(),
+                    alignment = TextAnchor.MiddleCenter,
+                    fontSize = fSize,
+                    fontStyle = FontStyle.Bold
+                };
+            }
 
             string msg = state == LockdownState.LockedCombat
                 ? "🚨 [경보 락다운 밀실 봉쇄!] 내부 매복 적을 모두 처치하세요!"
                 : "★ [밀실 적 전멸!] 제어 콘솔에서 [E] 키를 눌러 유압 방폭 격벽을 여세요 ★";
 
-            Rect r = new Rect((Screen.width - 560f) * 0.5f, 112f, 560f, 38f);
+            float w = Mathf.Min(Screen.width - 32f * s, Mathf.Round(580f * s));
+            float h = Mathf.Round(38f * s);
+            Rect r = new Rect(Mathf.Round((Screen.width - w) * 0.5f), Mathf.Round(112f * s), w, h);
+            Color prev = GUI.color;
             GUI.color = new Color(0.05f, 0.08f, 0.12f, 0.88f);
-            GUI.Box(r, "");
-            style.normal.textColor = state == LockdownState.LockedCombat
+            GUI.DrawTexture(r, CrowHudFontsAndArt.WhiteTex);
+            cachedPromptStyle.normal.textColor = state == LockdownState.LockedCombat
                 ? new Color(1.0f, 0.35f, 0.35f, 1.0f)
                 : new Color(0.35f, 1.0f, 0.62f, 1.0f);
-            GUI.color = Color.white;
-            GUI.Label(r, msg, style);
+            GUI.color = prev;
+            GUI.Label(r, msg, cachedPromptStyle);
         }
     }
 }

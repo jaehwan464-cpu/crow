@@ -3,6 +3,7 @@ using UnityEngine;
 using CROW.CameraSystem;
 using CROW.Environment;
 using CROW.Player;
+using CROW.UI;
 
 namespace CROW.Boss
 {
@@ -45,14 +46,25 @@ namespace CROW.Boss
         [SerializeField] private float arenaZoomOrthoSize = 6.2f;
         [SerializeField] [Range(0f, 1f)] private float secondaryFocusWeight = 0.35f;
 
+        [Header("Pre-Boss Radio")]
+        [SerializeField] private float preBossWalkStopX = 99.20f;
+
         [Header("State")]
         [SerializeField] private bool encounterStarted = false;
         [SerializeField] private bool encounterCompleted = false;
         [SerializeField] private bool playIntroOnRetry = false;
         private bool hasPlayedIntroOnce = false;
 
+        private readonly KatanaDialogueSession preBossDialogue = new KatanaDialogueSession();
+        private AudioSource radioAudioSource;
+        private bool preBossRadioActive = false;
+        private bool wasBlockingUiForRadio = false;
+        private float letterboxRatio = 0f;
+
         public bool EncounterStarted => encounterStarted;
         public bool EncounterCompleted => encounterCompleted;
+        public static bool IsPreBossRadioCutscene => Instance != null && Instance.preBossRadioActive;
+        public KatanaDialogueSession PreBossDialogue => preBossDialogue;
         public Vector3 CorridorStartPos => corridorStartPos;
         public Vector3 RetryArenaStartPos => retryArenaStartPos;
 
@@ -71,6 +83,17 @@ namespace CROW.Boss
             encounterStarted = false;
             encounterCompleted = false;
             hasPlayedIntroOnce = false;
+            preBossRadioActive = false;
+            letterboxRatio = 0f;
+
+            radioAudioSource = GetComponent<AudioSource>();
+            if (radioAudioSource == null)
+            {
+                radioAudioSource = gameObject.AddComponent<AudioSource>();
+                radioAudioSource.playOnAwake = false;
+                radioAudioSource.spatialBlend = 0f;
+            }
+            preBossDialogue.InitializeAudio(radioAudioSource);
 
             BindReferencesIfNeeded();
         }
@@ -115,6 +138,174 @@ namespace CROW.Boss
             {
                 boss.DeactivateBoss();
             }
+
+            if (!hasPlayedIntroOnce)
+            {
+                BeginPreBossCorridorRadio();
+            }
+        }
+
+        private void BeginPreBossCorridorRadio()
+        {
+            var pm = Object.FindFirstObjectByType<PlayerMovement>();
+            Transform pTf = pm != null ? pm.transform : transform;
+
+            if (pm != null)
+            {
+                pm.transform.position = corridorStartPos;
+                var prb = pm.GetComponent<Rigidbody2D>();
+                if (prb != null) prb.linearVelocity = Vector2.zero;
+                pm.FacingDirection = 1f;
+                pm.SetScriptedHorizontalWalk(true, 0.38f);
+            }
+            SetPlayerInputBlocked(true);
+
+            preBossRadioActive = true;
+            letterboxRatio = 1f;
+
+            var nodes = new KatanaDialogueSession.NodeSpec[]
+            {
+                new KatanaDialogueSession.NodeSpec
+                {
+                    SpeakerTransform = pTf,
+                    SpeakerOffset = new Vector3(0.05f, 2.08f, 0f),
+                    SpeakerTag = "HQ // CONTROL",
+                    IsRadioComms = true,
+                    Line = "여기에 군용 병기의 시제품이 있다. 시제품을 파괴하고 이를 주도한 카르텔의 보스를 처단해라.",
+                    InterruptEndTime = 1.85f,
+                    Duration = 5.60f,
+                    HasInterruptChoice = true,
+                    InterruptChoice = new KatanaDialogueSession.ChoiceSpec
+                    {
+                        Label = "브리핑은 충분하다.",
+                        PlayerReply = "브리핑은 충분하다. 끝내고 오지.",
+                        ReplyDuration = 0.90f,
+                        NextNodeIndex = 1,
+                        IsInterrupt = true
+                    },
+                    PatienceChoices = new KatanaDialogueSession.ChoiceSpec[]
+                    {
+                        new KatanaDialogueSession.ChoiceSpec
+                        {
+                            Label = "시제품부터 파괴하고, 보스까지 전부 처단한다.",
+                            PlayerReply = "목표 확인. 시제품도, 카르텔 보스도 전부 처단한다.",
+                            ReplyDuration = 0.90f,
+                            NextNodeIndex = -1,
+                            IsInterrupt = false
+                        }
+                    },
+                    TimeoutPlayerReply = "……확인.",
+                    TimeoutReplyDuration = 0.65f,
+                    TimeoutNextNodeIndex = -1,
+                    BorderColor = new Color(0.18f, 0.92f, 1.00f, 0.98f)
+                },
+                new KatanaDialogueSession.NodeSpec
+                {
+                    SpeakerTransform = pTf,
+                    SpeakerOffset = new Vector3(0.05f, 2.08f, 0f),
+                    SpeakerTag = "HQ // CONTROL",
+                    IsRadioComms = true,
+                    Line = "…확인했다, 크로우. 목표의 제거를 허가한다.",
+                    InterruptEndTime = 0f,
+                    Duration = 1.90f,
+                    HasInterruptChoice = false,
+                    TimeoutNextNodeIndex = -1,
+                    BorderColor = new Color(0.18f, 0.92f, 1.00f, 0.98f)
+                }
+            };
+
+            preBossDialogue.StartDialogue(nodes, pTf, CompletePreBossCorridorRadio);
+        }
+
+        private void CompletePreBossCorridorRadio()
+        {
+            preBossRadioActive = false;
+            var pm = Object.FindFirstObjectByType<PlayerMovement>();
+            if (pm != null)
+            {
+                pm.SetScriptedHorizontalWalk(false);
+                var prb = pm.GetComponent<Rigidbody2D>();
+                if (prb != null) prb.linearVelocity = new Vector2(0f, prb.linearVelocity.y);
+            }
+            if (!encounterStarted)
+            {
+                SetPlayerInputBlocked(false);
+            }
+        }
+
+        private void Update()
+        {
+            if (KatanaGameLoopUI.IsBlockingGameplayInput)
+            {
+                wasBlockingUiForRadio = true;
+                return;
+            }
+
+            if (wasBlockingUiForRadio)
+            {
+                wasBlockingUiForRadio = false;
+                if (preBossRadioActive && !encounterStarted)
+                {
+                    SetPlayerInputBlocked(true);
+                }
+            }
+
+            float udt = Mathf.Min(0.05f, Time.unscaledDeltaTime);
+            preBossDialogue.UpdateSession(udt);
+
+            if (preBossRadioActive)
+            {
+                letterboxRatio = Mathf.MoveTowards(letterboxRatio, 1f, udt * 4f);
+                var pm = Object.FindFirstObjectByType<PlayerMovement>();
+                if (pm != null)
+                {
+                    if (pm.transform.position.x >= preBossWalkStopX)
+                    {
+                        pm.SetScriptedHorizontalWalk(false);
+                        var prb = pm.GetComponent<Rigidbody2D>();
+                        if (prb != null) prb.linearVelocity = new Vector2(0f, prb.linearVelocity.y);
+                    }
+                    else
+                    {
+                        pm.SetScriptedHorizontalWalk(true, 0.38f);
+                    }
+                }
+            }
+            else if (letterboxRatio > 0.001f)
+            {
+                letterboxRatio = Mathf.MoveTowards(letterboxRatio, 0f, udt * 4.5f);
+            }
+        }
+
+        private void OnGUI()
+        {
+            if (KatanaGameLoopUI.IsPaused || KatanaGameLoopUI.IsDeathRewindActive || KatanaGameLoopUI.IsTransitioning)
+            {
+                return;
+            }
+
+            bool hasActiveRadio = preBossRadioActive || preBossDialogue.IsActive || letterboxRatio > 0.01f;
+            if (!hasActiveRadio) return;
+
+            GUI.depth = -20;
+            float sw = Screen.width;
+            float sh = Screen.height;
+            float s = Mathf.Clamp(sh / 1080f, 0.72f, 1.35f);
+
+            if (letterboxRatio > 0.01f)
+            {
+                float barH = Mathf.Round(56f * s * letterboxRatio);
+                Color prev = GUI.color;
+                GUI.color = new Color(0.015f, 0.02f, 0.035f, 0.96f);
+                GUI.DrawTexture(new Rect(0f, 0f, sw, barH), CrowHudFontsAndArt.WhiteTex);
+                GUI.DrawTexture(new Rect(0f, sh - barH, sw, barH), CrowHudFontsAndArt.WhiteTex);
+                GUI.color = new Color(0.14f, 0.78f, 0.96f, 0.35f * letterboxRatio);
+                GUI.DrawTexture(new Rect(0f, barH, sw, 1.5f), CrowHudFontsAndArt.WhiteTex);
+                GUI.DrawTexture(new Rect(0f, sh - barH - 1.5f, sw, 1.5f), CrowHudFontsAndArt.WhiteTex);
+                GUI.color = prev;
+            }
+
+            preBossDialogue.DrawGUI(s);
         }
 
         public void BindReferencesIfNeeded()
@@ -177,6 +368,13 @@ namespace CROW.Boss
             encounterStarted = true;
             encounterCompleted = false;
             hasPlayedIntroOnce = true;
+
+            if (preBossRadioActive || preBossDialogue.IsActive)
+            {
+                preBossRadioActive = false;
+                preBossDialogue.StopDialogue();
+            }
+            letterboxRatio = 0f;
 
             BindReferencesIfNeeded();
 
@@ -309,6 +507,9 @@ namespace CROW.Boss
         {
             encounterStarted = false;
             encounterCompleted = false;
+            preBossRadioActive = false;
+            preBossDialogue.StopDialogue();
+            letterboxRatio = 0f;
 
             BindReferencesIfNeeded();
 

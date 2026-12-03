@@ -42,6 +42,7 @@ namespace CROW.UI
         private static float screenShakeScale = 1.0f; // 0.0, 0.5, 1.0
 
         private static int activeDragSlider = -1;
+        private static int s_CachedScaleKey = -1;
         private static Texture2D s_SolidTex;
         private static GUIStyle s_HeaderStyle;
         private static GUIStyle s_LabelStyle;
@@ -98,6 +99,7 @@ namespace CROW.UI
             screenShakeScale = Mathf.Clamp01(PlayerPrefs.GetFloat(PrefScreenShake, 1.0f));
 
             ApplyAudioSettings();
+            ApplyDisplaySettings();
         }
 
         public static float EffectiveSfxGain => EnsureAndGet(sfxVolume);
@@ -187,9 +189,10 @@ namespace CROW.UI
             float rowY = panelRect.y + 58f * uiScale;
             float rowH = 38f * uiScale;
             float rowGap = 8f * uiScale;
-            float labelW = panelRect.width * 0.40f;
-            float ctrlX = panelRect.x + pad + labelW;
-            float ctrlW = panelRect.width - pad * 2f - labelW;
+            float innerW = panelRect.width - pad * 2f;
+            float labelW = innerW * 0.37f;
+            float ctrlX = panelRect.x + pad + labelW + 8f * uiScale;
+            float ctrlW = innerW - labelW - 8f * uiScale;
 
             Event ev = Event.current;
             if (ev != null && ev.rawType == EventType.MouseUp)
@@ -375,9 +378,11 @@ namespace CROW.UI
                 s_SolidTex.hideFlags = HideFlags.HideAndDontSave;
             }
 
-            int baseFont = Mathf.RoundToInt(16f * s);
-            if (s_LabelStyle == null || s_LabelStyle.fontSize != baseFont)
+            int scaleKey = Mathf.RoundToInt(s * 100f);
+            int baseFont = Mathf.Max(10, Mathf.RoundToInt(16f * s));
+            if (s_LabelStyle == null || s_CachedScaleKey != scaleKey)
             {
+                s_CachedScaleKey = scaleKey;
                 s_HeaderStyle = new GUIStyle(GUI.skin.label)
                 {
                     font = CrowHudFontsAndArt.GetDisplayFont(Mathf.RoundToInt(19f * s)),

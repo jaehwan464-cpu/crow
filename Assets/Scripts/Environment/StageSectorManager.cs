@@ -1066,43 +1066,48 @@ namespace CROW.Environment
 
             CheckAndTriggerActiveSectorAmbush();
 
+#if UNITY_EDITOR
             bool uiBlocksHotkeys = CROW.UI.KatanaGameLoopUI.IsBlockingGameplayInput ||
+                                 CROW.Environment.TutorialGateController.IsInCinematicCutscene ||
+                                 CROW.Boss.BossRoomEncounterController.IsPreBossRadioCutscene ||
                                  (FactoryOwnerEndingController.Instance != null &&
-                                  FactoryOwnerEndingController.Instance.IsDialogueActive);
+                                  (FactoryOwnerEndingController.Instance.IsDialogueActive ||
+                                   FactoryOwnerEndingController.Instance.IsOwnerExecuted));
             if (Keyboard.current != null && !isTransitioningScene && !uiBlocksHotkeys)
             {
                 var kb = Keyboard.current;
-                if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame || kb.f1Key.wasPressedThisFrame)
+                if (kb.f1Key.wasPressedThisFrame)
                 {
                     LoadNextSceneByName("01_Slum_Early");
                     return;
                 }
-                if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame || kb.f2Key.wasPressedThisFrame)
+                if (kb.f2Key.wasPressedThisFrame)
                 {
                     LoadNextSceneByName("02_Slum_Late");
                     return;
                 }
-                if (kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame || kb.f3Key.wasPressedThisFrame)
+                if (kb.f3Key.wasPressedThisFrame)
                 {
                     LoadNextSceneByName("03_Factory_Lower");
                     return;
                 }
-                if (kb.digit4Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame || kb.f4Key.wasPressedThisFrame)
+                if (kb.f4Key.wasPressedThisFrame)
                 {
                     LoadNextSceneByName("04_Factory_Upper");
                     return;
                 }
-                if (kb.digit5Key.wasPressedThisFrame || kb.numpad5Key.wasPressedThisFrame || kb.f5Key.wasPressedThisFrame)
+                if (kb.f5Key.wasPressedThisFrame)
                 {
                     LoadNextSceneByName("05_Boss_Prototype");
                     return;
                 }
-                if (kb.jKey.wasPressedThisFrame)
+                if (kb.f6Key.wasPressedThisFrame)
                 {
                     JumpToWallJumpTestZone();
                     return;
                 }
             }
+#endif
 
             if (isBossStage || !stageAllCleared || isTransitioningScene || string.IsNullOrEmpty(nextSceneName))
             {

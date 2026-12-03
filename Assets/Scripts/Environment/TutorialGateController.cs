@@ -10,8 +10,8 @@ namespace CROW.Environment
 {
     /// <summary>
     /// 프롤로그 튜토리얼 씬(00_Tutorial_Gate) 전용 연출 및 진행 컨트롤러:
-    /// 1) 슬럼 외곽 보행 + 상부(HQ // CONTROL) 무전 명령 하달
-    /// 2) 검문소 앞 단검·진압봉·권총 적 3인 대치 및 대화
+    /// 1) 슬럼 외곽 보행 + 상부(HQ // CONTROL) 카타나 제로식 무전 말풍선 & 인터랙티브 응답
+    /// 2) 검문소 앞 단검·진압봉·권총 적 3인 각각의 머리 위 카타나 제로 말풍선·말 끊기·선택지 대화
     /// 3) 권총적 사격 -> 코앞 탄환 타임스톱 -> [LMB] 좌클릭 유도 -> 카타나 반사(Deflect) 즉사
     /// 4) 잔여 2인(단검·진압봉) 실전 전투 + 미니 조작 힌트 -> 슬럼 입구 개방 -> 01_Slum_Early 진입
     /// </summary>
@@ -30,15 +30,10 @@ namespace CROW.Environment
             TransitioningOut = 7
         }
 
-        private struct DialogueEntry
-        {
-            public string SpeakerTag;
-            public Color AccentColor;
-            public int PortraitKind; // 0: HQ, 1: Cartel, 2: CROW
-            public string Text;
-        }
-
         public static TutorialGateController Instance { get; private set; }
+        public static bool IsBulletFreezeWaiting =>
+            Instance != null && Instance.phase == TutorialPhase.BulletFreezeAwaitClick;
+
         public static bool IsInCinematicCutscene =>
             Instance != null &&
             (Instance.phase == TutorialPhase.IntroWalkAndRadio ||
@@ -57,6 +52,7 @@ namespace CROW.Environment
         [SerializeField] private DummyShooterEnemy pistolEnemy;
 
         [Header("Navigation & Exit Gate")]
+        [SerializeField] private float introSpawnX = -40.0f;
         [SerializeField] private float walkStopX = 14.0f;
         [SerializeField] private float exitTriggerX = 29.8f;
         [SerializeField] private string nextStageSceneName = "01_Slum_Early";
@@ -64,89 +60,29 @@ namespace CROW.Environment
         [SerializeField] private SpriteRenderer exitBarrierNeonStrip;
 
         [Header("Parry Freeze Tuning")]
-        [SerializeField] private float tutorialBulletSpeed = 11.0f;
+        [SerializeField] private float tutorialBulletSpeed = 20.0f;
         [SerializeField] private float freezeDistanceX = 1.55f;
 
-        private static readonly DialogueEntry[] RadioLines =
-        {
-            new DialogueEntry
-            {
-                SpeakerTag = "HQ // CONTROL",
-                AccentColor = new Color(0.16f, 0.92f, 1.00f, 1f),
-                PortraitKind = 0,
-                Text = "수신 감도 양호. 크로우, 슬럼 외곽 작전 구역 접근을 확인했다."
-            },
-            new DialogueEntry
-            {
-                SpeakerTag = "HQ // CONTROL",
-                AccentColor = new Color(0.16f, 0.92f, 1.00f, 1f),
-                PortraitKind = 0,
-                Text = "이번 표적은 국가의 눈을 피해 군용 병기를 비밀리에 양산 중인 카르텔의 수장이다."
-            },
-            new DialogueEntry
-            {
-                SpeakerTag = "HQ // CONTROL",
-                AccentColor = new Color(0.16f, 0.92f, 1.00f, 1f),
-                PortraitKind = 0,
-                Text = "전방 검문소를 즉시 제압하고 슬럼 내부로 진입하라. 이상."
-            }
-        };
-
-        private static readonly DialogueEntry[] CheckpointLines =
-        {
-            new DialogueEntry
-            {
-                SpeakerTag = "카르텔 검문병",
-                AccentColor = new Color(1.00f, 0.56f, 0.20f, 1f),
-                PortraitKind = 1,
-                Text = "거기 멈춰. 통행 허가 없는 놈은 슬럼 안으로 한 발짝도 못 들인다."
-            },
-            new DialogueEntry
-            {
-                SpeakerTag = "카르텔 검문병",
-                AccentColor = new Color(1.00f, 0.56f, 0.20f, 1f),
-                PortraitKind = 1,
-                Text = "…잠깐. 검은 슈트에 푸른 바이저… 설마 상부에서 쫓는 개조 킬러인가?!"
-            },
-            new DialogueEntry
-            {
-                SpeakerTag = "CROW",
-                AccentColor = new Color(0.22f, 0.96f, 1.00f, 1f),
-                PortraitKind = 2,
-                Text = "……길을 비켜. 아니면 전원 여기서 끝낸다."
-            },
-            new DialogueEntry
-            {
-                SpeakerTag = "카르텔 검문병",
-                AccentColor = new Color(1.00f, 0.26f, 0.34f, 1f),
-                PortraitKind = 1,
-                Text = "제길, 말로 안 통하는 놈이다! 당장 쏴!!"
-            }
-        };
+        private readonly KatanaDialogueSession dialogueSession = new KatanaDialogueSession();
 
         private TutorialPhase phase = TutorialPhase.IntroWalkAndRadio;
-        private int dialogueIndex;
-        private float visibleCharFloat;
-        private int lastTypedChars;
-        private float lineHoldTimer;
         private float phaseTimer;
         private float letterboxRatio = 1f;
         private float combatHintsAlpha;
+        private bool radioCompleted;
+        private bool playerArrivedAtCheckpoint;
 
         private Projectile trackedBullet;
         private Vector3 barrierClosedLocalPos;
         private bool barrierOpened;
+        private bool wasBlockingUi;
+        private int resumeClickGuardFrames;
 
         private AudioSource sfxAudio;
-        private AudioClip clipRadioBlip;
-        private AudioClip clipGuardBlip;
-        private AudioClip clipCrowBlip;
         private AudioClip clipFreezeBass;
         private AudioClip clipParryClang;
         private AudioClip clipGateUnlock;
 
-        private GUIStyle speakerStyle;
-        private GUIStyle dialogueBodyStyle;
         private GUIStyle subPromptStyle;
         private GUIStyle parryTitleStyle;
         private GUIStyle parrySubStyle;
@@ -154,11 +90,14 @@ namespace CROW.Environment
         private GUIStyle hintDescStyle;
         private int cachedScaleKey = -1;
 
+        public KatanaDialogueSession ActiveDialogue => dialogueSession;
+
         private void Awake()
         {
             Instance = this;
             BindMissingReferences();
             InitProceduralSfx();
+            dialogueSession.InitializeAudio(sfxAudio);
             if (exitBarrierPanel != null)
             {
                 barrierClosedLocalPos = exitBarrierPanel.localPosition;
@@ -173,6 +112,7 @@ namespace CROW.Environment
         private void OnDisable()
         {
             SandboxResetController.OnAfterSandboxReset -= HandleAfterSandboxReset;
+            SetMeleeGuardsVulnerable(true);
             if (phase == TutorialPhase.BulletFreezeAwaitClick && Time.timeScale < 0.5f)
             {
                 Time.timeScale = 1f;
@@ -201,30 +141,175 @@ namespace CROW.Environment
 
         private void BeginIntroWalkPhase()
         {
+            Time.timeScale = 1f;
             phase = TutorialPhase.IntroWalkAndRadio;
-            dialogueIndex = 0;
-            visibleCharFloat = 0f;
-            lastTypedChars = 0;
-            lineHoldTimer = 0f;
             phaseTimer = 0f;
             letterboxRatio = 1f;
             combatHintsAlpha = 0f;
-            barrierOpened = false;
+            radioCompleted = false;
+            playerArrivedAtCheckpoint = false;
+            ResetExitBarrierState();
 
+            Projectile.DespawnAll();
             SetAllEnemyAiEnabled(false);
+            SetMeleeGuardsVulnerable(false);
             FaceAllEnemiesLeft();
 
             if (playerMovement != null)
             {
+                playerMovement.transform.position = new Vector3(introSpawnX, 0.06f, 0f);
+                var rb = playerMovement.GetComponent<Rigidbody2D>();
+                if (rb != null) rb.linearVelocity = Vector2.zero;
+                playerMovement.FacingDirection = 1f;
                 playerMovement.IsInputBlocked = true;
-                playerMovement.SetScriptedHorizontalWalk(true, 0.52f);
+                playerMovement.SetScriptedHorizontalWalk(true, 0.48f);
+            }
+            if (CROW.CameraSystem.CameraFollow.Instance != null)
+            {
+                CROW.CameraSystem.CameraFollow.Instance.SnapToTarget();
             }
             SetCombatControlsEnabled(false);
+
+            Transform pTf = playerMovement != null ? playerMovement.transform : transform;
+            var radioNodes = new KatanaDialogueSession.NodeSpec[]
+            {
+                // Node 0: 무전 수신 확인
+                new KatanaDialogueSession.NodeSpec
+                {
+                    SpeakerTransform = pTf,
+                    SpeakerOffset = new Vector3(0.05f, 2.08f, 0f),
+                    SpeakerTag = "HQ // CONTROL",
+                    IsRadioComms = true,
+                    Line = "크로우, 수신 감도 양호. 슬럼 외곽 작전 구역 진입 확인.",
+                    InterruptEndTime = 0f,
+                    Duration = 2.50f,
+                    HasInterruptChoice = false,
+                    TimeoutNextNodeIndex = 1,
+                    BorderColor = new Color(0.18f, 0.92f, 1.00f, 0.98f)
+                },
+                // Node 1: 임무 개요
+                new KatanaDialogueSession.NodeSpec
+                {
+                    SpeakerTransform = pTf,
+                    SpeakerOffset = new Vector3(0.05f, 2.08f, 0f),
+                    SpeakerTag = "HQ // CONTROL",
+                    IsRadioComms = true,
+                    Line = "이번 표적은 정부의 눈을 피해 비밀리에 군용 병기를 양산 중인 카르텔의 수장이다.",
+                    InterruptEndTime = 0f,
+                    Duration = 3.00f,
+                    HasInterruptChoice = false,
+                    TimeoutNextNodeIndex = 2,
+                    BorderColor = new Color(0.18f, 0.92f, 1.00f, 0.98f)
+                },
+                // Node 2: 첫 선택 분기 (말 끊기 / 인내 / 질문 / 침묵)
+                new KatanaDialogueSession.NodeSpec
+                {
+                    SpeakerTransform = pTf,
+                    SpeakerOffset = new Vector3(0.05f, 2.08f, 0f),
+                    SpeakerTag = "HQ // CONTROL",
+                    IsRadioComms = true,
+                    Line = "전방 검문소 병력을 즉시 제압하고 슬럼 내부로 침투하라. 주의할 점은—",
+                    InterruptEndTime = 1.65f,
+                    Duration = 4.20f,
+                    HasInterruptChoice = true,
+                    InterruptChoice = new KatanaDialogueSession.ChoiceSpec
+                    {
+                        Label = "알았다. 브리핑은 거기까지.",
+                        PlayerReply = "알았다. 브리핑은 거기까지.",
+                        ReplyDuration = 0.85f,
+                        NextNodeIndex = 3,
+                        IsInterrupt = true
+                    },
+                    PatienceChoices = new KatanaDialogueSession.ChoiceSpec[]
+                    {
+                        new KatanaDialogueSession.ChoiceSpec
+                        {
+                            Label = "방해물부터 치우지.",
+                            PlayerReply = "검문소 병력부터 치우지.",
+                            ReplyDuration = 0.85f,
+                            NextNodeIndex = 4,
+                            IsInterrupt = false
+                        },
+                        new KatanaDialogueSession.ChoiceSpec
+                        {
+                            Label = "적 구성은 어떻게 되지?",
+                            PlayerReply = "전방 검문소의 적 구성은?",
+                            ReplyDuration = 0.85f,
+                            NextNodeIndex = 5,
+                            IsInterrupt = false
+                        }
+                    },
+                    TimeoutPlayerReply = "",
+                    TimeoutReplyDuration = 0f,
+                    TimeoutNextNodeIndex = 6,
+                    BorderColor = new Color(0.18f, 0.92f, 1.00f, 0.98f)
+                },
+                // Node 3 (Interrupt 분기): HQ가 말을 끊긴 것에 반응
+                new KatanaDialogueSession.NodeSpec
+                {
+                    SpeakerTransform = pTf,
+                    SpeakerOffset = new Vector3(0.05f, 2.08f, 0f),
+                    SpeakerTag = "HQ // CONTROL",
+                    IsRadioComms = true,
+                    Line = "…여전히 성미가 급하군, 크로우. 후방 권총 사수를 조심하라.",
+                    InterruptEndTime = 0f,
+                    Duration = 2.40f,
+                    HasInterruptChoice = false,
+                    TimeoutNextNodeIndex = -1,
+                    BorderColor = new Color(0.18f, 0.92f, 1.00f, 0.98f)
+                },
+                // Node 4 (Patience 0 분기): 교전 안내
+                new KatanaDialogueSession.NodeSpec
+                {
+                    SpeakerTransform = pTf,
+                    SpeakerOffset = new Vector3(0.05f, 2.08f, 0f),
+                    SpeakerTag = "HQ // CONTROL",
+                    IsRadioComms = true,
+                    Line = "좋아. 날아오는 탄환은 검으로 쳐낼 수 있으니 당황하지 마라.",
+                    InterruptEndTime = 0f,
+                    Duration = 2.40f,
+                    HasInterruptChoice = false,
+                    TimeoutNextNodeIndex = -1,
+                    BorderColor = new Color(0.18f, 0.92f, 1.00f, 0.98f)
+                },
+                // Node 5 (Patience 1 분기): 적 병력 정보 브리핑
+                new KatanaDialogueSession.NodeSpec
+                {
+                    SpeakerTransform = pTf,
+                    SpeakerOffset = new Vector3(0.05f, 2.08f, 0f),
+                    SpeakerTag = "HQ // CONTROL",
+                    IsRadioComms = true,
+                    Line = "단검병과 진압병, 그리고 뒤쪽의 권총 사수 한 명이다. 사수부터 처치해.",
+                    InterruptEndTime = 0f,
+                    Duration = 2.50f,
+                    HasInterruptChoice = false,
+                    TimeoutNextNodeIndex = -1,
+                    BorderColor = new Color(0.18f, 0.92f, 1.00f, 0.98f)
+                },
+                // Node 6 (Timeout 무응답 분기): 응답 없음
+                new KatanaDialogueSession.NodeSpec
+                {
+                    SpeakerTransform = pTf,
+                    SpeakerOffset = new Vector3(0.05f, 2.08f, 0f),
+                    SpeakerTag = "HQ // CONTROL",
+                    IsRadioComms = true,
+                    Line = "응답이 없군… 무전 상태는 정상이다. 교전 허가 떨어졌으니 돌파하라.",
+                    InterruptEndTime = 0f,
+                    Duration = 2.40f,
+                    HasInterruptChoice = false,
+                    TimeoutNextNodeIndex = -1,
+                    BorderColor = new Color(0.18f, 0.92f, 1.00f, 0.98f)
+                }
+            };
+
+            dialogueSession.StartDialogue(radioNodes, pTf, () =>
+            {
+                radioCompleted = true;
+            });
         }
 
         private void HandleAfterSandboxReset()
         {
-            // 사망 후 재시작 시, 이미 권총 패링을 지나 검·진압봉 전투 중이었다면 전투 체크포인트로 즉시 복구
             if (phase >= TutorialPhase.CombatKnifeAndBaton)
             {
                 EnterCombatCheckpointOnRetry();
@@ -239,19 +324,11 @@ namespace CROW.Environment
         {
             Time.timeScale = 1f;
             trackedBullet = null;
+            dialogueSession.StopDialogue();
             phase = TutorialPhase.CombatKnifeAndBaton;
             letterboxRatio = 0f;
             combatHintsAlpha = 1f;
-            barrierOpened = false;
-
-            if (exitBarrierPanel != null)
-            {
-                exitBarrierPanel.localPosition = barrierClosedLocalPos;
-            }
-            if (exitBarrierNeonStrip != null)
-            {
-                exitBarrierNeonStrip.color = new Color(1.0f, 0.22f, 0.30f, 0.95f);
-            }
+            ResetExitBarrierState();
 
             if (playerMovement != null)
             {
@@ -270,15 +347,42 @@ namespace CROW.Environment
 
             if (knifeEnemy != null) knifeEnemy.enabled = true;
             if (batonEnemy != null) batonEnemy.enabled = true;
+            SetMeleeGuardsVulnerable(true);
             SetCombatControlsEnabled(true);
         }
 
         private void Update()
         {
-            if (KatanaGameLoopUI.IsBlockingGameplayInput) return;
+            if (KatanaGameLoopUI.IsBlockingGameplayInput)
+            {
+                wasBlockingUi = true;
+                return;
+            }
 
-            float udt = Time.unscaledDeltaTime;
+            if (wasBlockingUi)
+            {
+                wasBlockingUi = false;
+                resumeClickGuardFrames = 2;
+                if (IsInCinematicCutscene)
+                {
+                    if (playerMovement != null) playerMovement.IsInputBlocked = true;
+                    SetCombatControlsEnabled(false);
+                    if (phase == TutorialPhase.BulletFreezeAwaitClick)
+                    {
+                        Time.timeScale = 0f;
+                    }
+                }
+            }
+
+            if (resumeClickGuardFrames > 0)
+            {
+                resumeClickGuardFrames--;
+            }
+
+            float udt = Mathf.Min(0.05f, Time.unscaledDeltaTime);
             phaseTimer += udt;
+
+            dialogueSession.UpdateSession(udt);
 
             switch (phase)
             {
@@ -286,7 +390,7 @@ namespace CROW.Environment
                     UpdateIntroWalkAndRadio(udt);
                     break;
                 case TutorialPhase.CheckpointDialogue:
-                    UpdateCheckpointDialogue(udt);
+                    UpdateCheckpointDialogue();
                     break;
                 case TutorialPhase.PistolWindupAndShot:
                     UpdatePistolWindupAndShot(udt);
@@ -310,54 +414,24 @@ namespace CROW.Environment
         {
             letterboxRatio = Mathf.MoveTowards(letterboxRatio, 1f, dt * 4f);
 
-            bool arrived = playerMovement == null || playerMovement.transform.position.x >= walkStopX;
-            if (arrived && playerMovement != null)
+            if (!playerArrivedAtCheckpoint && playerMovement != null)
             {
-                playerMovement.SetScriptedHorizontalWalk(false);
-                var rb = playerMovement.GetComponent<Rigidbody2D>();
-                if (rb != null) rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
-            }
-
-            DialogueEntry current = RadioLines[dialogueIndex];
-            bool finishedTyping = StepTypewriter(current.Text, current.PortraitKind, dt, 34f);
-
-            bool skipInput = WasAdvancePressed();
-            if (skipInput)
-            {
-                if (!finishedTyping)
+                if (playerMovement.transform.position.x >= walkStopX)
                 {
-                    visibleCharFloat = current.Text.Length;
+                    playerArrivedAtCheckpoint = true;
+                    playerMovement.SetScriptedHorizontalWalk(false);
+                    var rb = playerMovement.GetComponent<Rigidbody2D>();
+                    if (rb != null) rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
                 }
                 else
                 {
-                    AdvanceRadioOrStartDialogue(arrived);
-                    return;
+                    // 무전이 이미 끝났으면 빠르게 검문소까지 접근하고, 무전 중에는 여유 있게 이동
+                    float runMul = (radioCompleted && !dialogueSession.IsActive) ? 0.85f : 0.48f;
+                    playerMovement.SetScriptedHorizontalWalk(true, runMul);
                 }
             }
 
-            if (finishedTyping)
-            {
-                lineHoldTimer += dt;
-                // 보행 길이에 맞춰 자연스럽게 1~3번 무전이 순차 전환
-                if (lineHoldTimer >= 1.55f)
-                {
-                    AdvanceRadioOrStartDialogue(arrived);
-                }
-            }
-        }
-
-        private void AdvanceRadioOrStartDialogue(bool playerArrived)
-        {
-            if (dialogueIndex + 1 < RadioLines.Length)
-            {
-                dialogueIndex++;
-                visibleCharFloat = 0f;
-                lastTypedChars = 0;
-                lineHoldTimer = 0f;
-                return;
-            }
-
-            if (playerArrived)
+            if (playerArrivedAtCheckpoint && radioCompleted && !dialogueSession.IsActive)
             {
                 BeginCheckpointDialogue();
             }
@@ -365,12 +439,10 @@ namespace CROW.Environment
 
         private void BeginCheckpointDialogue()
         {
+            Projectile.DespawnAll();
             phase = TutorialPhase.CheckpointDialogue;
-            dialogueIndex = 0;
-            visibleCharFloat = 0f;
-            lastTypedChars = 0;
-            lineHoldTimer = 0f;
             phaseTimer = 0f;
+            letterboxRatio = 1f;
 
             if (playerMovement != null)
             {
@@ -378,34 +450,306 @@ namespace CROW.Environment
                 playerMovement.FacingDirection = 1f;
             }
             FaceAllEnemiesLeft();
+
+            Transform pTf = playerMovement != null ? playerMovement.transform : transform;
+            Transform knifeTf = knifeEnemy != null ? knifeEnemy.transform : pTf;
+            Transform batonTf = batonEnemy != null ? batonEnemy.transform : knifeTf;
+            Transform pistolTf = pistolEnemy != null ? pistolEnemy.transform : batonTf;
+
+            var checkpointNodes = new KatanaDialogueSession.NodeSpec[]
+            {
+                // Node 0: 단검 검문병 첫 제지 (4갈래 분기 -> 1 / 2 / 3 / 4)
+                new KatanaDialogueSession.NodeSpec
+                {
+                    SpeakerTransform = knifeTf,
+                    SpeakerOffset = new Vector3(0f, 1.92f, 0f),
+                    SpeakerTag = "카르텔 검문병",
+                    IsRadioComms = false,
+                    Line = "거기 멈춰! 허가증 없는 외부인은 이 검문소에서 한 발짝도 못지나간다!",
+                    InterruptEndTime = 1.75f,
+                    Duration = 5.40f,
+                    HasInterruptChoice = true,
+                    InterruptChoice = new KatanaDialogueSession.ChoiceSpec
+                    {
+                        Label = "비켜. 두 번 말 안 한다.",
+                        PlayerReply = "비켜. 두 번 말 안 한다.",
+                        ReplyDuration = 0.85f,
+                        NextNodeIndex = 1,
+                        IsInterrupt = true
+                    },
+                    PatienceChoices = new KatanaDialogueSession.ChoiceSpec[]
+                    {
+                        new KatanaDialogueSession.ChoiceSpec
+                        {
+                            Label = "명단에서 지워주지.",
+                            PlayerReply = "허가증 대신 명단에서 지워주지.",
+                            ReplyDuration = 0.90f,
+                            NextNodeIndex = 2,
+                            IsInterrupt = false
+                        },
+                        new KatanaDialogueSession.ChoiceSpec
+                        {
+                            Label = "…(검에 손을 얹는다)",
+                            PlayerReply = "……지나가겠다.",
+                            ReplyDuration = 0.80f,
+                            NextNodeIndex = 3,
+                            IsInterrupt = false
+                        }
+                    },
+                    TimeoutPlayerReply = "…….",
+                    TimeoutReplyDuration = 0.65f,
+                    TimeoutNextNodeIndex = 4,
+                    BorderColor = new Color(0.95f, 0.86f, 0.62f, 0.98f)
+                },
+
+                // Node 1 (Node 0 Interrupt 분기): 말을 끊긴 단검병의 당황과 분노
+                new KatanaDialogueSession.NodeSpec
+                {
+                    SpeakerTransform = knifeTf,
+                    SpeakerOffset = new Vector3(0f, 1.92f, 0f),
+                    SpeakerTag = "카르텔 검문병",
+                    IsRadioComms = false,
+                    Line = "뭐, 뭐야 이 자식?! 감히 내 말을 끊어?! 제정신이 아니군!",
+                    InterruptEndTime = 1.65f,
+                    Duration = 4.80f,
+                    HasInterruptChoice = true,
+                    InterruptChoice = new KatanaDialogueSession.ChoiceSpec
+                    {
+                        Label = "시끄럽군. 마지막 경고다.",
+                        PlayerReply = "시끄럽군. 마지막 경고다.",
+                        ReplyDuration = 0.85f,
+                        NextNodeIndex = 5,
+                        IsInterrupt = true
+                    },
+                    PatienceChoices = new KatanaDialogueSession.ChoiceSpec[]
+                    {
+                        new KatanaDialogueSession.ChoiceSpec
+                        {
+                            Label = "총부터 내려놓는 게 좋을 거다.",
+                            PlayerReply = "총부터 내려놓는 게 좋을 거다.",
+                            ReplyDuration = 0.90f,
+                            NextNodeIndex = 6,
+                            IsInterrupt = false
+                        },
+                        new KatanaDialogueSession.ChoiceSpec
+                        {
+                            Label = "방해된다. 비켜라.",
+                            PlayerReply = "방해된다.",
+                            ReplyDuration = 0.75f,
+                            NextNodeIndex = 5,
+                            IsInterrupt = false
+                        }
+                    },
+                    TimeoutPlayerReply = "…할 말은 끝났나?",
+                    TimeoutReplyDuration = 0.70f,
+                    TimeoutNextNodeIndex = 7,
+                    BorderColor = new Color(0.95f, 0.72f, 0.36f, 0.98f)
+                },
+
+                // Node 2 (Node 0 Patience 0 분기): 진압병이 푸른 바이저를 보고 정체를 눈치챔
+                new KatanaDialogueSession.NodeSpec
+                {
+                    SpeakerTransform = batonTf,
+                    SpeakerOffset = new Vector3(0f, 1.92f, 0f),
+                    SpeakerTag = "카르텔 진압병",
+                    IsRadioComms = false,
+                    Line = "잠깐… 검은 정장에 푸른 바이저? 설마 상부에서 쫓는 암살자잖아!!",
+                    InterruptEndTime = 1.75f,
+                    Duration = 5.20f,
+                    HasInterruptChoice = true,
+                    InterruptChoice = new KatanaDialogueSession.ChoiceSpec
+                    {
+                        Label = "눈썰미가 좋군. 마지막 판단이지만.",
+                        PlayerReply = "눈썰미가 좋군. 마지막 판단이지만.",
+                        ReplyDuration = 0.90f,
+                        NextNodeIndex = 8,
+                        IsInterrupt = true
+                    },
+                    PatienceChoices = new KatanaDialogueSession.ChoiceSpec[]
+                    {
+                        new KatanaDialogueSession.ChoiceSpec
+                        {
+                            Label = "전원 처리한다.",
+                            PlayerReply = "맞아. 그리고 네놈들 차례다.",
+                            ReplyDuration = 0.85f,
+                            NextNodeIndex = 8,
+                            IsInterrupt = false
+                        },
+                        new KatanaDialogueSession.ChoiceSpec
+                        {
+                            Label = "지금 비키면 살려주지.",
+                            PlayerReply = "지금 비키면 목숨만은 살려주지.",
+                            ReplyDuration = 0.90f,
+                            NextNodeIndex = 6,
+                            IsInterrupt = false
+                        }
+                    },
+                    TimeoutPlayerReply = "…알았으면 비켜라.",
+                    TimeoutReplyDuration = 0.70f,
+                    TimeoutNextNodeIndex = 8,
+                    BorderColor = new Color(0.95f, 0.72f, 0.36f, 0.98f)
+                },
+
+                // Node 3 (Node 0 Patience 1 분기): 검에 손을 얹은 것을 보고 진압병이 경고
+                new KatanaDialogueSession.NodeSpec
+                {
+                    SpeakerTransform = batonTf,
+                    SpeakerOffset = new Vector3(0f, 1.92f, 0f),
+                    SpeakerTag = "카르텔 진압병",
+                    IsRadioComms = false,
+                    Line = "어이, 그 칼자루에서 손 떼! 한 발만 더 오면 진압봉으로 부숴버린다!",
+                    InterruptEndTime = 1.65f,
+                    Duration = 5.00f,
+                    HasInterruptChoice = true,
+                    InterruptChoice = new KatanaDialogueSession.ChoiceSpec
+                    {
+                        Label = "할 수 있다면 해봐.",
+                        PlayerReply = "할 수 있다면 해보지 그래.",
+                        ReplyDuration = 0.85f,
+                        NextNodeIndex = 5,
+                        IsInterrupt = true
+                    },
+                    PatienceChoices = new KatanaDialogueSession.ChoiceSpec[]
+                    {
+                        new KatanaDialogueSession.ChoiceSpec
+                        {
+                            Label = "쇠파이프로 날 막을 셈인가?",
+                            PlayerReply = "그 진압봉으로 날 막을 수 있을 것 같나?",
+                            ReplyDuration = 0.90f,
+                            NextNodeIndex = 6,
+                            IsInterrupt = false
+                        },
+                        new KatanaDialogueSession.ChoiceSpec
+                        {
+                            Label = "…(검신을 살짝 뽑는다)",
+                            PlayerReply = "…….",
+                            ReplyDuration = 0.75f,
+                            NextNodeIndex = 7,
+                            IsInterrupt = false
+                        }
+                    },
+                    TimeoutPlayerReply = "…후회할 텐데.",
+                    TimeoutReplyDuration = 0.70f,
+                    TimeoutNextNodeIndex = 7,
+                    BorderColor = new Color(0.95f, 0.72f, 0.36f, 0.98f)
+                },
+
+                // Node 4 (Node 0 Timeout 분기): 아무 대꾸 없는 CROW에게 언짢아하는 진압병
+                new KatanaDialogueSession.NodeSpec
+                {
+                    SpeakerTransform = batonTf,
+                    SpeakerOffset = new Vector3(0f, 1.92f, 0f),
+                    SpeakerTag = "카르텔 진압병",
+                    IsRadioComms = false,
+                    Line = "뭐야, 벙어리인가? 사람 말 무시하는 꼴이 영 기분 나쁜 녀석인데…",
+                    InterruptEndTime = 1.70f,
+                    Duration = 5.00f,
+                    HasInterruptChoice = true,
+                    InterruptChoice = new KatanaDialogueSession.ChoiceSpec
+                    {
+                        Label = "대답은 칼로 대신하지.",
+                        PlayerReply = "대답은 칼로 대신하지.",
+                        ReplyDuration = 0.85f,
+                        NextNodeIndex = 5,
+                        IsInterrupt = true
+                    },
+                    PatienceChoices = new KatanaDialogueSession.ChoiceSpec[]
+                    {
+                        new KatanaDialogueSession.ChoiceSpec
+                        {
+                            Label = "네놈들과 말 섞을 시간 없다.",
+                            PlayerReply = "네놈들과 말 섞을 시간 없다.",
+                            ReplyDuration = 0.85f,
+                            NextNodeIndex = 6,
+                            IsInterrupt = false
+                        },
+                        new KatanaDialogueSession.ChoiceSpec
+                        {
+                            Label = "…….",
+                            PlayerReply = "…….",
+                            ReplyDuration = 0.70f,
+                            NextNodeIndex = 7,
+                            IsInterrupt = false
+                        }
+                    },
+                    TimeoutPlayerReply = "",
+                    TimeoutReplyDuration = 0f,
+                    TimeoutNextNodeIndex = 7,
+                    BorderColor = new Color(0.95f, 0.72f, 0.36f, 0.98f)
+                },
+
+                // Node 5 (최종 발포 분기 A: 말을 끊고 도발했을 때)
+                new KatanaDialogueSession.NodeSpec
+                {
+                    SpeakerTransform = pistolTf,
+                    SpeakerOffset = new Vector3(0f, 1.92f, 0f),
+                    SpeakerTag = "카르텔 사수",
+                    IsRadioComms = false,
+                    Line = "이 미친놈이 끝까지 빈정거리네! 잔말 말고 당장 쏴 버려!!",
+                    InterruptEndTime = 0f,
+                    Duration = 2.00f,
+                    HasInterruptChoice = false,
+                    TimeoutNextNodeIndex = -1,
+                    BorderColor = new Color(1.00f, 0.24f, 0.34f, 0.98f)
+                },
+
+                // Node 6 (최종 발포 분기 B: 협박/명령에 사수가 발끈할 때)
+                new KatanaDialogueSession.NodeSpec
+                {
+                    SpeakerTransform = pistolTf,
+                    SpeakerOffset = new Vector3(0f, 1.92f, 0f),
+                    SpeakerTag = "카르텔 사수",
+                    IsRadioComms = false,
+                    Line = "겁대가리를 상실했나… 누가 누구한테 명령이야! 쏴 죽여!!",
+                    InterruptEndTime = 0f,
+                    Duration = 2.00f,
+                    HasInterruptChoice = false,
+                    TimeoutNextNodeIndex = -1,
+                    BorderColor = new Color(1.00f, 0.24f, 0.34f, 0.98f)
+                },
+
+                // Node 7 (최종 발포 분기 C: 냉정한 침묵/무언의 살기에 겁먹었을 때)
+                new KatanaDialogueSession.NodeSpec
+                {
+                    SpeakerTransform = pistolTf,
+                    SpeakerOffset = new Vector3(0f, 1.92f, 0f),
+                    SpeakerTag = "카르텔 사수",
+                    IsRadioComms = false,
+                    Line = "저 자식 눈빛이 심상치 않아! 가까이 오기 전에 먼저 쏴!!",
+                    InterruptEndTime = 0f,
+                    Duration = 2.00f,
+                    HasInterruptChoice = false,
+                    TimeoutNextNodeIndex = -1,
+                    BorderColor = new Color(1.00f, 0.24f, 0.34f, 0.98f)
+                },
+
+                // Node 8 (최종 발포 분기 D: 암살자 정체가 드러났을 때)
+                new KatanaDialogueSession.NodeSpec
+                {
+                    SpeakerTransform = pistolTf,
+                    SpeakerOffset = new Vector3(0f, 1.92f, 0f),
+                    SpeakerTag = "카르텔 사수",
+                    IsRadioComms = false,
+                    Line = "젠장, 말로 안 통하는 괴물이다! 생각할 틈 주지 말고 당장 쏴 버려!!",
+                    InterruptEndTime = 0f,
+                    Duration = 2.00f,
+                    HasInterruptChoice = false,
+                    TimeoutNextNodeIndex = -1,
+                    BorderColor = new Color(1.00f, 0.24f, 0.34f, 0.98f)
+                }
+            };
+
+            dialogueSession.StartDialogue(checkpointNodes, pTf, BeginPistolShotPhase);
         }
 
-        private void UpdateCheckpointDialogue(float dt)
+        private void UpdateCheckpointDialogue()
         {
-            DialogueEntry current = CheckpointLines[dialogueIndex];
-            bool finishedTyping = StepTypewriter(current.Text, current.PortraitKind, dt, 38f);
-
-            if (WasAdvancePressed())
-            {
-                if (!finishedTyping)
-                {
-                    visibleCharFloat = current.Text.Length;
-                }
-                else if (dialogueIndex + 1 < CheckpointLines.Length)
-                {
-                    dialogueIndex++;
-                    visibleCharFloat = 0f;
-                    lastTypedChars = 0;
-                }
-                else
-                {
-                    BeginPistolShotPhase();
-                }
-            }
+            // 대화 세션 완료 시 BeginPistolShotPhase 콜백이 자동 호출됨
         }
 
         private void BeginPistolShotPhase()
         {
+            dialogueSession.StopDialogue();
             phase = TutorialPhase.PistolWindupAndShot;
             phaseTimer = 0f;
             trackedBullet = null;
@@ -431,7 +775,6 @@ namespace CROW.Environment
 
                     if (trackedBullet == null)
                     {
-                        // 안전 fallback: 적 프리팹/투사체가 누락된 경우 즉시 전투 개방
                         BeginCombatKnifeAndBaton();
                     }
                 }
@@ -468,6 +811,8 @@ namespace CROW.Environment
                 return;
             }
 
+            if (resumeClickGuardFrames > 0 || KatanaGameLoopUI.SuppressGameplayClickThisFrame) return;
+
             bool clicked = Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
             if (!clicked) return;
 
@@ -479,6 +824,7 @@ namespace CROW.Environment
             Time.timeScale = 1f;
             phase = TutorialPhase.BulletReturning;
             phaseTimer = 0f;
+            SetMeleeGuardsVulnerable(false);
 
             Vector2 chestPos = playerMovement != null
                 ? (Vector2)playerMovement.transform.position + Vector2.up * 0.65f
@@ -525,7 +871,6 @@ namespace CROW.Environment
                 return;
             }
 
-            // 안전 보장: 만약 반사탄이 미세 오차로 빗나갔더라도 0.8초 내 사수 즉사 처리
             if (phaseTimer >= 0.80f && pistolEnemy != null && !pistolEnemy.IsDead)
             {
                 pistolEnemy.TakeDamage(new HitInfo
@@ -553,6 +898,7 @@ namespace CROW.Environment
                 playerMovement.SetScriptedHorizontalWalk(false);
                 playerMovement.IsInputBlocked = false;
             }
+            SetMeleeGuardsVulnerable(true);
             SetCombatControlsEnabled(true);
 
             StartCoroutine(ActivateRemainingGuardsAfterStartle());
@@ -560,7 +906,6 @@ namespace CROW.Environment
 
         private IEnumerator ActivateRemainingGuardsAfterStartle()
         {
-            // 동료 사수가 탄환 반사로 즉사한 직후 짧은 경직(0.45초) 후 돌진 개시
             yield return new WaitForSeconds(0.45f);
             if (phase != TutorialPhase.CombatKnifeAndBaton) yield break;
             if (knifeEnemy != null && !knifeEnemy.IsDead) knifeEnemy.enabled = true;
@@ -579,6 +924,29 @@ namespace CROW.Environment
             }
         }
 
+        private void ResetExitBarrierState()
+        {
+            barrierOpened = false;
+            if (exitBarrierPanel != null)
+            {
+                exitBarrierPanel.localPosition = barrierClosedLocalPos;
+                exitBarrierPanel.localRotation = Quaternion.identity;
+                var sr = exitBarrierPanel.GetComponent<SpriteRenderer>();
+                if (sr != null)
+                {
+                    Color c = sr.color;
+                    c.a = 1f;
+                    sr.color = c;
+                }
+                var col = exitBarrierPanel.GetComponent<Collider2D>();
+                if (col != null) col.enabled = true;
+            }
+            if (exitBarrierNeonStrip != null)
+            {
+                exitBarrierNeonStrip.color = new Color(1.0f, 0.22f, 0.30f, 0.96f);
+            }
+        }
+
         private void UnlockExitGate()
         {
             phase = TutorialPhase.ExitUnlocked;
@@ -586,6 +954,11 @@ namespace CROW.Environment
             barrierOpened = true;
             PlaySfx(clipGateUnlock, 0.85f);
 
+            if (exitBarrierPanel != null)
+            {
+                var col = exitBarrierPanel.GetComponent<Collider2D>();
+                if (col != null) col.enabled = false;
+            }
             if (exitBarrierNeonStrip != null)
             {
                 exitBarrierNeonStrip.color = new Color(0.24f, 1.0f, 0.62f, 1f);
@@ -598,8 +971,23 @@ namespace CROW.Environment
 
             if (barrierOpened && exitBarrierPanel != null)
             {
-                Vector3 openTarget = barrierClosedLocalPos + new Vector3(0f, 3.2f, 0f);
-                exitBarrierPanel.localPosition = Vector3.MoveTowards(exitBarrierPanel.localPosition, openTarget, dt * 6.5f);
+                Vector3 openTarget = barrierClosedLocalPos + new Vector3(0.45f, -0.55f, 0f);
+                exitBarrierPanel.localPosition = Vector3.MoveTowards(exitBarrierPanel.localPosition, openTarget, dt * 3.2f);
+                exitBarrierPanel.localRotation = Quaternion.RotateTowards(exitBarrierPanel.localRotation, Quaternion.Euler(0f, 0f, -18f), dt * 95f);
+
+                var sr = exitBarrierPanel.GetComponent<SpriteRenderer>();
+                if (sr != null)
+                {
+                    Color c = sr.color;
+                    c.a = Mathf.MoveTowards(c.a, 0f, dt * 2.8f);
+                    sr.color = c;
+                }
+                if (exitBarrierNeonStrip != null)
+                {
+                    Color nc = exitBarrierNeonStrip.color;
+                    nc.a = Mathf.MoveTowards(nc.a, 0f, dt * 2.8f);
+                    exitBarrierNeonStrip.color = nc;
+                }
             }
 
             if (playerMovement != null && playerMovement.transform.position.x >= exitTriggerX)
@@ -624,6 +1012,24 @@ namespace CROW.Environment
             if (pistolEnemy != null) pistolEnemy.enabled = state;
         }
 
+        private void SetMeleeGuardsVulnerable(bool vulnerable)
+        {
+            SetEnemyHurtboxEnabled(knifeEnemy, vulnerable);
+            SetEnemyHurtboxEnabled(batonEnemy, vulnerable);
+        }
+
+        private static void SetEnemyHurtboxEnabled(EnemyBase enemy, bool enabled)
+        {
+            if (enemy == null) return;
+            Hurtbox[] hurtboxes = enemy.GetComponentsInChildren<Hurtbox>(true);
+            for (int i = 0; i < hurtboxes.Length; i++)
+            {
+                if (hurtboxes[i] == null) continue;
+                Collider2D col = hurtboxes[i].GetComponent<Collider2D>();
+                if (col != null) col.enabled = enabled;
+            }
+        }
+
         private void FaceAllEnemiesLeft()
         {
             if (knifeEnemy != null) knifeEnemy.SetScriptedPose(-1f, EnemyState.Idle);
@@ -637,31 +1043,6 @@ namespace CROW.Environment
             if (playerDodge != null) playerDodge.enabled = unlocked;
             if (dashSkill != null) dashSkill.enabled = unlocked;
             if (overloadSkill != null) overloadSkill.enabled = unlocked;
-        }
-
-        private bool StepTypewriter(string fullText, int portraitKind, float dt, float charsPerSec)
-        {
-            int len = fullText.Length;
-            visibleCharFloat = Mathf.Min(len, visibleCharFloat + dt * charsPerSec);
-            int curChars = Mathf.FloorToInt(visibleCharFloat);
-
-            if (curChars > lastTypedChars)
-            {
-                if (curChars % 2 == 1)
-                {
-                    AudioClip clip = portraitKind == 0 ? clipRadioBlip : (portraitKind == 2 ? clipCrowBlip : clipGuardBlip);
-                    PlaySfx(clip, 0.36f);
-                }
-                lastTypedChars = curChars;
-            }
-            return curChars >= len;
-        }
-
-        private static bool WasAdvancePressed()
-        {
-            bool click = Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
-            bool key = Keyboard.current != null && (Keyboard.current.spaceKey.wasPressedThisFrame || Keyboard.current.enterKey.wasPressedThisFrame);
-            return click || key;
         }
 
         private void OnGUI()
@@ -679,15 +1060,10 @@ namespace CROW.Environment
 
             DrawLetterbox(sw, sh, s);
 
-            if (phase == TutorialPhase.IntroWalkAndRadio)
-            {
-                DrawRadioCodecWindow(sw, s);
-            }
-            else if (phase == TutorialPhase.CheckpointDialogue)
-            {
-                DrawCheckpointDialogueBox(sw, sh, s);
-            }
-            else if (phase == TutorialPhase.PistolWindupAndShot)
+            // Katana ZERO 인터랙티브 말풍선 & 선택지 시스템 렌더링
+            dialogueSession.DrawGUI(s);
+
+            if (phase == TutorialPhase.PistolWindupAndShot)
             {
                 DrawPistolLaserWarning();
             }
@@ -710,7 +1086,7 @@ namespace CROW.Environment
         private void DrawLetterbox(float sw, float sh, float s)
         {
             if (letterboxRatio <= 0.01f) return;
-            float barH = Mathf.Round(58f * s * letterboxRatio);
+            float barH = Mathf.Round(56f * s * letterboxRatio);
             Color prev = GUI.color;
             GUI.color = new Color(0.015f, 0.02f, 0.035f, 0.96f);
             GUI.DrawTexture(new Rect(0f, 0f, sw, barH), CrowHudFontsAndArt.WhiteTex);
@@ -719,93 +1095,6 @@ namespace CROW.Environment
             GUI.DrawTexture(new Rect(0f, barH, sw, 1.5f), CrowHudFontsAndArt.WhiteTex);
             GUI.DrawTexture(new Rect(0f, sh - barH - 1.5f, sw, 1.5f), CrowHudFontsAndArt.WhiteTex);
             GUI.color = prev;
-        }
-
-        private void DrawRadioCodecWindow(float sw, float s)
-        {
-            DialogueEntry entry = RadioLines[dialogueIndex];
-            string visible = entry.Text.Substring(0, Mathf.Clamp(Mathf.FloorToInt(visibleCharFloat), 0, entry.Text.Length));
-
-            float boxW = Mathf.Round(760f * s);
-            float boxH = Mathf.Round(132f * s);
-            float boxX = Mathf.Round((sw - boxW) * 0.5f);
-            float boxY = Mathf.Round(76f * s);
-
-            CrowHudFontsAndArt.DrawTacticalBevelPlate(
-                new Rect(boxX, boxY, boxW, boxH),
-                Mathf.Round(10f * s),
-                new Color(0.03f, 0.05f, 0.09f, 0.95f),
-                new Color(0.24f, 0.42f, 0.62f, 0.85f),
-                entry.AccentColor,
-                flushTopEdge: false);
-
-            float pSize = Mathf.Round(104f * s);
-            Rect portraitFrame = new Rect(boxX + 14f * s, boxY + 14f * s, pSize, pSize);
-            DrawPortraitFrame(portraitFrame, CrowHudFontsAndArt.HqPortraitTex, entry.AccentColor, s);
-
-            float textX = portraitFrame.xMax + 18f * s;
-            float textW = boxW - (pSize + 48f * s);
-
-            // Codec header + animated audio frequency visualizer
-            CrowHudFontsAndArt.DrawShadowedText(
-                new Rect(textX, boxY + 12f * s, 260f * s, 24f * s),
-                $"◈  {entry.SpeakerTag}", speakerStyle, entry.AccentColor);
-
-            CrowHudFontsAndArt.DrawShadowedText(
-                new Rect(textX + 260f * s, boxY + 14f * s, textW - 260f * s, 20f * s),
-                "ENC-CH // 094.2 MHz", subPromptStyle, new Color(0.55f, 0.78f, 0.92f, 0.85f));
-
-            DrawCodecWaveform(boxX + boxW - 108f * s, boxY + 16f * s, visibleCharFloat < entry.Text.Length, s);
-
-            CrowHudFontsAndArt.DrawShadowedText(
-                new Rect(textX, boxY + 42f * s, textW, 60f * s),
-                visible, dialogueBodyStyle, new Color(0.92f, 0.97f, 1.00f, 1f));
-
-            CrowHudFontsAndArt.DrawShadowedText(
-                new Rect(textX, boxY + boxH - 26f * s, textW, 20f * s),
-                "[ 클릭 / SPACE ]  다음", subPromptStyle, new Color(0.56f, 0.80f, 0.94f, 0.85f));
-        }
-
-        private void DrawCheckpointDialogueBox(float sw, float sh, float s)
-        {
-            DialogueEntry entry = CheckpointLines[dialogueIndex];
-            string visible = entry.Text.Substring(0, Mathf.Clamp(Mathf.FloorToInt(visibleCharFloat), 0, entry.Text.Length));
-
-            float boxW = Mathf.Round(780f * s);
-            float boxH = Mathf.Round(136f * s);
-            float boxX = Mathf.Round((sw - boxW) * 0.5f);
-            float boxY = Mathf.Round(sh - 58f * s - boxH - 18f * s);
-
-            CrowHudFontsAndArt.DrawTacticalBevelPlate(
-                new Rect(boxX, boxY, boxW, boxH),
-                Mathf.Round(10f * s),
-                new Color(0.035f, 0.042f, 0.075f, 0.96f),
-                new Color(0.28f, 0.36f, 0.50f, 0.85f),
-                entry.AccentColor,
-                flushTopEdge: false);
-
-            Texture2D portrait = entry.PortraitKind == 2
-                ? CrowHudFontsAndArt.CrowPortraitTex
-                : CrowHudFontsAndArt.CartelPortraitTex;
-
-            float pSize = Mathf.Round(108f * s);
-            Rect portraitFrame = new Rect(boxX + 14f * s, boxY + 14f * s, pSize, pSize);
-            DrawPortraitFrame(portraitFrame, portrait, entry.AccentColor, s);
-
-            float textX = portraitFrame.xMax + 18f * s;
-            float textW = boxW - (pSize + 48f * s);
-
-            CrowHudFontsAndArt.DrawShadowedText(
-                new Rect(textX, boxY + 14f * s, textW, 26f * s),
-                entry.SpeakerTag, speakerStyle, entry.AccentColor);
-
-            CrowHudFontsAndArt.DrawShadowedText(
-                new Rect(textX, boxY + 46f * s, textW, 56f * s),
-                visible, dialogueBodyStyle, new Color(0.95f, 0.97f, 1.00f, 1f));
-
-            CrowHudFontsAndArt.DrawShadowedText(
-                new Rect(textX, boxY + boxH - 26f * s, textW, 20f * s),
-                "[ 클릭 / SPACE ]  계속", subPromptStyle, new Color(0.70f, 0.80f, 0.90f, 0.88f));
         }
 
         private void DrawPistolLaserWarning()
@@ -838,7 +1127,6 @@ namespace CROW.Environment
         {
             Color prev = GUI.color;
 
-            // Subtle time-stop cyan/dark vignette frame
             GUI.color = new Color(0.02f, 0.08f, 0.14f, 0.34f);
             GUI.DrawTexture(new Rect(0f, 0f, sw, sh), CrowHudFontsAndArt.WhiteTex);
             GUI.color = prev;
@@ -850,14 +1138,12 @@ namespace CROW.Environment
                 focusScreen = new Vector2(wp.x, sh - wp.y);
             }
 
-            // Pulsing target bracket around frozen bullet
             float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 11f);
             float ringSz = Mathf.Round((44f + 8f * pulse) * s);
             Rect ringRect = new Rect(focusScreen.x - ringSz * 0.5f, focusScreen.y - ringSz * 0.5f, ringSz, ringSz);
             GUI.color = new Color(0.18f, 0.96f, 1.00f, 0.95f);
             DrawCornerBrackets(ringRect, 10f * s, 2.5f);
 
-            // Pixel Left Mouse Click Prompt Card above the frozen bullet
             float cardW = Mathf.Round(292f * s);
             float cardH = Mathf.Round(76f * s);
             float cardX = Mathf.Clamp(Mathf.Round(focusScreen.x - cardW * 0.35f), 20f * s, sw - cardW - 20f * s);
@@ -947,51 +1233,15 @@ namespace CROW.Environment
                 parryTitleStyle, new Color(0.36f, 1.00f, 0.68f, pulse));
         }
 
-        private static void DrawPortraitFrame(Rect frame, Texture2D tex, Color accent, float s)
-        {
-            Color prev = GUI.color;
-            GUI.color = new Color(0.015f, 0.022f, 0.038f, 1f);
-            GUI.DrawTexture(frame, CrowHudFontsAndArt.WhiteTex);
-
-            if (tex != null)
-            {
-                GUI.color = Color.white;
-                GUI.DrawTexture(new Rect(frame.x + 3f, frame.y + 3f, frame.width - 6f, frame.height - 6f), tex, ScaleMode.ScaleToFit);
-            }
-
-            GUI.color = accent;
-            DrawCornerBrackets(frame, 10f * s, 2f);
-            GUI.color = prev;
-        }
-
-        private static void DrawCodecWaveform(float x, float y, bool active, float s)
-        {
-            Color prev = GUI.color;
-            for (int i = 0; i < 8; i++)
-            {
-                float amp = active
-                    ? (0.28f + 0.72f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 16f + i * 0.9f)))
-                    : 0.18f;
-                float bh = Mathf.Round(16f * s * amp);
-                GUI.color = new Color(0.18f, 0.94f, 1.00f, active ? 0.92f : 0.42f);
-                GUI.DrawTexture(new Rect(x + i * 9f * s, y + (16f * s - bh) * 0.5f, 5f * s, bh), CrowHudFontsAndArt.WhiteTex);
-            }
-            GUI.color = prev;
-        }
-
         private static void DrawCornerBrackets(Rect r, float len, float t)
         {
             Texture2D tex = CrowHudFontsAndArt.WhiteTex;
-            // Top-Left
             GUI.DrawTexture(new Rect(r.x, r.y, len, t), tex);
             GUI.DrawTexture(new Rect(r.x, r.y, t, len), tex);
-            // Top-Right
             GUI.DrawTexture(new Rect(r.xMax - len, r.y, len, t), tex);
             GUI.DrawTexture(new Rect(r.xMax - t, r.y, t, len), tex);
-            // Bottom-Left
             GUI.DrawTexture(new Rect(r.x, r.yMax - t, len, t), tex);
             GUI.DrawTexture(new Rect(r.x, r.yMax - len, t, len), tex);
-            // Bottom-Right
             GUI.DrawTexture(new Rect(r.xMax - len, r.yMax - t, len, t), tex);
             GUI.DrawTexture(new Rect(r.xMax - t, r.yMax - len, t, len), tex);
         }
@@ -999,29 +1249,11 @@ namespace CROW.Environment
         private void EnsureStyles(float s)
         {
             int key = Mathf.RoundToInt(s * 100f);
-            if (speakerStyle != null && cachedScaleKey == key) return;
+            if (parryTitleStyle != null && cachedScaleKey == key) return;
             cachedScaleKey = key;
 
             Font boldPixel = CrowHudFontsAndArt.GetDisplayFont();
-            Font regPixel = CrowHudFontsAndArt.GetRegularDisplayFont();
             Font compactPixel = CrowHudFontsAndArt.GetCompactFont();
-
-            speakerStyle = new GUIStyle(GUI.skin.label)
-            {
-                font = boldPixel,
-                fontSize = Mathf.Max(14, Mathf.RoundToInt(17f * s)),
-                fontStyle = FontStyle.Normal,
-                alignment = TextAnchor.MiddleLeft
-            };
-
-            dialogueBodyStyle = new GUIStyle(GUI.skin.label)
-            {
-                font = regPixel,
-                fontSize = Mathf.Max(15, Mathf.RoundToInt(18f * s)),
-                fontStyle = FontStyle.Normal,
-                wordWrap = true,
-                alignment = TextAnchor.UpperLeft
-            };
 
             subPromptStyle = new GUIStyle(GUI.skin.label)
             {
@@ -1073,9 +1305,6 @@ namespace CROW.Environment
             sfxAudio.spatialBlend = 0f;
             sfxAudio.ignoreListenerPause = true;
 
-            clipRadioBlip = BuildBlipClip(1380f, 1620f, 0.032f, 0.25f);
-            clipGuardBlip = BuildBlipClip(260f, 210f, 0.038f, 0.28f);
-            clipCrowBlip = BuildBlipClip(520f, 440f, 0.035f, 0.24f);
             clipFreezeBass = BuildSweepClip(340f, 65f, 0.28f, 0.55f);
             clipParryClang = BuildMetallicClangClip();
             clipGateUnlock = BuildSweepClip(420f, 960f, 0.22f, 0.45f);
@@ -1085,25 +1314,6 @@ namespace CROW.Environment
         {
             if (sfxAudio == null || clip == null) return;
             sfxAudio.PlayOneShot(clip, volume * GameSettingsManager.SfxVolume);
-        }
-
-        private static AudioClip BuildBlipClip(float fStart, float fEnd, float duration, float amp)
-        {
-            const int sr = 22050;
-            int samples = Mathf.Max(64, Mathf.RoundToInt(sr * duration));
-            float[] data = new float[samples];
-            float phase = 0f;
-            for (int i = 0; i < samples; i++)
-            {
-                float t = (float)i / samples;
-                float freq = Mathf.Lerp(fStart, fEnd, t);
-                phase += (2f * Mathf.PI * freq) / sr;
-                float env = (1f - t) * (1f - t);
-                data[i] = Mathf.Sign(Mathf.Sin(phase)) * amp * env * 0.55f;
-            }
-            AudioClip clip = AudioClip.Create("TutBlip", samples, 1, sr, false);
-            clip.SetData(data, 0);
-            return clip;
         }
 
         private static AudioClip BuildSweepClip(float fStart, float fEnd, float duration, float amp)

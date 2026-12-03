@@ -76,8 +76,10 @@ namespace CROW.UI
         private int hoveredMenuId = -1;
         private int selectedMenuIndex = 0;
         private bool wasHoveringTarget;
-        private readonly Rect[] menuItemRects = new Rect[5];
+        private readonly Rect[] menuItemRects = new Rect[6];
         private Rect[] stageItemRects = Array.Empty<Rect>();
+        private Rect resetProgressRect;
+        private float resetConfirmTimer;
 
         // Dossier animation state
         private float dossierDropProgress;
@@ -116,6 +118,7 @@ namespace CROW.UI
         private GUIStyle stampStyle;
         private GUIStyle promptStyle;
         private GUIStyle titleFooterStyle;
+        private int cachedStyleScaleKey = -1;
 
         private static readonly string[] BriefingLines = new[]
         {
@@ -188,6 +191,11 @@ namespace CROW.UI
             if (stampBounceTimer > 0f)
             {
                 stampBounceTimer = Mathf.Max(0f, stampBounceTimer - dt);
+            }
+
+            if (resetConfirmTimer > 0f)
+            {
+                resetConfirmTimer = Mathf.Max(0f, resetConfirmTimer - dt);
             }
 
             UpdateStateMachine(dt);
@@ -300,16 +308,20 @@ namespace CROW.UI
 
         private void HandleTitleMenuInput(bool spaceOrEnter, bool leftClick)
         {
+            bool hasContinue = GameProgressManager.HasSaveData;
+            int menuCount = hasContinue ? 6 : 5;
+            selectedMenuIndex = Mathf.Clamp(selectedMenuIndex, 0, menuCount - 1);
+
             if (Keyboard.current != null && !showStageSelect && !showControls && !showOptions)
             {
                 if (Keyboard.current.downArrowKey.wasPressedThisFrame || Keyboard.current.sKey.wasPressedThisFrame)
                 {
-                    selectedMenuIndex = (selectedMenuIndex + 1) % menuItemRects.Length;
+                    selectedMenuIndex = (selectedMenuIndex + 1) % menuCount;
                     PlaySfx(clipHoverTick, 0.45f);
                 }
                 else if (Keyboard.current.upArrowKey.wasPressedThisFrame || Keyboard.current.wKey.wasPressedThisFrame)
                 {
-                    selectedMenuIndex = (selectedMenuIndex + menuItemRects.Length - 1) % menuItemRects.Length;
+                    selectedMenuIndex = (selectedMenuIndex + menuCount - 1) % menuCount;
                     PlaySfx(clipHoverTick, 0.45f);
                 }
             }
@@ -318,7 +330,7 @@ namespace CROW.UI
             int clickedMain = -1;
             if (!showOptions)
             {
-                for (int i = 0; i < menuItemRects.Length; i++)
+                for (int i = 0; i < menuCount; i++)
                 {
                     if (menuItemRects[i].width > 0f && menuItemRects[i].Contains(guiMouse))
                     {
@@ -328,14 +340,41 @@ namespace CROW.UI
                 }
             }
 
-            if (showStageSelect && leftClick && stageItemRects != null)
+            if (showStageSelect && leftClick)
             {
-                for (int i = 0; i < stageItemRects.Length && i < stageSceneNames.Length; i++)
+                if (resetProgressRect.width > 0f && resetProgressRect.Contains(guiMouse))
                 {
-                    if (stageItemRects[i].width > 0f && stageItemRects[i].Contains(guiMouse))
+                    if (resetConfirmTimer > 0f)
                     {
-                        JumpToStage(stageSceneNames[i]);
-                        return;
+                        GameProgressManager.ResetAllProgress();
+                        resetConfirmTimer = 0f;
+                        selectedMenuIndex = 0;
+                        PlaySfx(clipClickConfirm, 0.8f);
+                    }
+                    else
+                    {
+                        resetConfirmTimer = 2.6f;
+                        PlaySfx(clipHoverTick, 0.65f);
+                    }
+                    return;
+                }
+
+                if (stageItemRects != null)
+                {
+                    for (int i = 0; i < stageItemRects.Length && i < stageSceneNames.Length; i++)
+                    {
+                        if (stageItemRects[i].width > 0f && stageItemRects[i].Contains(guiMouse))
+                        {
+                            if (GameProgressManager.IsStageUnlocked(stageSceneNames[i]))
+                            {
+                                JumpToStage(stageSceneNames[i]);
+                            }
+                            else
+                            {
+                                PlaySfx(clipHoverTick, 0.35f);
+                            }
+                            return;
+                        }
                     }
                 }
             }
@@ -345,31 +384,40 @@ namespace CROW.UI
             {
                 activated = selectedMenuIndex;
             }
+            if (activated < 0) return;
 
-            switch (activated)
+            int logicalAction = hasContinue ? activated : activated + 1;
+            switch (logicalAction)
             {
                 case 0:
-                    BeginNewGameBriefing();
+                    showStageSelect = false;
+                    showControls = false;
+                    showOptions = false;
+                    JumpToStage(GameProgressManager.ContinueScene);
                     break;
                 case 1:
+                    BeginNewGameBriefing();
+                    break;
+                case 2:
                     PlaySfx(clipClickConfirm, 0.7f);
                     showStageSelect = !showStageSelect;
+                    resetConfirmTimer = 0f;
                     showControls = false;
                     showOptions = false;
                     break;
-                case 2:
+                case 3:
                     PlaySfx(clipClickConfirm, 0.7f);
                     showControls = !showControls;
                     showStageSelect = false;
                     showOptions = false;
                     break;
-                case 3:
+                case 4:
                     PlaySfx(clipClickConfirm, 0.7f);
                     showOptions = !showOptions;
                     showStageSelect = false;
                     showControls = false;
                     break;
-                case 4:
+                case 5:
                     PlaySfx(clipClickConfirm, 0.7f);
                     QuitGame();
                     break;
@@ -426,11 +474,10 @@ namespace CROW.UI
 
         private void OnGUI()
         {
-            EnsureStyles();
-
             float sw = Screen.width;
             float sh = Screen.height;
-            float uiScale = Mathf.Clamp(sh / 1080f, 0.55f, 1.5f);
+            float uiScale = Mathf.Clamp(sh / 1080f, 0.72f, 1.35f);
+            EnsureStyles(uiScale);
 
             if (currentState == ScreenState.TitleMenu || currentState == ScreenState.FadingToDesk || currentState == ScreenState.LoadingStage)
             {
@@ -470,12 +517,12 @@ namespace CROW.UI
             GUI.color = prev;
 
             // Giant Neon Chrome CROW Logo floating in the dark night sky
-            float logoW = Mathf.Min(sw * 0.48f, 760f * s);
+            float logoW = Mathf.Min(sw * 0.44f, 720f * s);
             float logoH = titleLogoTexture != null
                 ? logoW * ((float)titleLogoTexture.height / Mathf.Max(1, titleLogoTexture.width))
-                : 180f * s;
+                : 168f * s;
             float logoX = 76f * s;
-            float logoY = 58f * s;
+            float logoY = 48f * s;
 
             if (titleLogoTexture != null)
             {
@@ -494,16 +541,21 @@ namespace CROW.UI
                 "CYBERNETIC NOIR ACTION  //  SLUM TO HANGAR", titleSubStyle);
 
             // Clean glowing neon menu rows directly over night skyline
+            bool hasContinue = GameProgressManager.HasSaveData;
+            int menuCount = hasContinue ? 6 : 5;
+            for (int i = 0; i < menuItemRects.Length; i++) menuItemRects[i] = Rect.zero;
+            resetProgressRect = Rect.zero;
+
             float btnX = logoX + 16f * s;
-            float btnY = subY + 62f * s;
-            float btnW = 330f * s;
-            float btnH = 48f * s;
-            float gap = 10f * s;
+            float btnY = subY + (hasContinue ? 44f : 62f) * s;
+            float btnW = 360f * s;
+            float btnH = (hasContinue ? 43f : 48f) * s;
+            float gap = (hasContinue ? 7f : 10f) * s;
 
             int newHover = -1;
             Vector2 guiMouse = GetGuiMousePos();
 
-            void DrawNeonItem(int id, string label, float yOffset)
+            void DrawNeonItem(int id, string label, float yOffset, string subBadge = null)
             {
                 Rect r = new Rect(btnX, btnY + yOffset, btnW, btnH);
                 menuItemRects[id] = r;
@@ -526,28 +578,60 @@ namespace CROW.UI
 
                 string displayText = active ? $"▶  {label}" : $"    {label}";
                 GUI.Label(r, displayText, active ? menuBtnHoverStyle : menuBtnStyle);
+
+                if (!string.IsNullOrEmpty(subBadge))
+                {
+                    Color prevCol = panelBodyStyle.normal.textColor;
+                    TextAnchor prevAlign = panelBodyStyle.alignment;
+                    panelBodyStyle.alignment = TextAnchor.MiddleRight;
+                    panelBodyStyle.normal.textColor = new Color(0.28f, 0.96f, 1.00f, 0.92f);
+                    GUI.Label(new Rect(r.x + 160f * s, r.y, r.width - 172f * s, r.height), subBadge, panelBodyStyle);
+                    panelBodyStyle.normal.textColor = prevCol;
+                    panelBodyStyle.alignment = prevAlign;
+                }
             }
 
-            DrawNeonItem(0, "NEW GAME", 0f);
-            DrawNeonItem(1, showStageSelect ? "STAGE SELECT  ▲" : "STAGE SELECT  ▼", (btnH + gap) * 1f);
-            DrawNeonItem(2, showControls ? "CONTROLS  ▲" : "CONTROLS  ▼", (btnH + gap) * 2f);
-            DrawNeonItem(3, showOptions ? "OPTIONS  ▲" : "OPTIONS  ▼", (btnH + gap) * 3f);
-            DrawNeonItem(4, "EXIT", (btnH + gap) * 4f);
+            int row = 0;
+            if (hasContinue)
+            {
+                int contIdx = GameProgressManager.IndexOfScene(GameProgressManager.ContinueScene);
+                string contTag = contIdx == 0 ? "[ PROLOGUE ]" : $"[ STAGE {contIdx} ]";
+                DrawNeonItem(row++, "CONTINUE", (btnH + gap) * row - (btnH + gap), contTag);
+            }
+            DrawNeonItem(row, "NEW GAME", (btnH + gap) * row++);
+            DrawNeonItem(row, showStageSelect ? "STAGE SELECT  ▲" : "STAGE SELECT  ▼", (btnH + gap) * row++);
+            DrawNeonItem(row, showControls ? "CONTROLS  ▲" : "CONTROLS  ▼", (btnH + gap) * row++);
+            DrawNeonItem(row, showOptions ? "OPTIONS  ▲" : "OPTIONS  ▼", (btnH + gap) * row++);
+            DrawNeonItem(row, "EXIT", (btnH + gap) * row++);
 
             // Compact floating modal card when Stage Select / Controls / Options open
             if (showStageSelect)
             {
-                float px = btnX + btnW + 32f * s;
-                float py = btnY;
-                float pw = 380f * s;
-                float rowH = 38f * s;
-                float ph = 46f * s + stageSceneNames.Length * (rowH + 6f * s);
-                GUI.color = new Color(0.03f, 0.04f, 0.08f, 0.88f);
+                float px = btnX + btnW + 28f * s;
+                float pw = Mathf.Min(540f * s, sw - px - 24f * s);
+                float rowH = 40f * s;
+                float resetBtnH = 30f * s;
+                float ph = 84f * s + stageSceneNames.Length * (rowH + 6f * s);
+                float py = Mathf.Clamp(btnY, 32f * s, Mathf.Max(32f * s, sh - ph - 52f * s));
+                GUI.color = new Color(0.03f, 0.04f, 0.08f, 0.90f);
                 GUI.DrawTexture(new Rect(px, py, pw, ph), whiteTex);
                 GUI.color = new Color(0.95f, 0.14f, 0.48f, 0.85f);
                 GUI.DrawTexture(new Rect(px, py, pw, 2f), whiteTex);
                 GUI.color = prev;
-                GUI.Label(new Rect(px + 14f * s, py + 8f * s, pw - 24f * s, 28f * s), "SELECT SECTOR", panelHeaderStyle);
+
+                GUI.Label(new Rect(px + 14f * s, py + 8f * s, 180f * s, 28f * s), "SELECT SECTOR", panelHeaderStyle);
+
+                int clearedCount = GameProgressManager.GetClearedCount();
+                string progressTag = GameProgressManager.CampaignCompleted
+                    ? $"CAMPAIGN COMPLETE  ({clearedCount}/{GameProgressManager.StageCount})"
+                    : $"PROGRESS  {clearedCount} / {GameProgressManager.StageCount} CLEARED";
+                Color prevBodyCol = panelBodyStyle.normal.textColor;
+                TextAnchor prevBodyAlign = panelBodyStyle.alignment;
+                panelBodyStyle.alignment = TextAnchor.MiddleRight;
+                panelBodyStyle.normal.textColor = GameProgressManager.CampaignCompleted
+                    ? new Color(0.32f, 1.00f, 0.65f, 0.96f)
+                    : new Color(0.28f, 0.92f, 1.00f, 0.90f);
+                GUI.Label(new Rect(px + 188f * s, py + 8f * s, Mathf.Max(120f * s, pw - 202f * s), 28f * s), progressTag, panelBodyStyle);
 
                 if (stageItemRects == null || stageItemRects.Length != stageSceneNames.Length)
                 {
@@ -555,23 +639,77 @@ namespace CROW.UI
                 }
                 for (int i = 0; i < stageSceneNames.Length; i++)
                 {
-                    Rect sr = new Rect(px + 12f * s, py + 40f * s + i * (rowH + 6f * s), pw - 24f * s, rowH);
+                    string sceneName = stageSceneNames[i];
+                    bool unlocked = GameProgressManager.IsStageUnlocked(sceneName);
+                    int campIdx = GameProgressManager.IndexOfScene(sceneName);
+                    bool cleared = campIdx >= 0 && GameProgressManager.IsStageCleared(campIdx);
+                    float bestSec = campIdx >= 0 ? GameProgressManager.GetBestTimeSeconds(campIdx) : -1f;
+
+                    Rect sr = new Rect(px + 12f * s, py + 42f * s + i * (rowH + 6f * s), pw - 24f * s, rowH);
                     stageItemRects[i] = sr;
-                    bool sHover = sr.Contains(guiMouse);
+                    bool sHover = unlocked && sr.Contains(guiMouse);
                     if (sHover) newHover = 10 + i;
-                    GUI.color = sHover ? new Color(0.12f, 0.42f, 0.50f, 0.85f) : new Color(0.07f, 0.09f, 0.14f, 0.75f);
+
+                    if (!unlocked)
+                    {
+                        GUI.color = new Color(0.05f, 0.055f, 0.08f, 0.62f);
+                    }
+                    else
+                    {
+                        GUI.color = sHover ? new Color(0.12f, 0.42f, 0.50f, 0.88f) : new Color(0.07f, 0.09f, 0.14f, 0.80f);
+                    }
                     GUI.DrawTexture(sr, whiteTex);
                     GUI.color = prev;
-                    string label = i < stageDisplayNames.Length ? stageDisplayNames[i] : stageSceneNames[i];
-                    GUI.Label(new Rect(sr.x + 12f * s, sr.y, sr.width - 16f * s, sr.height), label, panelBodyStyle);
+
+                    string label = i < stageDisplayNames.Length ? stageDisplayNames[i] : sceneName;
+                    panelBodyStyle.alignment = TextAnchor.MiddleLeft;
+                    panelBodyStyle.normal.textColor = unlocked
+                        ? new Color(0.92f, 0.96f, 1.00f, 1f)
+                        : new Color(0.45f, 0.48f, 0.55f, 0.72f);
+                    GUI.Label(new Rect(sr.x + 12f * s, sr.y, sr.width - 170f * s, sr.height), label, panelBodyStyle);
+
+                    panelBodyStyle.alignment = TextAnchor.MiddleRight;
+                    if (!unlocked)
+                    {
+                        panelBodyStyle.normal.textColor = new Color(0.50f, 0.42f, 0.48f, 0.78f);
+                        GUI.Label(new Rect(sr.x + sr.width - 160f * s, sr.y, 148f * s, sr.height), "LOCKED", panelBodyStyle);
+                    }
+                    else if (cleared)
+                    {
+                        panelBodyStyle.normal.textColor = new Color(0.34f, 1.00f, 0.66f, 0.98f);
+                        GUI.Label(new Rect(sr.x + sr.width - 180f * s, sr.y, 168f * s, sr.height), $"CLEAR  {GameProgressManager.FormatTime(bestSec)}", panelBodyStyle);
+                    }
+                    else
+                    {
+                        panelBodyStyle.normal.textColor = new Color(0.32f, 0.94f, 1.00f, 0.92f);
+                        GUI.Label(new Rect(sr.x + sr.width - 160f * s, sr.y, 148f * s, sr.height), "OPEN", panelBodyStyle);
+                    }
                 }
+
+                // Progress reset button at bottom right of Select Sector modal
+                float resetW = resetConfirmTimer > 0f ? 250f * s : 168f * s;
+                resetProgressRect = new Rect(px + pw - resetW - 12f * s, py + ph - resetBtnH - 8f * s, resetW, resetBtnH);
+                bool resetHover = resetProgressRect.Contains(guiMouse);
+                GUI.color = resetConfirmTimer > 0f
+                    ? new Color(0.65f, 0.12f, 0.18f, 0.90f)
+                    : (resetHover ? new Color(0.24f, 0.10f, 0.14f, 0.88f) : new Color(0.10f, 0.11f, 0.16f, 0.85f));
+                GUI.DrawTexture(resetProgressRect, whiteTex);
+                GUI.color = prev;
+                panelBodyStyle.alignment = TextAnchor.MiddleCenter;
+                panelBodyStyle.normal.textColor = resetConfirmTimer > 0f
+                    ? new Color(1.00f, 0.82f, 0.82f, 1f)
+                    : new Color(0.72f, 0.76f, 0.84f, 0.88f);
+                GUI.Label(resetProgressRect, resetConfirmTimer > 0f ? "CONFIRM RESET?" : "RESET PROGRESS", panelBodyStyle);
+
+                panelBodyStyle.normal.textColor = prevBodyCol;
+                panelBodyStyle.alignment = prevBodyAlign;
             }
             else if (showControls)
             {
-                float px = btnX + btnW + 32f * s;
-                float py = btnY;
-                float pw = 450f * s;
-                float ph = 224f * s;
+                float px = btnX + btnW + 28f * s;
+                float pw = Mathf.Min(500f * s, sw - px - 24f * s);
+                float ph = 242f * s;
+                float py = Mathf.Clamp(btnY, 32f * s, Mathf.Max(32f * s, sh - ph - 52f * s));
                 GUI.color = new Color(0.03f, 0.04f, 0.08f, 0.88f);
                 GUI.DrawTexture(new Rect(px, py, pw, ph), whiteTex);
                 GUI.color = new Color(0.18f, 0.96f, 1.0f, 0.85f);
@@ -589,9 +727,12 @@ namespace CROW.UI
             }
             else if (showOptions)
             {
-                float pw = Mathf.Min(sw * 0.56f, 640f * s);
-                float ph = 454f * s;
-                Rect optRect = new Rect(Mathf.Min(btnX + btnW + 32f * s, sw - pw - 40f * s), Mathf.Min(btnY - 40f * s, sh - ph - 54f * s), pw, ph);
+                float maxOptW = Mathf.Max(320f, sw - 40f * s);
+                float pw = Mathf.Clamp(sw * 0.58f, Mathf.Min(420f * s, maxOptW), Mathf.Min(680f * s, maxOptW));
+                float ph = Mathf.Min(460f * s, sh - 76f * s);
+                float px = Mathf.Clamp(btnX + btnW + 28f * s, 20f * s, Mathf.Max(20f * s, sw - pw - 24f * s));
+                float py = Mathf.Clamp(btnY - 40f * s, 28f * s, Mathf.Max(28f * s, sh - ph - 52f * s));
+                Rect optRect = new Rect(px, py, pw, ph);
                 bool closeRequested = GameSettingsManager.DrawOptionsPanel(
                     optRect, s,
                     () => PlaySfx(clipHoverTick, 0.45f),
@@ -608,7 +749,7 @@ namespace CROW.UI
             }
             hoveredMenuId = newHover;
 
-            GUI.Label(new Rect(btnX, sh - 44f * s, 760f * s, 28f * s),
+            GUI.Label(new Rect(btnX, sh - 42f * s, Mathf.Min(760f * s, sw - btnX - 24f * s), 28f * s),
                 "[ ↑↓ / MOUSE ]  SELECT     |     [ ENTER / CLICK ]  EXECUTE", titleFooterStyle);
         }
 
@@ -1153,10 +1294,11 @@ namespace CROW.UI
             return c;
         }
 
-        private void EnsureStyles()
+        private void EnsureStyles(float uiScale)
         {
-            if (titleMainStyle != null) return;
-            int s = Mathf.RoundToInt(Mathf.Clamp(Screen.height / 1080f, 0.55f, 1.5f) * 100f);
+            int s = Mathf.RoundToInt(uiScale * 100f);
+            if (titleMainStyle != null && cachedStyleScaleKey == s) return;
+            cachedStyleScaleKey = s;
             float f = s / 100f;
 
             titleMainStyle = new GUIStyle(GUI.skin.label)

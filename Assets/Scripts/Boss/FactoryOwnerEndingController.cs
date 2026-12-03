@@ -1136,20 +1136,43 @@ namespace CROW.Boss
                 endingFadeAlpha = Mathf.MoveTowards(endingFadeAlpha, 0.96f, udt * 1.15f);
                 if (endingFadeAlpha >= 0.45f)
                 {
+                    if (!showEndingScreen)
+                    {
+                        int deaths = CROW.UI.KatanaGameLoopUI.Instance != null ? CROW.UI.KatanaGameLoopUI.Instance.StageDeathCount : 0;
+                        CROW.UI.GameProgressManager.RecordStageCleared("05_Boss_Prototype", clearDurationSeconds, deaths);
+                    }
                     showEndingScreen = true;
                 }
             }
 
             if (showEndingScreen && Keyboard.current != null &&
-                (Keyboard.current.tKey.wasPressedThisFrame || Keyboard.current.escapeKey.wasPressedThisFrame))
+                !CROW.UI.KatanaGameLoopUI.IsBlockingGameplayInput)
             {
-                if (CROW.UI.KatanaGameLoopUI.Instance != null)
+                var kb = Keyboard.current;
+                if (kb.rKey.wasPressedThisFrame)
                 {
-                    CROW.UI.KatanaGameLoopUI.Instance.TransitionToScene("00_Title");
+                    NotifyRetryIncrement();
+                    if (CROW.UI.KatanaGameLoopUI.Instance != null)
+                    {
+                        CROW.UI.KatanaGameLoopUI.Instance.TransitionToScene("05_Boss_Prototype");
+                    }
+                    else
+                    {
+                        UnityEngine.SceneManagement.SceneManager.LoadScene("05_Boss_Prototype");
+                    }
                 }
-                else
+                else if (kb.tKey.wasPressedThisFrame || kb.escapeKey.wasPressedThisFrame ||
+                         kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame ||
+                         kb.spaceKey.wasPressedThisFrame)
                 {
-                    UnityEngine.SceneManagement.SceneManager.LoadScene("00_Title");
+                    if (CROW.UI.KatanaGameLoopUI.Instance != null)
+                    {
+                        CROW.UI.KatanaGameLoopUI.Instance.TransitionToScene("00_Title");
+                    }
+                    else
+                    {
+                        UnityEngine.SceneManagement.SceneManager.LoadScene("00_Title");
+                    }
                 }
             }
         }
@@ -1946,56 +1969,58 @@ namespace CROW.Boss
         private void DrawKatanaZeroVhsEndingScreen()
         {
             Texture2D tex = GetSolidTex();
+            float s = Mathf.Clamp(Screen.height / 1080f, 0.72f, 1.35f);
             float panelAlpha = Mathf.Clamp01((endingFadeAlpha - 0.45f) / 0.45f);
             float t = Time.unscaledTime;
 
             // 1. Authentic VHS scanlines + subtle chromatic tracking band
             GUI.color = new Color(0.08f, 0.10f, 0.15f, 0.15f * panelAlpha);
-            for (float y = 0f; y < Screen.height; y += 4f)
+            float scanStep = Mathf.Max(3f, Mathf.Round(4f * s));
+            for (float y = 0f; y < Screen.height; y += scanStep)
             {
                 GUI.DrawTexture(new Rect(0f, y, Screen.width, 1.5f), tex);
             }
-            float bandY = (t * 92f) % (Screen.height + 80f) - 40f;
+            float bandY = (t * 92f * s) % (Screen.height + 80f * s) - 40f * s;
             GUI.color = new Color(0.75f, 0.88f, 1.0f, 0.05f * panelAlpha);
-            GUI.DrawTexture(new Rect(0f, bandY, Screen.width, 24f), tex);
+            GUI.DrawTexture(new Rect(0f, bandY, Screen.width, 24f * s), tex);
             GUI.color = new Color(1.0f, 0.25f, 0.35f, 0.035f * panelAlpha);
-            GUI.DrawTexture(new Rect(0f, bandY + 4f, Screen.width, 6f), tex);
+            GUI.DrawTexture(new Rect(0f, bandY + 4f * s, Screen.width, 6f * s), tex);
             GUI.color = Color.white;
 
             // 2. Minimal VHS Camcorder OSD
-            GUIStyle osdStyle = CreateDialogueTextStyle(18);
+            GUIStyle osdStyle = CreateDialogueTextStyle(Mathf.Max(14, Mathf.RoundToInt(18f * s)));
             int mins = Mathf.FloorToInt(clearDurationSeconds / 60f);
             float secs = clearDurationSeconds % 60f;
             osdStyle.normal.textColor = new Color(0.92f, 0.94f, 0.98f, 0.88f * panelAlpha);
-            GUI.Label(new Rect(48f, 36f, 260f, 36f), "❚❚ PAUSE", osdStyle);
+            GUI.Label(new Rect(48f * s, 36f * s, 260f * s, 36f * s), "❚❚ PAUSE", osdStyle);
 
             osdStyle.alignment = TextAnchor.UpperRight;
-            GUI.Label(new Rect(Screen.width - 360f, 36f, 312f, 36f), $"SP  00:{mins:00}:{Mathf.FloorToInt(secs):00}", osdStyle);
+            GUI.Label(new Rect(Screen.width - 360f * s, 36f * s, 312f * s, 36f * s), $"SP  00:{mins:00}:{Mathf.FloorToInt(secs):00}", osdStyle);
 
             // 3. Centerpiece Headline ONLY: MISSION COMPLETE (with subtle VHS chromatic glitch edge)
-            GUIStyle titleStyle = CreateDialogueTextStyle(42);
+            GUIStyle titleStyle = CreateDialogueTextStyle(Mathf.Max(28, Mathf.RoundToInt(42f * s)));
             titleStyle.alignment = TextAnchor.MiddleCenter;
 
-            float glitchPulse = Mathf.Sin(t * 24f) > 0.92f ? Random.Range(-3f, 3f) : 0f;
+            float glitchPulse = Mathf.Sin(t * 24f) > 0.92f ? Random.Range(-3f, 3f) * s : 0f;
             float cy = Screen.height * 0.46f;
-            Rect titleRect = new Rect(0f, cy - 30f, Screen.width, 60f);
+            Rect titleRect = new Rect(0f, cy - 30f * s, Screen.width, 60f * s);
 
             titleStyle.normal.textColor = new Color(0.18f, 0.92f, 1.0f, 0.45f * panelAlpha);
-            GUI.Label(new Rect(titleRect.x - 2f + glitchPulse, titleRect.y, titleRect.width, titleRect.height), "MISSION COMPLETE", titleStyle);
+            GUI.Label(new Rect(titleRect.x - 2f * s + glitchPulse, titleRect.y, titleRect.width, titleRect.height), "MISSION COMPLETE", titleStyle);
 
             titleStyle.normal.textColor = new Color(1.0f, 0.16f, 0.28f, 0.45f * panelAlpha);
-            GUI.Label(new Rect(titleRect.x + 2f - glitchPulse, titleRect.y, titleRect.width, titleRect.height), "MISSION COMPLETE", titleStyle);
+            GUI.Label(new Rect(titleRect.x + 2f * s - glitchPulse, titleRect.y, titleRect.width, titleRect.height), "MISSION COMPLETE", titleStyle);
 
             titleStyle.normal.textColor = new Color(0.97f, 0.98f, 1.0f, panelAlpha);
             GUI.Label(titleRect, "MISSION COMPLETE", titleStyle);
 
             // 4. Bottom VHS Transport Controls
-            GUIStyle promptStyle = CreateDialogueTextStyle(15);
+            GUIStyle promptStyle = CreateDialogueTextStyle(Mathf.Max(12, Mathf.RoundToInt(15f * s)));
             promptStyle.alignment = TextAnchor.MiddleCenter;
             promptStyle.normal.textColor = new Color(0.92f, 0.78f, 0.38f, panelAlpha);
             GUI.Label(
-                new Rect(0f, Screen.height - 92f, Screen.width, 32f),
-                "[R] RETRY (보스전 재도전)    |    [1] STAGE 01    |    [ESC / T] TITLE",
+                new Rect(0f, Screen.height - 92f * s, Screen.width, 32f * s),
+                "[R] RETRY (보스전 재도전)    |    [ENTER / ESC / T] TITLE",
                 promptStyle);
 
             GUI.color = Color.white;
@@ -2017,15 +2042,16 @@ namespace CROW.Boss
                         ? "▶ [E] 키를 눌러 동쪽 사령실 방폭문 개방 ◀"
                         : "우측 사령실 방폭문 제어 콘솔(녹색 비상등)로 이동해 [E] 키로 문을 여세요");
 
-                float pw = 540f;
-                float ph = 38f;
-                Rect pr = new Rect((Screen.width - pw) * 0.5f, 118f, pw, ph);
+                float s = Mathf.Clamp(Screen.height / 1080f, 0.72f, 1.35f);
+                float pw = Mathf.Min(Screen.width - 32f * s, Mathf.Round(560f * s));
+                float ph = Mathf.Round(38f * s);
+                Rect pr = new Rect(Mathf.Round((Screen.width - pw) * 0.5f), Mathf.Round(108f * s), pw, ph);
                 GUI.color = new Color(0.02f, 0.03f, 0.05f, 0.94f);
                 GUI.DrawTexture(pr, GetSolidTex());
                 GUIStyle pst = new GUIStyle(GUI.skin.label)
                 {
                     alignment = TextAnchor.MiddleCenter,
-                    fontSize = 15,
+                    fontSize = Mathf.Max(11, Mathf.RoundToInt(15f * s)),
                     fontStyle = FontStyle.Bold
                 };
                 pst.normal.textColor = near

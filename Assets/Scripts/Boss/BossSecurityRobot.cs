@@ -32,8 +32,6 @@ namespace CROW.Boss
         [Header("Stance Settings")]
         public Stance currentStance = Stance.MeleeBaton;
         [SerializeField] private float stanceSwitchInterval = 2.6f;
-        [SerializeField] private float rangedSwitchDistance = 4.8f;
-        [SerializeField] private float meleeSwitchDistance = 2.4f;
         [SerializeField] private int maxPatternsPerStance = 2; // 한 태세당 패턴 1~2회 수행 시 주기적 순환
         private int patternsExecutedInCurrentStance = 0;
 

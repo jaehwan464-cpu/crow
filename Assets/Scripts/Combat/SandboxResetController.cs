@@ -89,7 +89,15 @@ namespace CROW.Combat
 
         private void Update()
         {
-            if (CROW.UI.KatanaGameLoopUI.IsBlockingGameplayInput) return;
+            if (CROW.UI.KatanaGameLoopUI.IsBlockingGameplayInput ||
+                TutorialGateController.IsInCinematicCutscene ||
+                BossRoomEncounterController.IsPreBossRadioCutscene ||
+                (FactoryOwnerEndingController.Instance != null &&
+                 (FactoryOwnerEndingController.Instance.IsDialogueActive ||
+                  FactoryOwnerEndingController.Instance.IsOwnerExecuted)))
+            {
+                return;
+            }
 
             var keyboard = Keyboard.current;
             if (keyboard == null) return;
@@ -98,10 +106,12 @@ namespace CROW.Combat
             {
                 ResetSandbox("R 키 입력");
             }
-            else if (keyboard.bKey.wasPressedThisFrame)
+#if UNITY_EDITOR
+            else if (keyboard.f8Key.wasPressedThisFrame)
             {
                 JumpToBossFight();
             }
+#endif
         }
 
         private void BindSceneReferences()

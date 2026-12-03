@@ -37,6 +37,7 @@ namespace CROW.Enemy
         public event Action<bool> OnArmorStateChanged;
 
         public static event Action<Vector2, float> OnAlertBroadcast;
+        public static event Action<EnemyBase> OnEnemySpottedPlayerGlobal;
         public static event Action<EnemyBase> OnEnemyDiedGlobal;
 
         public static void BroadcastAlert(Vector2 origin, float radius = 12.0f)
@@ -127,6 +128,8 @@ namespace CROW.Enemy
         private static float[] s_DijkstraPosX = new float[128];
         private static int[] s_DijkstraFirstLink = new int[128];
         private static bool[] s_DijkstraVisited = new bool[128];
+        private static bool[] s_WalkConnectedVisited = new bool[128];
+        private static int[] s_WalkConnectedQueue = new int[128];
 
         protected int lastEnemyNodeId = -1;
         protected int lastPlayerNodeId = -1;
@@ -330,6 +333,10 @@ namespace CROW.Enemy
                 WakeFromWorkIfNeeded();
                 targetMemoryTimer = targetMemoryDuration;
                 if (playerTransform != null) lastKnownPlayerPosition = playerTransform.position;
+                if (!IsDead && gameObject.activeInHierarchy)
+                {
+                    OnEnemySpottedPlayerGlobal?.Invoke(this);
+                }
                 return true;
             }
 
@@ -1049,7 +1056,35 @@ namespace CROW.Enemy
                     float overlapMin = Mathf.Max(nodeA.minX, nodeB.minX);
                     float overlapMax = Mathf.Min(nodeA.maxX, nodeB.maxX);
                     float gapX = overlapMin <= overlapMax ? 0f : (overlapMin - overlapMax);
-                    if (gapX > 0.65f) continue;
+                    if (gapX > 1.65f) continue;
+
+                    if (gapX > 0.65f)
+                    {
+                        float gapLeft = nodeA.maxX < nodeB.minX ? nodeA.maxX : nodeB.maxX;
+                        float gapRight = nodeA.maxX < nodeB.minX ? nodeB.minX : nodeA.minX;
+                        float gapMidX = 0.5f * (gapLeft + gapRight);
+                        float maxY = Mathf.Max(nodeA.surfaceY, nodeB.surfaceY);
+                        float minY = Mathf.Min(nodeA.surfaceY, nodeB.surfaceY);
+                        int groundHits = Physics2D.RaycastNonAlloc(
+                            new Vector2(gapMidX, maxY + 0.45f),
+                            Vector2.down,
+                            s_GroundHitBuffer,
+                            (maxY - minY) + 1.0f,
+                            GetGroundLayer());
+                        bool hasContinuousGround = false;
+                        for (int h = 0; h < groundHits; h++)
+                        {
+                            var gh = s_GroundHitBuffer[h];
+                            if (gh.collider == null || gh.collider.isTrigger) continue;
+                            if (CROW.Environment.StairPlatform.IsStairCollider(gh.collider)) continue;
+                            if (gh.normal.y > 0.45f && gh.point.y >= minY - 0.35f)
+                            {
+                                hasContinuousGround = true;
+                                break;
+                            }
+                        }
+                        if (!hasContinuousGround) continue;
+                    }
 
                     float entryAtoB = overlapMin <= overlapMax
                         ? 0.5f * (overlapMin + overlapMax)
@@ -1333,7 +1368,60 @@ namespace CROW.Enemy
                 return Mathf.Abs(playerTransform.position.y - transform.position.y) > 0.55f;
             }
 
-            return enemyNode != playerNode;
+            if (enemyNode == playerNode) return false;
+
+            float actorDy = Mathf.Abs(playerTransform.position.y - transform.position.y);
+            if (AreNodesWalkConnectedSameFloor(enemyNode, playerNode, actorDy))
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        private static bool AreNodesWalkConnectedSameFloor(int startNode, int targetNode, float actorVerticalDelta)
+        {
+            if (s_NavNodes == null || s_NavLinks == null) return false;
+            int nCount = s_NavNodes.Length;
+            if (startNode < 0 || startNode >= nCount || targetNode < 0 || targetNode >= nCount) return false;
+            if (startNode == targetNode) return true;
+            if (actorVerticalDelta > 1.05f) return false;
+            if (s_NavNodes[startNode].floorIndex != s_NavNodes[targetNode].floorIndex) return false;
+            if (Mathf.Abs(s_NavNodes[startNode].surfaceY - s_NavNodes[targetNode].surfaceY) > 1.05f) return false;
+
+            if (s_WalkConnectedVisited.Length < nCount)
+            {
+                s_WalkConnectedVisited = new bool[nCount + 8];
+                s_WalkConnectedQueue = new int[nCount + 8];
+            }
+
+            for (int i = 0; i < nCount; i++)
+            {
+                s_WalkConnectedVisited[i] = false;
+            }
+
+            int head = 0;
+            int tail = 0;
+            s_WalkConnectedVisited[startNode] = true;
+            s_WalkConnectedQueue[tail++] = startNode;
+
+            while (head < tail)
+            {
+                int u = s_WalkConnectedQueue[head++];
+                for (int l = 0; l < s_NavLinks.Length; l++)
+                {
+                    var link = s_NavLinks[l];
+                    if (link.type != NavLinkType.WalkFlat || link.fromNode != u) continue;
+                    int v = link.toNode;
+                    if (v < 0 || v >= nCount || s_WalkConnectedVisited[v]) continue;
+                    if (Mathf.Abs(s_NavNodes[v].surfaceY - s_NavNodes[startNode].surfaceY) > 1.25f) continue;
+                    if (v == targetNode) return true;
+                    s_WalkConnectedVisited[v] = true;
+                    s_WalkConnectedQueue[tail++] = v;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>
@@ -1421,7 +1509,7 @@ namespace CROW.Enemy
 
             Vector2 scanCenter = (Vector2)transform.position + new Vector2(0f, 0.05f);
             Vector2 scanSize = new Vector2(bodyCollider.size.x + 0.1f, 0.5f);
-            int count = Physics2D.OverlapBoxNonAlloc(scanCenter, scanSize, 0f, s_PlatformBuffer, GetGroundLayer());
+            int count = Physics2DQuery.OverlapBox(scanCenter, scanSize, 0f, s_PlatformBuffer, GetGroundLayer());
             for (int i = 0; i < count; i++)
             {
                 Collider2D col = s_PlatformBuffer[i];
@@ -1442,7 +1530,7 @@ namespace CROW.Enemy
 
             Vector2 scanCenter = (Vector2)transform.position + new Vector2(0f, 0.05f);
             Vector2 directScanSize = new Vector2(bodyCollider.size.x + 0.2f, 0.5f);
-            int count = Physics2D.OverlapBoxNonAlloc(scanCenter, directScanSize, 0f, s_PlatformBuffer, GetGroundLayer());
+            int count = Physics2DQuery.OverlapBox(scanCenter, directScanSize, 0f, s_PlatformBuffer, GetGroundLayer());
 
             bool foundDropTarget = false;
             for (int i = 0; i < count; i++)
@@ -1459,7 +1547,7 @@ namespace CROW.Enemy
             if (!foundDropTarget) return false;
 
             Vector2 adjacentScanSize = new Vector2(bodyCollider.size.x + 2.5f, 0.5f);
-            int adjCount = Physics2D.OverlapBoxNonAlloc(scanCenter, adjacentScanSize, 0f, s_PlatformBuffer, GetGroundLayer());
+            int adjCount = Physics2DQuery.OverlapBox(scanCenter, adjacentScanSize, 0f, s_PlatformBuffer, GetGroundLayer());
             for (int i = 0; i < adjCount; i++)
             {
                 Collider2D adjCol = s_PlatformBuffer[i];
@@ -1570,7 +1658,7 @@ namespace CROW.Enemy
             Vector2 boxCenter = new Vector2(bodyCollider.bounds.center.x, bodyCollider.bounds.min.y - 0.04f);
             Vector2 boxSize = new Vector2(bodyCollider.size.x * 0.85f, 0.16f);
 
-            int count = Physics2D.OverlapBoxNonAlloc(boxCenter, boxSize, 0f, s_PlatformBuffer, GetGroundLayer());
+            int count = Physics2DQuery.OverlapBox(boxCenter, boxSize, 0f, s_PlatformBuffer, GetGroundLayer());
             for (int i = 0; i < count; i++)
             {
                 var col = s_PlatformBuffer[i];
@@ -2082,7 +2170,7 @@ namespace CROW.Enemy
             if (needsPlatformOverride)
             {
                 Vector2 scanSize = new Vector2(col.size.x + 3.0f, col.size.y + 4.5f);
-                int platCount = Physics2D.OverlapBoxNonAlloc(transform.position, scanSize, 0f, s_PlatformBuffer, GetGroundLayer());
+                int platCount = Physics2DQuery.OverlapBox(transform.position, scanSize, 0f, s_PlatformBuffer, GetGroundLayer());
                 for (int p = 0; p < platCount; p++)
                 {
                     var plat = s_PlatformBuffer[p];
@@ -2179,7 +2267,7 @@ namespace CROW.Enemy
 
             float castWidth = Mathf.Max(0.2f, bodyCollider.size.x * 0.7f);
             Vector2 origin = (Vector2)transform.position + new Vector2(0f, 0.18f);
-            int hitCount = Physics2D.BoxCastNonAlloc(origin, new Vector2(castWidth, 0.08f), 0f, Vector2.down, s_GroundHitBuffer, 0.42f, GetGroundLayer());
+            int hitCount = Physics2DQuery.BoxCast(origin, new Vector2(castWidth, 0.08f), 0f, Vector2.down, s_GroundHitBuffer, 0.42f, GetGroundLayer());
             float bestDot = -1f;
             bool found = false;
             for (int i = 0; i < hitCount; i++)
@@ -2770,7 +2858,7 @@ namespace CROW.Enemy
             float castDist = Mathf.Max(0.05f, dist - startOffset);
 
             int hitCount = clearanceRadius > 0.01f
-                ? Physics2D.CircleCastNonAlloc(castOrigin, clearanceRadius, dirNorm, s_WallHitBuffer, castDist, GetGroundLayer())
+                ? Physics2DQuery.CircleCast(castOrigin, clearanceRadius, dirNorm, s_WallHitBuffer, castDist, GetGroundLayer())
                 : Physics2D.RaycastNonAlloc(castOrigin, dirNorm, s_WallHitBuffer, castDist, GetGroundLayer());
 
             for (int i = 0; i < hitCount; i++)
@@ -2834,6 +2922,11 @@ namespace CROW.Enemy
             bool isFacingPlayer = (dx >= 0f && FacingDirection >= 0f) || (dx < 0f && FacingDirection < 0f);
             float dist = Mathf.Abs(dx);
             return isFacingPlayer ? (dist <= effectiveFrontRange) : (dist <= effectiveBackRange);
+        }
+
+        protected void SetRespawnAggroGrace(float duration)
+        {
+            respawnAggroGraceTimer = alwaysAwareOfPlayer ? 0f : Mathf.Max(0f, duration);
         }
 
         protected void NotifyArmorState(bool hasArmor)
@@ -2940,7 +3033,7 @@ namespace CROW.Enemy
             stairDoorCooldownTimer = 0f;
             cachedUnlockVersion = -1;
             spawnSettleTimer = 0.6f;
-            respawnAggroGraceTimer = alwaysAwareOfPlayer ? 0f : 1.0f;
+            respawnAggroGraceTimer = 0f;
             lastAppliedActiveStair = null;
             stairsCollisionInitialized = false;
             UpdateStairCollisions();

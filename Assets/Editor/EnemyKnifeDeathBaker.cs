@@ -102,7 +102,6 @@ namespace Crow.Editor
             public float LeftArmUpDeg;
             public float LeftArmLoDeg;
             public ShoulderMode LeftShoulderMode;
-            public Vector2 LeftShoulderOffset;
             public bool HideLeftArm;
 
             public float KnifeDeg;
@@ -455,7 +454,7 @@ namespace Crow.Editor
             Vector2 leftShoulderLocal = SelectShoulderLocal(pose.LeftShoulderMode);
 
             Vector2 rightShoulderWorld = TransformLocalToWorld(rightShoulderLocal, TorsoLocalWaist, torsoCCWDeg, waistWorld);
-            Vector2 leftShoulderWorld = TransformLocalToWorld(leftShoulderLocal, TorsoLocalWaist, torsoCCWDeg, waistWorld) + pose.LeftShoulderOffset;
+            Vector2 leftShoulderWorld = TransformLocalToWorld(leftShoulderLocal, TorsoLocalWaist, torsoCCWDeg, waistWorld);
 
             // Back legs & Back arm (left arm rendered into dedicated layer first so wrist tape + fist outline stay crisp).
             Vector2 backHipWorld = pelvisWorld + new Vector2(-1.2f, -1.2f);

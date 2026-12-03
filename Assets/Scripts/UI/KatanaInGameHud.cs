@@ -121,6 +121,7 @@ namespace CROW.UI
         {
             if (SceneManager.GetActiveScene().name == TitleSceneName) return true;
             if (TutorialGateController.IsInCinematicCutscene) return true;
+            if (BossRoomEncounterController.IsPreBossRadioCutscene) return true;
             if (KatanaGameLoopUI.IsPaused || KatanaGameLoopUI.IsDeathRewindActive || KatanaGameLoopUI.IsTransitioning) return true;
 
             var ending = FactoryOwnerEndingController.Instance;
@@ -269,11 +270,11 @@ namespace CROW.UI
             GUI.color = prev;
 
             CrowHudFontsAndArt.DrawShadowedText(
-                new Rect(cx + 18f * s, Mathf.Round(6f * s), 98f * s, 16f * s),
+                new Rect(cx + 18f * s, Mathf.Round(6f * s), 108f * s, 16f * s),
                 "[Q] OVERLOAD", microTagStyle,
                 overloaded ? new Color(1.00f, 0.56f, 0.80f, 1f) : new Color(0.72f, 0.86f, 0.96f, 0.98f));
 
-            float barW = Mathf.Round(114f * s);
+            float barW = Mathf.Round(116f * s);
             float barH = Mathf.Round(15f * s);
             Rect gaugeRect = new Rect(cx, Mathf.Round(24f * s), barW, barH);
 

@@ -51,12 +51,12 @@ namespace CROW.UI
         private float prePauseTimeScale = 1f;
         private float pauseOpenAnim;
         private float stageElapsedTimer;
+        private int stageDeathCount;
 
         private DeathSequencePhase deathPhase;
         private float deathTimer;
         private Action pendingResetCallback;
         private bool deathResetExecuted;
-        private bool bootSfxPlayed;
 
         private TransitionPhase transitionPhase;
         private float transitionProgress;
@@ -87,6 +87,8 @@ namespace CROW.UI
         public static bool IsDeathRewindActive => Instance != null && Instance.deathPhase != DeathSequencePhase.None;
         public static bool IsTransitioning => Instance != null && Instance.transitionPhase != TransitionPhase.None;
         public static bool IsBlockingGameplayInput => IsPaused || IsDeathRewindActive || IsTransitioning;
+        public static bool SuppressGameplayClickThisFrame => Instance != null && Instance.suppressGameplayClickThisFrame;
+        public int StageDeathCount => stageDeathCount;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void EnsureBootstrapped()
@@ -145,10 +147,15 @@ namespace CROW.UI
             deathTimer = 0f;
             pendingResetCallback = null;
             deathResetExecuted = false;
-            bootSfxPlayed = false;
             stageElapsedTimer = 0f;
+            stageDeathCount = 0;
             pauseOpenAnim = 0f;
             Time.timeScale = 1f;
+
+            if (scene.name != TitleSceneName)
+            {
+                GameProgressManager.RecordStageEntered(scene.name);
+            }
 
             if (transitionPhase == TransitionPhase.FadingOut)
             {
@@ -240,7 +247,6 @@ namespace CROW.UI
                                         (Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame);
                     if (retryPressed)
                     {
-                        bootSfxPlayed = true;
                         PlayUiSfx(clipRebootChime, 0.88f);
                         deathPhase = DeathSequencePhase.Rebooting;
                         deathTimer = 0f;
@@ -377,7 +383,6 @@ namespace CROW.UI
             deathPhase = DeathSequencePhase.Rebooting;
             deathTimer = 0f;
             deathResetExecuted = true;
-            bootSfxPlayed = true;
             pendingResetCallback = null;
         }
 
@@ -391,7 +396,9 @@ namespace CROW.UI
 
             if (isPaused)
             {
-                prePauseTimeScale = Time.timeScale > 0.001f ? Time.timeScale : 1f;
+                prePauseTimeScale = CROW.Environment.TutorialGateController.IsBulletFreezeWaiting
+                    ? 0f
+                    : (Time.timeScale > 0.001f ? Time.timeScale : 1f);
                 Time.timeScale = 0f;
                 selectedPauseIndex = 0;
                 pauseOpenAnim = 0f;
@@ -402,7 +409,9 @@ namespace CROW.UI
             else
             {
                 Time.timeScale = prePauseTimeScale;
-                if (!IsEndingScreenBlockingPause())
+                if (!IsEndingScreenBlockingPause() &&
+                    !CROW.Environment.TutorialGateController.IsInCinematicCutscene &&
+                    !CROW.Boss.BossRoomEncounterController.IsPreBossRadioCutscene)
                 {
                     SetPlayerInputBlocked(false);
                 }
@@ -423,13 +432,17 @@ namespace CROW.UI
                 return;
             }
 
+            if (IsGameplayScene())
+            {
+                stageDeathCount++;
+            }
+
             if (isPaused) SetPaused(false);
 
             deathPhase = DeathSequencePhase.ShuttingDown;
             deathTimer = 0f;
             pendingResetCallback = resetCallback;
             deathResetExecuted = false;
-            bootSfxPlayed = false;
             ReleaseCursorForUi();
             PlayUiSfx(clipPowerDown, 0.88f);
         }
@@ -441,6 +454,12 @@ namespace CROW.UI
         {
             if (string.IsNullOrEmpty(targetScene)) return;
             if (transitionPhase == TransitionPhase.FadingOut) return;
+
+            string currentScene = SceneManager.GetActiveScene().name;
+            if (GameProgressManager.IsCampaignAdvanceTransition(currentScene, targetScene))
+            {
+                GameProgressManager.RecordStageCleared(currentScene, stageElapsedTimer, stageDeathCount);
+            }
 
             if (isPaused)
             {
@@ -504,7 +523,7 @@ namespace CROW.UI
             EnsureResources();
             float sw = Screen.width;
             float sh = Screen.height;
-            float s = Mathf.Clamp(sh / 1080f, 0.55f, 1.5f);
+            float s = Mathf.Clamp(sh / 1080f, 0.72f, 1.35f);
             EnsureStyles(s);
 
             if (deathPhase != DeathSequencePhase.None)
@@ -560,8 +579,8 @@ namespace CROW.UI
 
             if (showingOptions)
             {
-                float pw = Mathf.Min(sw * 0.72f, 640f * s);
-                float ph = 454f * s;
+                float pw = Mathf.Min(sw - 36f * s, 680f * s);
+                float ph = Mathf.Min(460f * s, sh - 88f * s);
                 Rect optRect = new Rect((sw - pw) * 0.5f, (sh - ph) * 0.5f, pw, ph);
                 bool closeRequested = GameSettingsManager.DrawOptionsPanel(
                     optRect, s,
@@ -575,8 +594,8 @@ namespace CROW.UI
             }
 
             // Center Pause Card with neon cyan/magenta slice accents
-            float cardW = 620f * s;
-            float cardH = 424f * s;
+            float cardW = Mathf.Min(sw - 48f * s, 620f * s);
+            float cardH = Mathf.Min(424f * s, sh - 104f * s);
             float slideOffset = (1f - openEase) * 28f * s;
             Rect cardRect = new Rect((sw - cardW) * 0.5f, (sh - cardH) * 0.5f + slideOffset, cardW, cardH);
 

@@ -1,6 +1,7 @@
 using UnityEngine;
 using CROW.Combat;
 using CROW.CameraSystem;
+using CROW.UI;
 
 namespace CROW.Environment
 {
@@ -25,6 +26,8 @@ namespace CROW.Environment
         private bool closedPosCached;
         private float openProgress;
         private Transform playerTransform;
+        private GUIStyle cachedPromptStyle;
+        private int cachedPromptFontSize = -1;
 
         public bool IsPanelActivated { get; private set; }
         public bool IsGateFullyOpen { get; private set; }
@@ -161,22 +164,31 @@ namespace CROW.Environment
                     ? "▶ [E] 키를 눌러 공장 정문 제어 패널 작동 ◀"
                     : "공장 입구 제어 패널로 이동해 [E] 키로 정문을 여세요");
 
-            float w = 440f;
-            float h = 36f;
-            Rect r = new Rect((Screen.width - w) * 0.5f, 114f, w, h);
-            GUI.color = new Color(0.05f, 0.09f, 0.12f, 0.88f);
-            GUI.Box(r, "");
-            GUIStyle st = new GUIStyle(GUI.skin.label)
+            float s = Mathf.Clamp(Screen.height / 1080f, 0.72f, 1.35f);
+            int fSize = Mathf.Max(11, Mathf.RoundToInt(15f * s));
+            if (cachedPromptStyle == null || cachedPromptFontSize != fSize)
             {
-                alignment = TextAnchor.MiddleCenter,
-                fontSize = 15,
-                fontStyle = FontStyle.Bold
-            };
-            st.normal.textColor = IsPlayerInRange()
+                cachedPromptFontSize = fSize;
+                cachedPromptStyle = new GUIStyle(GUI.skin.label)
+                {
+                    font = CrowHudFontsAndArt.GetDisplayFont(),
+                    alignment = TextAnchor.MiddleCenter,
+                    fontSize = fSize,
+                    fontStyle = FontStyle.Bold
+                };
+            }
+
+            float w = Mathf.Min(Screen.width - 32f * s, Mathf.Round(460f * s));
+            float h = Mathf.Round(36f * s);
+            Rect r = new Rect(Mathf.Round((Screen.width - w) * 0.5f), Mathf.Round(114f * s), w, h);
+            Color prev = GUI.color;
+            GUI.color = new Color(0.05f, 0.09f, 0.12f, 0.88f);
+            GUI.DrawTexture(r, CrowHudFontsAndArt.WhiteTex);
+            cachedPromptStyle.normal.textColor = IsPlayerInRange()
                 ? new Color(0.35f, 1f, 0.72f, 1f)
                 : new Color(0.95f, 0.86f, 0.52f, 1f);
-            GUI.color = Color.white;
-            GUI.Label(r, msg, st);
+            GUI.color = prev;
+            GUI.Label(r, msg, cachedPromptStyle);
         }
     }
 }

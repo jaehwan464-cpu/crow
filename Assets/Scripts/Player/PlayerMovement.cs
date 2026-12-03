@@ -550,6 +550,7 @@ namespace CROW.Player
                 animator.SetFloat("Speed", speed);
                 animator.SetBool("IsGrounded", isGrounded);
                 animator.SetBool("MoveInput", !isCrouching && Mathf.Abs(horizontalInput) > 0.1f);
+                animator.SetBool("IsWalking", false);
                 animator.SetBool("IsWallSliding", isWallSliding);
                 animator.SetBool("IsCrouching", isCrouching);
             }
@@ -1116,7 +1117,7 @@ namespace CROW.Player
 
             bool HasSolidWallOnSide(int dir)
             {
-                int hitCount = Physics2D.BoxCastNonAlloc(origin, castSize, 0f, Vector2.right * dir, s_WallHitBuffer, b.extents.x + wallCheckDistance, groundLayer);
+                int hitCount = Physics2DQuery.BoxCast(origin, castSize, 0f, Vector2.right * dir, s_WallHitBuffer, b.extents.x + wallCheckDistance, groundLayer);
                 for (int i = 0; i < hitCount; i++)
                 {
                     RaycastHit2D hit = s_WallHitBuffer[i];
@@ -1651,7 +1652,7 @@ namespace CROW.Player
         {
             float castWidth = bodyCollider != null ? Mathf.Max(0.2f, bodyCollider.size.x - 0.04f) : 0.56f;
             Vector2 origin = (Vector2)transform.position + Vector2.up * 0.25f;
-            int hitCount = Physics2D.BoxCastNonAlloc(origin, new Vector2(castWidth, 0.08f), 0f, Vector2.down, s_GroundNormalBuffer, 0.42f, groundLayer);
+            int hitCount = Physics2DQuery.BoxCast(origin, new Vector2(castWidth, 0.08f), 0f, Vector2.down, s_GroundNormalBuffer, 0.42f, groundLayer);
 
             float bestDistance = float.MaxValue;
             Vector2 bestNormal = Vector2.up;
@@ -1689,7 +1690,7 @@ namespace CROW.Player
             float castWidth = Mathf.Max(0.2f, bodyCollider.size.x - 0.04f);
             Vector2 castSize = new Vector2(castWidth, 0.08f);
             Vector2 origin = rb.position + new Vector2(0f, 0.1f);
-            int hitCount = Physics2D.BoxCastNonAlloc(origin, castSize, 0f, Vector2.down, s_SnapBuffer, 0.26f, groundLayer);
+            int hitCount = Physics2DQuery.BoxCast(origin, castSize, 0f, Vector2.down, s_SnapBuffer, 0.26f, groundLayer);
 
             float bestDistance = float.MaxValue;
             bool found = false;
