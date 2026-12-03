@@ -260,6 +260,10 @@ namespace CROW.Environment
             {
                 CameraFollow.Instance.Shake(0.18f, 0.18f);
             }
+            if (Application.isPlaying)
+            {
+                CROW.Audio.SfxManager.PlayAtWorldPos(CROW.Audio.SfxId.GateLockdown, transform.position, 32f, 0.98f, 0.92f, 1.00f, 0.1f, respectSlowMoPitch: true);
+            }
         }
 
         private void EnterAwaitingConsoleUnlock()
@@ -276,6 +280,7 @@ namespace CROW.Environment
         {
             if (state != LockdownState.AwaitingConsoleUnlock && state != LockdownState.LockedCombat) return;
             state = LockdownState.UnlockedCleared;
+            CROW.Audio.SfxManager.PlayAtWorldPos(CROW.Audio.SfxId.GateLockdown, transform.position, 32f, 0.96f, 0.96f, 1.05f, 0.1f, respectSlowMoPitch: true);
             if (ActiveLockedRoom == this) ActiveLockedRoom = null;
             if (leftDoorCollider != null) leftDoorCollider.enabled = false;
             if (rightDoorCollider != null) rightDoorCollider.enabled = false;

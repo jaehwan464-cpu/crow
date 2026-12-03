@@ -317,6 +317,7 @@ namespace CROW.Environment
             // 4. 격벽 상향 개폐 연출 실행
             if (slideCoroutine != null) StopCoroutine(slideCoroutine);
             slideCoroutine = StartCoroutine(SlideDoorOpenRoutine());
+            CROW.Audio.SfxManager.PlayAtWorldPos(CROW.Audio.SfxId.GateLockdown, transform.position, 28f, 0.95f, 0.95f, 1.04f, 0.1f, respectSlowMoPitch: true);
 
             Debug.Log("<color=#00FF88>[LockdownDoor] ★ 구역 봉쇄 해제! 모든 적을 소탕했습니다. 격벽이 개방되었습니다. (동쪽 출구로 이동하세요) ★</color>");
         }

@@ -58,6 +58,7 @@ namespace CROW.Environment
 
             if (Application.isPlaying)
             {
+                CROW.Audio.SfxManager.PlayAtWorldPos(CROW.Audio.SfxId.WoodMetalBreak, transform.position, 24f, 0.95f, 0.94f, 1.05f, 0.05f, respectSlowMoPitch: true);
                 if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.15f, 0.12f);
                 Hitbox.SpawnSparkEffect(transform.position, new Color(0.88f, 0.72f, 0.45f, 1f), 0.65f, 0.18f);
                 ApplyCollapseCombatImpact(floorBounds);

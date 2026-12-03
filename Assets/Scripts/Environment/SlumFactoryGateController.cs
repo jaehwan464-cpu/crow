@@ -111,6 +111,7 @@ namespace CROW.Environment
             }
             if (Application.isPlaying)
             {
+                CROW.Audio.SfxManager.PlayAtWorldPos(CROW.Audio.SfxId.GateLockdown, transform.position, 28f, 0.96f, 0.94f, 1.02f, 0.1f, respectSlowMoPitch: true);
                 Hitbox.SpawnSparkEffect((Vector2)transform.position + new Vector2(0f, 1.1f), new Color(0.3f, 1f, 0.78f, 1f), 0.55f, 0.16f);
                 if (CameraFollow.Instance != null)
                 {
@@ -125,8 +126,7 @@ namespace CROW.Environment
             bool stageCleared = StageSectorManager.Instance == null || StageSectorManager.Instance.IsStageAllCleared;
             if (stageCleared && !IsPanelActivated && IsPlayerInRange())
             {
-                bool ePressed = (UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.eKey.wasPressedThisFrame)
-                    || Input.GetKeyDown(KeyCode.E);
+                bool ePressed = UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.eKey.wasPressedThisFrame;
                 if (ePressed)
                 {
                     InteractOpenGate();

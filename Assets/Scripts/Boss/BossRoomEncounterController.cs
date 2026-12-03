@@ -572,5 +572,26 @@ namespace CROW.Boss
 
             Debug.Log("[BossRoomEncounter] 보스룸 인카운터 초기화 완료.");
         }
+
+        public void ForceCompleteForDebugWarp()
+        {
+            encounterStarted = true;
+            encounterCompleted = true;
+            preBossRadioActive = false;
+            preBossDialogue.StopDialogue();
+            letterboxRatio = 0f;
+            SetPlayerInputBlocked(false);
+
+            if (boss != null)
+            {
+                boss.StopAllCoroutines();
+                boss.gameObject.SetActive(false);
+            }
+            if (CameraFollow.Instance != null)
+            {
+                CameraFollow.Instance.ClearIntroCameraFocus();
+                CameraFollow.Instance.ResetZoomImmediate();
+            }
+        }
     }
 }

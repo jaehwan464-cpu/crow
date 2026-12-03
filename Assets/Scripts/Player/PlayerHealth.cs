@@ -186,21 +186,7 @@ namespace CROW.Player
             // 사망 또는 피격 무적 분기
             if (isLethal)
             {
-                if (invulnerabilityRoutine != null)
-                {
-                    StopCoroutine(invulnerabilityRoutine);
-                    invulnerabilityRoutine = null;
-                }
-                SetRenderersVisible(true);
-
-                isDead = true;
-                lastLethalKnockbackDirX = knockDirX;
-                if (overloadSkill != null) overloadSkill.EndOverload();
-                if (dashSkill != null) dashSkill.CancelAiming();
-                SetInputBlocked(true);
-                if (knockbackReceiver != null) knockbackReceiver.ClearKnockback();
-                if (deathRoutine != null) StopCoroutine(deathRoutine);
-                deathRoutine = StartCoroutine(DeathRoutine());
+                TriggerLethalDeath(knockDirX);
             }
             else
             {
@@ -212,6 +198,55 @@ namespace CROW.Player
                 if (invulnerabilityRoutine != null) StopCoroutine(invulnerabilityRoutine);
                 invulnerabilityRoutine = StartCoroutine(InvulnerabilityRoutine());
             }
+        }
+
+        /// <summary>
+        /// 낙사 구간(맵 하단 이탈) 진입 시 무적·회피·잔여 체력과 무관하게 즉시 사망 및 체크포인트 복구를 발동합니다.
+        /// </summary>
+        public void TriggerFallDeath()
+        {
+            if (isDead) return;
+
+            currentHealth = 0;
+            timeSinceLastDamage = 0f;
+            recoveryIntervalTimer = 0f;
+            CombatImpactFeedback.UpdatePlayerCriticalHealth(0, true);
+            OnHealthChanged?.Invoke(currentHealth, maxHealth);
+            Debug.Log("[PlayerHealth] 낙사 발생 -> 즉시 사망 처리");
+
+            if (playerAttack != null)
+            {
+                playerAttack.CancelCurrentAttackState();
+            }
+
+            float dirX = playerMovement != null ? -playerMovement.FacingDirection : -1f;
+            Vector2 hitOrigin = (Vector2)transform.position + Vector2.up * 0.72f;
+            CombatImpactFeedback.PlayPlayerDamageFeedback(hitOrigin, Vector2.down, true, 0, maxHealth);
+            if (visualFeedback != null)
+            {
+                visualFeedback.TriggerHurtPunch(dirX, hurtFlashColor, 0.22f);
+            }
+
+            TriggerLethalDeath(dirX, suppressSlideVelocity: true);
+        }
+
+        private void TriggerLethalDeath(float knockDirX, bool suppressSlideVelocity = false)
+        {
+            if (invulnerabilityRoutine != null)
+            {
+                StopCoroutine(invulnerabilityRoutine);
+                invulnerabilityRoutine = null;
+            }
+            SetRenderersVisible(true);
+
+            isDead = true;
+            lastLethalKnockbackDirX = knockDirX;
+            if (overloadSkill != null) overloadSkill.EndOverload();
+            if (dashSkill != null) dashSkill.CancelAiming();
+            SetInputBlocked(true);
+            if (knockbackReceiver != null) knockbackReceiver.ClearKnockback();
+            if (deathRoutine != null) StopCoroutine(deathRoutine);
+            deathRoutine = StartCoroutine(DeathRoutine(suppressSlideVelocity));
         }
 
         public void ConsumeHealthForOverload(int remainingHealth = 1, float postOverloadRecoveryDelay = -1f)
@@ -317,7 +352,7 @@ namespace CROW.Player
             invulnerabilityRoutine = null;
         }
 
-        private IEnumerator DeathRoutine()
+        private IEnumerator DeathRoutine(bool suppressSlideVelocity = false)
         {
             isDead = true;
             isInvulnerable = true;
@@ -336,8 +371,15 @@ namespace CROW.Player
             }
             if (rb != null)
             {
-                float initialSlideSpeed = Mathf.Max(4.2f, knockbackForce * 0.72f);
-                rb.linearVelocity = new Vector2(knockDir * initialSlideSpeed, 1.6f);
+                if (suppressSlideVelocity)
+                {
+                    rb.linearVelocity = new Vector2(rb.linearVelocity.x * 0.25f, Mathf.Max(rb.linearVelocity.y, -6.0f));
+                }
+                else
+                {
+                    float initialSlideSpeed = Mathf.Max(4.2f, knockbackForce * 0.72f);
+                    rb.linearVelocity = new Vector2(knockDir * initialSlideSpeed, 1.6f);
+                }
             }
             if (visualFeedback != null)
             {

@@ -30,6 +30,7 @@ namespace CROW.Environment
         private float cycleTimer;
         private float frameTimer;
         private int frameIndex;
+        private bool playedSteamThisCycle;
         private Vector3 baseScale = Vector3.one;
         private float interactionScanTimer;
         private PlayerMovement cachedPlayer;
@@ -61,6 +62,14 @@ namespace CROW.Environment
 
             if (cycleTimer <= activeDuration)
             {
+                if (!playedSteamThisCycle)
+                {
+                    playedSteamThisCycle = true;
+                    if (Application.isPlaying && Time.timeSinceLevelLoad > 0.25f)
+                    {
+                        CROW.Audio.SfxManager.PlayAtWorldPos(CROW.Audio.SfxId.SteamVent, transform.position, 16f, 0.65f, 0.95f, 1.06f, 0.15f, respectSlowMoPitch: true);
+                    }
+                }
                 spriteRenderer.enabled = true;
                 frameTimer += Time.deltaTime * animFps;
                 frameIndex = Mathf.FloorToInt(frameTimer) % steamFrames.Length;
@@ -81,6 +90,7 @@ namespace CROW.Environment
             }
             else
             {
+                playedSteamThisCycle = false;
                 spriteRenderer.enabled = false;
             }
         }

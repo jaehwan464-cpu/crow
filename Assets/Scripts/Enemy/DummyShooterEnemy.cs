@@ -111,16 +111,15 @@ namespace CROW.Enemy
             if (hasTarget || isClimbingStairs)
             {
                 float dirToPlayer = GetDirectionToPlayer();
-                bool differentFloor = IsOnDifferentNavigationZone();
                 float horizDist = GetHorizontalDistanceToPlayer();
-
-                Vector2 targetCenter = playerTransform != null
-                    ? (Vector2)playerTransform.position + Vector2.up * 0.7f
-                    : (Vector2)transform.position + new Vector2(dirToPlayer * 5f, 0.7f);
-                Vector2 aimMuzzlePos = GetMuzzlePositionForDirection(dirToPlayer);
-                bool hasClearShot = HasClearLineOfFireTo(aimMuzzlePos, targetCenter, 0.16f);
-                float dist2D = playerTransform != null ? Vector2.Distance(aimMuzzlePos, targetCenter) : horizDist;
-                bool inShootRange = differentFloor ? (dist2D <= preferredRangeMax + 1.8f) : (horizDist <= preferredRangeMax);
+                EvaluateRangedEngagement(
+                    dirToPlayer,
+                    horizDist,
+                    0.52f,
+                    preferredRangeMax,
+                    out bool differentFloor,
+                    out bool hasClearShot,
+                    out bool inShootRange);
 
                 if (IsMidAirOrDoorTraversal || !hasClearShot || !inShootRange)
                 {
@@ -363,6 +362,7 @@ namespace CROW.Enemy
             if (instance != null)
             {
                 instance.Initialize(aimDir, OwnerType.Enemy, projectileSpeed, transform);
+                CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.EnemyPistol, 0.92f, 0.94f, 1.06f, 0.03f, respectSlowMoPitch: true);
             }
         }
 

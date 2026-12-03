@@ -96,10 +96,10 @@ namespace CROW.Combat
                 sfxSource.spatialBlend = 0f;
                 sfxSource.volume = 0.62f;
             }
-            if (s_HitSliceClip == null) s_HitSliceClip = CreateCombatClip("HitSlice", 980f, 240f, 0.068f, 0.34f, 0.25f, 11);
-            if (s_KillCleaveClip == null) s_KillCleaveClip = CreateCombatClip("KillCleave", 1420f, 46f, 0.19f, 0.56f, 0.46f, 37);
-            if (s_PlayerHurtClip == null) s_PlayerHurtClip = CreateCombatClip("PlayerHurt", 210f, 48f, 0.20f, 0.60f, 0.50f, 73);
-            if (s_PlayerLethalClip == null) s_PlayerLethalClip = CreateCombatClip("PlayerLethal", 140f, 32f, 0.32f, 0.68f, 0.55f, 99);
+            if (s_HitSliceClip == null) s_HitSliceClip = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.HitSlice) ?? CreateCombatClip("HitSlice", 980f, 240f, 0.068f, 0.34f, 0.25f, 11);
+            if (s_KillCleaveClip == null) s_KillCleaveClip = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.KillCleave) ?? CreateCombatClip("KillCleave", 1420f, 46f, 0.19f, 0.56f, 0.46f, 37);
+            if (s_PlayerHurtClip == null) s_PlayerHurtClip = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.PlayerHurt) ?? CreateCombatClip("PlayerHurt", 210f, 48f, 0.20f, 0.60f, 0.50f, 73);
+            if (s_PlayerLethalClip == null) s_PlayerLethalClip = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.PlayerHurt) ?? CreateCombatClip("PlayerLethal", 140f, 32f, 0.32f, 0.68f, 0.55f, 99);
         }
 
         private static AudioClip CreateCombatClip(string name, float fStart, float fEnd, float duration, float gain, float noiseMix, int seed)
@@ -133,7 +133,7 @@ namespace CROW.Combat
             if (!Application.isPlaying || clip == null) return;
             EnsureAudio();
             sfxSource.pitch = Random.Range(pitchMin, pitchMax);
-            sfxSource.PlayOneShot(clip, volumeScale);
+            sfxSource.PlayOneShot(clip, volumeScale * CROW.UI.GameSettingsManager.EffectiveSfxGain);
         }
 
         public static void PlayEnemyHitImpact(Vector2 hitPoint, Vector2 hitDir, Color accentColor, bool isKill)
@@ -231,7 +231,7 @@ namespace CROW.Combat
                 {
                     CameraFollow.Instance.Shake(isLethal ? 0.45f : 0.34f, isLethal ? 0.24f : 0.18f);
                 }
-                fb.PlaySfx(isLethal ? s_PlayerLethalClip : s_PlayerHurtClip, 0.95f, 1.04f, 1.0f);
+                fb.PlaySfx(isLethal ? s_PlayerLethalClip : s_PlayerHurtClip, isLethal ? 0.80f : 0.94f, isLethal ? 0.88f : 1.05f, isLethal ? 1.05f : 0.95f);
             }
         }
 

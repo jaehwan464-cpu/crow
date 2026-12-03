@@ -151,6 +151,7 @@ namespace CROW.Player
             RemainingTime = overloadDuration;
             ghostTimer = 0f;
             sparkTimer = 0f;
+            CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.OverloadActivate, 0.96f, 0.97f, 1.03f, 0.1f, respectSlowMoPitch: false);
 
             // 체력 1칸만 남기고 과부하 돌입 (차감된 체력에 비례해 종료 후 회복 대기/재사용 쿨타임 결정)
             playerHealth.ConsumeHealthForOverload(remainingHealthAfterOverload, pendingPostOverloadDelay);

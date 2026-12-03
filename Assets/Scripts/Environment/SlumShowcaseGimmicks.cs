@@ -78,6 +78,7 @@ namespace CROW.Environment
 
             if (Application.isPlaying)
             {
+                CROW.Audio.SfxManager.PlayAtWorldPos(CROW.Audio.SfxId.WoodMetalBreak, transform.position, 24f, 0.94f, 0.95f, 1.06f, 0.05f, respectSlowMoPitch: true);
                 if (CameraFollow.Instance != null)
                 {
                     CameraFollow.Instance.Shake(0.14f, 0.10f);

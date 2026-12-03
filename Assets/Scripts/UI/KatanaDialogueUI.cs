@@ -42,7 +42,7 @@ namespace CROW.UI
             public Color BorderColor;
         }
 
-        private struct LaidOutGlyph
+        public struct LaidOutGlyph
         {
             public string ch;
             public float x;
@@ -126,6 +126,7 @@ namespace CROW.UI
 
         private readonly Rect[] cachedChoiceRects = new Rect[4];
         private readonly ChoiceSpec[] phaseChoiceScratch = new ChoiceSpec[4];
+        private readonly string[] choiceLabelScratch = new string[4];
         private readonly List<LaidOutGlyph> layoutScratch = new List<LaidOutGlyph>(96);
         private readonly List<CachedGlyphInfo> lastRenderedGlyphs = new List<CachedGlyphInfo>(96);
         private readonly List<GlyphShard> glyphShards = new List<GlyphShard>(64);
@@ -160,12 +161,12 @@ namespace CROW.UI
             audioSource = source;
             if (clipNpcBlip == null)
             {
-                clipNpcBlip = BuildToneBlip(310f, 240f, 0.036f, 0.28f);
-                clipRadioBlip = BuildToneBlip(1320f, 1540f, 0.030f, 0.24f);
-                clipEnemyRadioBlip = BuildToneBlip(520f, 380f, 0.032f, 0.26f);
-                clipPlayerBlip = BuildToneBlip(520f, 440f, 0.034f, 0.25f);
-                clipChoiceTick = BuildToneBlip(940f, 1180f, 0.042f, 0.30f);
-                clipInterruptZap = BuildZapClip();
+                clipNpcBlip = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.DlgBlipNpc) ?? BuildToneBlip(310f, 240f, 0.036f, 0.28f);
+                clipRadioBlip = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.DlgBlipRadio) ?? BuildToneBlip(1320f, 1540f, 0.030f, 0.24f);
+                clipEnemyRadioBlip = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.DlgBlipEnemyRadio) ?? BuildToneBlip(520f, 380f, 0.032f, 0.26f);
+                clipPlayerBlip = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.DlgBlipPlayer) ?? BuildToneBlip(520f, 440f, 0.034f, 0.25f);
+                clipChoiceTick = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.DlgChoiceTick) ?? BuildToneBlip(940f, 1180f, 0.042f, 0.30f);
+                clipInterruptZap = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.DlgInterrupt) ?? BuildZapClip();
             }
         }
 
@@ -213,6 +214,10 @@ namespace CROW.UI
             passiveCutPending = false;
             passiveCutTimer = 0f;
             frozenCutLine = string.Empty;
+            if (nodes[currentNodeIndex].IsRadioComms || nodes[currentNodeIndex].IsEnemyRadioComms)
+            {
+                CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.RadioComms, 0.78f, 0.95f, 1.06f, 0.15f, respectSlowMoPitch: false);
+            }
         }
 
         public void TriggerPassiveInterrupt()
@@ -694,28 +699,28 @@ namespace CROW.UI
             float fs = textPx / 34f;
             GUIStyle charStyle = CreateBubbleTextStyle(textPx);
 
-            float padX = Mathf.Round(34f * fs);
             bool hasRadioIcon = node.IsRadioComms || node.IsEnemyRadioComms;
             float radioLeadW = hasRadioIcon ? Mathf.Round(48f * fs) : 0f;
-            float padY = Mathf.Round(24f * fs);
-            float lineH = Mathf.Round(48f * fs);
-            float maxTextWidth = Mathf.Max(180f, Mathf.Min(Mathf.Round(760f * fs), Screen.width - padX * 2f - radioLeadW - 56f * s));
-
-            // Measure actual compact box size snug to the text (exact same advance/wrap math as rendering)
-            Rect measureRect = new Rect(0f, 0f, maxTextWidth, 420f * fs);
-            LayoutDialogueGlyphs(fullLine, fullLine.Length, measureRect, charStyle, fs, lineH, layoutScratch, out float usedW, out int lineCount);
-
-            float contentW = Mathf.Ceil(usedW + 4f * fs);
-            float boxW = Mathf.Max(Mathf.Round(220f * fs), contentW + padX * 2f + radioLeadW);
-            float boxH = Mathf.Round(padY * 2f + Mathf.Max(1, lineCount) * lineH);
-
-            Vector2 tailTipScreen = WorldToGuiPos(anchorWorld);
             float minTopY = nonBlockingMode ? 76f * s : 24f * s;
-            float maxBottomLimit = nonBlockingMode ? (Screen.height - boxH - 36f * s) : (Screen.height - boxH - 230f * s);
-            float maxTopY = Mathf.Max(minTopY, Mathf.Min(Screen.height * 0.56f, maxBottomLimit));
-            float bx = Mathf.Clamp(Mathf.Round(tailTipScreen.x - boxW * 0.5f), 20f * s, Mathf.Max(20f * s, Screen.width - boxW - 20f * s));
-            float by = Mathf.Clamp(Mathf.Round(tailTipScreen.y - boxH - 36f * fs), minTopY, maxTopY);
-            Rect br = new Rect(bx, by, boxW, boxH);
+            float maxBottomLimit = nonBlockingMode ? 36f * s : 230f * s;
+            Rect br = ComputeKatanaBubbleLayout(
+                fullLine,
+                anchorWorld,
+                s,
+                fs,
+                760f,
+                220f,
+                radioLeadW,
+                minTopY,
+                maxBottomLimit,
+                0.56f,
+                charStyle,
+                layoutScratch,
+                out Vector2 tailTipScreen,
+                out float padX,
+                out float padY,
+                out float lineH,
+                out float maxTextWidth);
 
             if (interruptGlitchTimer > 0f)
             {
@@ -804,23 +809,25 @@ namespace CROW.UI
             int textPx = Mathf.Max(24, Mathf.RoundToInt(34f * s));
             float fs = textPx / 34f;
             GUIStyle style = CreateBubbleTextStyle(textPx);
-            float padX = Mathf.Round(34f * fs);
-            float padY = Mathf.Round(24f * fs);
-            float lineH = Mathf.Round(48f * fs);
-            float maxTextWidth = Mathf.Max(180f, Mathf.Min(Mathf.Round(640f * fs), Screen.width - padX * 2f - 56f * s));
-
-            LayoutDialogueGlyphs(activePlayerLine, activePlayerLine.Length, new Rect(0f, 0f, maxTextWidth, 340f * fs), style, fs, lineH, layoutScratch, out float usedW, out int lines);
-
-            float contentW = Mathf.Ceil(usedW + 4f * fs);
-            float boxW = Mathf.Max(Mathf.Round(200f * fs), contentW + padX * 2f);
-            float boxH = Mathf.Round(padY * 2f + Mathf.Max(1, lines) * lineH);
-
-            Vector2 tailTip = WorldToGuiPos(playerTransform.position + new Vector3(0.05f, 1.98f, 0f));
             float minTopY = nonBlockingMode ? 76f * s : 24f * s;
-            float maxTopY = Mathf.Max(minTopY, Mathf.Min(Screen.height * 0.58f, Screen.height - boxH - 220f * s));
-            float bx = Mathf.Clamp(Mathf.Round(tailTip.x - boxW * 0.5f), 20f * s, Mathf.Max(20f * s, Screen.width - boxW - 20f * s));
-            float by = Mathf.Clamp(Mathf.Round(tailTip.y - boxH - 36f * fs), minTopY, maxTopY);
-            Rect br = new Rect(bx, by, boxW, boxH);
+            Rect br = ComputeKatanaBubbleLayout(
+                activePlayerLine,
+                playerTransform.position + new Vector3(0.05f, 1.98f, 0f),
+                s,
+                fs,
+                640f,
+                200f,
+                0f,
+                minTopY,
+                220f * s,
+                0.58f,
+                style,
+                layoutScratch,
+                out Vector2 tailTip,
+                out float padX,
+                out float padY,
+                out float lineH,
+                out float maxTextWidth);
 
             // In Katana ZERO, protagonist reply bubble keeps crisp off-white/cyan border on black background
             DrawKatanaZeroPixelBubble(br, new Color(0.70f, 0.95f, 1.00f, 0.96f), tailTip, fs);
@@ -856,11 +863,47 @@ namespace CROW.UI
 
             activeChoiceCount = Mathf.Min(count, cachedChoiceRects.Length);
             selectedChoiceIndex = Mathf.Clamp(selectedChoiceIndex, 0, activeChoiceCount - 1);
+            for (int i = 0; i < activeChoiceCount; i++)
+            {
+                choiceLabelScratch[i] = phaseChoiceScratch[i].Label;
+            }
+
+            float phaseRemain = isRedInterruptPhase
+                ? 1f - Mathf.Clamp01(nodeTimer / Mathf.Max(0.1f, node.InterruptEndTime))
+                : 1f - Mathf.Clamp01((nodeTimer - node.InterruptEndTime) / Mathf.Max(0.1f, node.Duration - node.InterruptEndTime));
+
+            GUIStyle choiceStyle = CreateBubbleTextStyle(Mathf.Max(22, Mathf.RoundToInt(28f * s)));
+            GUIStyle footerStyle = CreateCompactStyle(Mathf.Max(14, Mathf.RoundToInt(17f * s)));
+            DrawKatanaZeroChoiceBox(
+                activeChoiceCount,
+                selectedChoiceIndex,
+                isRedInterruptPhase,
+                phaseRemain,
+                s,
+                choiceStyle,
+                footerStyle,
+                cachedChoiceRects,
+                choiceLabelScratch);
+        }
+
+        public static void DrawKatanaZeroChoiceBox(
+            int activeChoiceCount,
+            int selectedChoiceIndex,
+            bool isRedInterruptPhase,
+            float phaseRemain,
+            float s,
+            GUIStyle choiceStyle,
+            GUIStyle footerStyle,
+            Rect[] cachedChoiceRects,
+            string[] choiceLabels,
+            bool showTimerBar = true)
+        {
+            if (activeChoiceCount <= 0) return;
 
             Texture2D solid = CrowHudFontsAndArt.WhiteTex;
 
             float rowH = Mathf.Round(50f * s);
-            float topPad = Mathf.Round(20f * s);
+            float topPad = showTimerBar ? Mathf.Round(20f * s) : Mathf.Round(14f * s);
             float botPad = Mathf.Round(14f * s);
             float panelW = Mathf.Min(Screen.width - 36f * s, Mathf.Round(760f * s));
             float panelH = topPad + activeChoiceCount * rowH + botPad;
@@ -874,30 +917,32 @@ namespace CROW.UI
             DrawRectOutline(new Rect(panelX, panelY, panelW, panelH), 1.5f);
 
             // Authentic Katana ZERO center-inward shrinking horizontal timer bar along TOP of choice box
-            float phaseRemain = isRedInterruptPhase
-                ? 1f - Mathf.Clamp01(nodeTimer / Mathf.Max(0.1f, node.InterruptEndTime))
-                : 1f - Mathf.Clamp01((nodeTimer - node.InterruptEndTime) / Mathf.Max(0.1f, node.Duration - node.InterruptEndTime));
+            if (showTimerBar)
+            {
+                float barH = Mathf.Round(6f * s);
+                Rect trackRect = new Rect(panelX + 8f * s, panelY + 7f * s, panelW - 16f * s, barH);
+                GUI.color = new Color(0.08f, 0.07f, 0.09f, 0.95f);
+                GUI.DrawTexture(trackRect, solid);
 
-            float barH = Mathf.Round(6f * s);
-            Rect trackRect = new Rect(panelX + 8f * s, panelY + 7f * s, panelW - 16f * s, barH);
-            GUI.color = new Color(0.08f, 0.07f, 0.09f, 0.95f);
-            GUI.DrawTexture(trackRect, solid);
+                float fillW = Mathf.Round(trackRect.width * Mathf.Clamp01(phaseRemain));
+                GUI.color = isRedInterruptPhase
+                    ? new Color(0.95f, 0.14f, 0.24f, 1f)
+                    : new Color(0.93f, 0.95f, 0.98f, 0.98f);
+                GUI.DrawTexture(new Rect(trackRect.center.x - fillW * 0.5f, trackRect.y, fillW, barH), solid);
+            }
 
-            float fillW = Mathf.Round(trackRect.width * Mathf.Clamp01(phaseRemain));
-            GUI.color = isRedInterruptPhase
-                ? new Color(0.95f, 0.14f, 0.24f, 1f)
-                : new Color(0.93f, 0.95f, 0.98f, 0.98f);
-            GUI.DrawTexture(new Rect(trackRect.center.x - fillW * 0.5f, trackRect.y, fillW, barH), solid);
-
-            GUIStyle choiceStyle = CreateBubbleTextStyle(Mathf.Max(22, Mathf.RoundToInt(28f * s)));
+            TextAnchor prevChoiceAlign = choiceStyle.alignment;
             choiceStyle.alignment = TextAnchor.MiddleCenter;
 
             for (int i = 0; i < activeChoiceCount; i++)
             {
-                ChoiceSpec ch = phaseChoiceScratch[i];
+                string label = choiceLabels[i] ?? string.Empty;
                 bool selected = (i == selectedChoiceIndex);
                 Rect cr = new Rect(panelX + 12f * s, panelY + topPad + i * rowH, panelW - 24f * s, rowH);
-                cachedChoiceRects[i] = cr;
+                if (cachedChoiceRects != null && i < cachedChoiceRects.Length)
+                {
+                    cachedChoiceRects[i] = cr;
+                }
 
                 if (selected)
                 {
@@ -918,12 +963,15 @@ namespace CROW.UI
                 }
 
                 GUI.color = Color.white;
-                string lineTxt = selected ? $"▸  {ch.Label}  ◂" : ch.Label;
+                string lineTxt = selected ? $"▸  {label}  ◂" : label;
                 DrawOutlinedArcadeGlyph(cr, lineTxt, choiceStyle, textCol);
             }
 
+            choiceStyle.alignment = prevChoiceAlign;
+
             GUI.color = Color.white;
-            GUIStyle footerStyle = CreateCompactStyle(Mathf.Max(14, Mathf.RoundToInt(17f * s)));
+            TextAnchor prevFooterAlign = footerStyle.alignment;
+            Color prevFooterCol = footerStyle.normal.textColor;
             footerStyle.alignment = TextAnchor.MiddleCenter;
             footerStyle.normal.textColor = new Color(0.72f, 0.76f, 0.84f, 0.90f);
             GUI.Label(new Rect(panelX, panelY + panelH + 6f * s, panelW, 24f * s),
@@ -931,11 +979,51 @@ namespace CROW.UI
                     ? "[ 클릭 / E / 1 ]  말 끊기"
                     : (activeChoiceCount == 1 ? "[ 클릭 / E / 1 / SPACE ]  선택" : "[ 클릭 / 1·2 / SPACE ]  선택"),
                 footerStyle);
+            footerStyle.alignment = prevFooterAlign;
+            footerStyle.normal.textColor = prevFooterCol;
 
             GUI.color = Color.white;
         }
 
-        private static Vector2 WorldToGuiPos(Vector3 worldAnchor)
+        public static Rect ComputeKatanaBubbleLayout(
+            string fullLine,
+            Vector3 anchorWorld,
+            float s,
+            float fs,
+            float maxTextWidthCap,
+            float minBoxWidth,
+            float radioLeadW,
+            float minTopY,
+            float maxBottomMargin,
+            float maxScreenRatio,
+            GUIStyle charStyle,
+            List<LaidOutGlyph> scratch,
+            out Vector2 tailTipScreen,
+            out float padX,
+            out float padY,
+            out float lineH,
+            out float maxTextWidth)
+        {
+            padX = Mathf.Round(34f * fs);
+            padY = Mathf.Round(24f * fs);
+            lineH = Mathf.Round(48f * fs);
+            maxTextWidth = Mathf.Max(180f, Mathf.Min(Mathf.Round(maxTextWidthCap * fs), Screen.width - padX * 2f - radioLeadW - 56f * s));
+
+            Rect measureRect = new Rect(0f, 0f, maxTextWidth, 420f * fs);
+            LayoutDialogueGlyphs(fullLine, fullLine.Length, measureRect, charStyle, fs, lineH, scratch, out float usedW, out int lineCount);
+
+            float contentW = Mathf.Ceil(usedW + 4f * fs);
+            float boxW = Mathf.Max(Mathf.Round(minBoxWidth * fs), contentW + padX * 2f + radioLeadW);
+            float boxH = Mathf.Round(padY * 2f + Mathf.Max(1, lineCount) * lineH);
+
+            tailTipScreen = WorldToGuiPos(anchorWorld);
+            float maxTopY = Mathf.Max(minTopY, Mathf.Min(Screen.height * maxScreenRatio, Screen.height - boxH - maxBottomMargin));
+            float bx = Mathf.Clamp(Mathf.Round(tailTipScreen.x - boxW * 0.5f), 20f * s, Mathf.Max(20f * s, Screen.width - boxW - 20f * s));
+            float by = Mathf.Clamp(Mathf.Round(tailTipScreen.y - boxH - 36f * fs), minTopY, maxTopY);
+            return new Rect(bx, by, boxW, boxH);
+        }
+
+        public static Vector2 WorldToGuiPos(Vector3 worldAnchor)
         {
             UnityEngine.Camera cam = UnityEngine.Camera.main;
             if (cam != null)
@@ -984,7 +1072,7 @@ namespace CROW.UI
             return Mathf.Max(8f * fs, charStyle.CalcSize(measure).x - 0.5f);
         }
 
-        private static void LayoutDialogueGlyphs(
+        public static void LayoutDialogueGlyphs(
             string line,
             int maxVisibleCount,
             Rect textArea,
@@ -1117,7 +1205,7 @@ namespace CROW.UI
         /// - 1px 둥근 모서리의 순흑(#08080D) 박스 + 얇은 2px 테두리
         /// - 박스 하단에서 화자 머리 쪽으로 날카롭게 뻗는 삼각형 픽셀 꼬리
         /// </summary>
-        private static void DrawKatanaZeroPixelBubble(Rect br, Color borderCol, Vector2 tailTipScreen, float s)
+        public static void DrawKatanaZeroPixelBubble(Rect br, Color borderCol, Vector2 tailTipScreen, float s)
         {
             float p = Mathf.Round(Mathf.Clamp(4f * s, 3f, 6f));
             float corner = p * 2f;
@@ -1257,7 +1345,7 @@ namespace CROW.UI
             return s_RadioIconTex;
         }
 
-        private static void DrawRectOutline(Rect r, float t)
+        public static void DrawRectOutline(Rect r, float t)
         {
             Texture2D tex = CrowHudFontsAndArt.WhiteTex;
             GUI.DrawTexture(new Rect(r.x, r.y, r.width, t), tex);
@@ -1266,7 +1354,7 @@ namespace CROW.UI
             GUI.DrawTexture(new Rect(r.xMax - t, r.y, t, r.height), tex);
         }
 
-        private static void DrawOutlinedArcadeGlyph(Rect r, string ch, GUIStyle style, Color fillCol)
+        public static void DrawOutlinedArcadeGlyph(Rect r, string ch, GUIStyle style, Color fillCol)
         {
             Color prevGuiColor = GUI.color;
             GUI.color = Color.white;
@@ -1282,12 +1370,12 @@ namespace CROW.UI
             GUI.color = prevGuiColor;
         }
 
-        private GUIStyle CreateBubbleTextStyle(int fontSize)
+        public static GUIStyle CreateOrGetBubbleTextStyle(int fontSize, ref GUIStyle cachedStyle, ref int cachedFontSize)
         {
-            if (cachedBubbleTextStyle == null || cachedBubbleFontSize != fontSize)
+            if (cachedStyle == null || cachedFontSize != fontSize)
             {
-                cachedBubbleFontSize = fontSize;
-                cachedBubbleTextStyle = new GUIStyle(GUI.skin.label)
+                cachedFontSize = fontSize;
+                cachedStyle = new GUIStyle(GUI.skin.label)
                 {
                     font = CrowHudFontsAndArt.GetDisplayFont(),
                     alignment = TextAnchor.UpperLeft,
@@ -1298,16 +1386,16 @@ namespace CROW.UI
                     margin = new RectOffset(0, 0, 0, 0)
                 };
             }
-            cachedBubbleTextStyle.alignment = TextAnchor.UpperLeft;
-            return cachedBubbleTextStyle;
+            cachedStyle.alignment = TextAnchor.UpperLeft;
+            return cachedStyle;
         }
 
-        private GUIStyle CreateCompactStyle(int fontSize)
+        public static GUIStyle CreateOrGetCompactStyle(int fontSize, ref GUIStyle cachedStyle, ref int cachedFontSize)
         {
-            if (cachedCompactTextStyle == null || cachedCompactFontSize != fontSize)
+            if (cachedStyle == null || cachedFontSize != fontSize)
             {
-                cachedCompactFontSize = fontSize;
-                cachedCompactTextStyle = new GUIStyle(GUI.skin.label)
+                cachedFontSize = fontSize;
+                cachedStyle = new GUIStyle(GUI.skin.label)
                 {
                     font = CrowHudFontsAndArt.GetCompactFont(),
                     alignment = TextAnchor.MiddleLeft,
@@ -1318,8 +1406,18 @@ namespace CROW.UI
                     margin = new RectOffset(0, 0, 0, 0)
                 };
             }
-            cachedCompactTextStyle.alignment = TextAnchor.MiddleLeft;
-            return cachedCompactTextStyle;
+            cachedStyle.alignment = TextAnchor.MiddleLeft;
+            return cachedStyle;
+        }
+
+        private GUIStyle CreateBubbleTextStyle(int fontSize)
+        {
+            return CreateOrGetBubbleTextStyle(fontSize, ref cachedBubbleTextStyle, ref cachedBubbleFontSize);
+        }
+
+        private GUIStyle CreateCompactStyle(int fontSize)
+        {
+            return CreateOrGetCompactStyle(fontSize, ref cachedCompactTextStyle, ref cachedCompactFontSize);
         }
 
         private void PlayUiSound(AudioClip clip, float pitch = 1f)
@@ -1327,7 +1425,8 @@ namespace CROW.UI
             if (audioSource == null || clip == null) return;
             float prevPitch = audioSource.pitch;
             audioSource.pitch = pitch;
-            audioSource.PlayOneShot(clip, 0.42f * GameSettingsManager.SfxVolume);
+            float baseGain = (clip == clipInterruptZap) ? 0.90f : 0.48f;
+            audioSource.PlayOneShot(clip, baseGain * GameSettingsManager.EffectiveSfxGain);
             audioSource.pitch = prevPitch;
         }
 

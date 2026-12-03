@@ -107,6 +107,7 @@ namespace CROW.Environment
             Vector2 center = (Vector2)transform.position + Vector2.up * 0.55f;
             if (Application.isPlaying)
             {
+                CROW.Audio.SfxManager.PlayAtWorldPos(CROW.Audio.SfxId.BarrelExplode, center, 30f, 1.0f, 0.94f, 1.04f, 0.04f, respectSlowMoPitch: true);
                 if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.22f, 0.18f);
                 Hitbox.SpawnSparkEffect(center, new Color(1.0f, 0.45f, 0.12f, 1f), 1.35f, 0.24f);
                 Hitbox.SpawnSparkEffect(center + new Vector2(-0.45f, 0.35f), new Color(1.0f, 0.85f, 0.30f, 1f), 0.95f, 0.20f);

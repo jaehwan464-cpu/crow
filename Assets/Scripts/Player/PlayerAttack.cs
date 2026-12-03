@@ -226,6 +226,11 @@ namespace CROW.Player
         private void OnAttackPerformed(InputAction.CallbackContext context)
         {
             if (IsInputBlocked || IsDead) return;
+            if (CROW.UI.KatanaGameLoopUI.IsBlockingGameplayInput ||
+                CROW.UI.KatanaGameLoopUI.SuppressGameplayClickThisFrame)
+            {
+                return;
+            }
             if (CROW.Boss.FactoryOwnerEndingController.Instance != null &&
                 CROW.Boss.FactoryOwnerEndingController.Instance.IsPointerOverDialogueChoice())
             {
@@ -377,6 +382,11 @@ namespace CROW.Player
 
             // Start 360° rotated Katana ZERO pixel VFX matched to the selected basic slash motion
             StartSlashVfx(aimDirection, angle, chosenVfxFrames, allowComboFlip, forceFlipY);
+
+            CROW.Audio.SfxId slashSfxId = (attackDir == 4 || attackDir == 6)
+                ? CROW.Audio.SfxId.KatanaSlash2
+                : CROW.Audio.SfxId.KatanaSlash1;
+            CROW.Audio.SfxManager.Play(slashSfxId, 0.90f, 0.96f, 1.05f, 0.04f, respectSlowMoPitch: false);
 
             // AttackSlashEffect 활성화 및 회전/위치 설정 (공격 범위 히트박스 전방 배치)
             if (attackSlashEffect != null)

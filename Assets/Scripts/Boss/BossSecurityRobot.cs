@@ -1058,6 +1058,7 @@ namespace CROW.Boss
             }
 
             PlayBossAnim("Boss_GroundSlamShockwave", true);
+            CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.BossDropSlam, 1.0f, 0.94f, 1.02f, 0.08f, respectSlowMoPitch: false);
             onLandingImpact?.Invoke();
             yield return WaitCache.ForSeconds(0.28f);
 
@@ -1672,6 +1673,7 @@ namespace CROW.Boss
             RestoreBossColors();
 
             // 전방 5.2m 고속 직선 돌진
+            CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.BossBoosterDash, 0.96f, 0.95f, 1.05f, 0.08f, respectSlowMoPitch: true);
             float targetDistance = 5.2f;
             float chargeSpeed = 20.0f;
             float traveled = 0f;
@@ -1699,6 +1701,7 @@ namespace CROW.Boss
 
             Vector2 slamCenter = (Vector2)transform.position + new Vector2(chargeDir * 1.65f, 1.25f);
             Hitbox.SpawnSparkEffect((Vector2)transform.position + new Vector2(chargeDir * 1.9f, 0.25f), new Color(1f, 0.75f, 0.2f, 1f), 1.35f, 0.2f);
+            CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.BossDropSlam, 0.94f, 0.98f, 1.06f, 0.08f, respectSlowMoPitch: true);
             if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.26f, 0.16f);
 
             CheckAndDamagePlayerInBox(slamCenter, new Vector2(2.2f, 2.5f), chargeDir, 1, 5.5f, 0f, false);
@@ -1736,6 +1739,7 @@ namespace CROW.Boss
 
             Vector2 bashCenter = (Vector2)transform.position + new Vector2(pushDir * 1.75f, 1.55f);
             Hitbox.SpawnSparkEffect(bashCenter, new Color(0.3f, 0.85f, 1f, 1f), 1.4f, 0.2f);
+            CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.BossShockwaveBeam, 0.94f, 0.94f, 1.04f, 0.08f, respectSlowMoPitch: true);
             if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.3f, 0.16f);
 
             // 플레이어 피격 판정: HP 1 감소, 넉백 4m (force ~10.0f), 0.8초 스턴 + 벽 충돌 시 Wall Splat 0.5초 추가
@@ -1787,6 +1791,7 @@ namespace CROW.Boss
                 }
                 UpdateChildDirectionalOffsets();
                 meleeHitboxObject.SetActive(true);
+                CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.BossHeavySlash, 0.95f, 0.92f, 1.02f, 0.05f, respectSlowMoPitch: true);
             }
 
             yield return WaitCache.ForSeconds(0.16f);
@@ -1842,6 +1847,7 @@ namespace CROW.Boss
             MoveHorizontal(slashDir * 12.5f);
             Vector2 hit1Center = (Vector2)transform.position + new Vector2(slashDir * 1.65f, 1.5f);
             Hitbox.SpawnSparkEffect(hit1Center + new Vector2(slashDir * 0.6f, 0.2f), new Color(1f, 0.4f, 0.2f, 1f), 1.0f, 0.14f);
+            CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.BossHeavySlash, 0.95f, 0.95f, 1.04f, 0.04f, respectSlowMoPitch: true);
             CheckAndDamagePlayerInBox(hit1Center, new Vector2(2.6f, 2.6f), slashDir, 1, 5.5f, 0f, false);
 
             // 0.07초 대기
@@ -1855,6 +1861,7 @@ namespace CROW.Boss
             MoveHorizontal(slashDir * 11.0f);
             Vector2 hit2Center = (Vector2)transform.position + new Vector2(slashDir * 1.85f, 1.75f);
             Hitbox.SpawnSparkEffect(hit2Center + new Vector2(slashDir * 0.7f, 0.4f), new Color(1f, 0.65f, 0.2f, 1f), 1.15f, 0.16f);
+            CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.BossHeavySlash, 0.98f, 1.02f, 1.10f, 0.04f, respectSlowMoPitch: true);
             if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.22f, 0.14f);
             CheckAndDamagePlayerInBox(hit2Center, new Vector2(3.0f, 3.0f), slashDir, 1, 6.5f, 0f, false);
             yield return WaitCache.ForSeconds(0.10f);
@@ -1896,6 +1903,8 @@ namespace CROW.Boss
 
             Vector2 slamFloorPos = new Vector2(transform.position.x, transform.position.y);
             Hitbox.SpawnSparkEffect(slamFloorPos + Vector2.up * 0.35f, new Color(0.25f, 0.9f, 1f, 1f), 1.8f, 0.24f);
+            CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.BossDropSlam, 1.0f, 0.90f, 0.98f, 0.08f, respectSlowMoPitch: true);
+            CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.BossShockwaveBeam, 0.90f, 0.96f, 1.04f, 0.08f, respectSlowMoPitch: true);
             if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.32f, 0.18f);
 
             // 좌/우 양방향 지면 충격파 투사체 생성 (속도 14.5f, 수명 1.2초)
@@ -1984,6 +1993,7 @@ namespace CROW.Boss
             // 등 뒤 부스터 점화 이펙트
             Vector2 boosterPos = GetCenterPosition() + new Vector2(-facingDirection * 0.55f, 0.1f);
             Hitbox.SpawnSparkEffect(boosterPos, new Color(0.2f, 0.85f, 1f, 1f), 0.85f, 0.18f);
+            CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.BossBoosterDash, 0.90f, 1.00f, 1.10f, 0.08f, respectSlowMoPitch: true);
 
             // 4m 고속 백점프 (약 0.20초 체공)
             float jumpDuration = 0.20f;
@@ -2030,6 +2040,7 @@ namespace CROW.Boss
 
             // 0.18초간 붉은색 조준 레이저 표시
             SetLaserSightActive(true);
+            CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.EnemyLaserBeep, 0.92f, 0.96f, 1.04f, 0.08f, respectSlowMoPitch: true);
             float aimTimer = 0.18f;
             Vector2 lockedAimDir = new Vector2(facingDirection, 0f);
 
@@ -2073,6 +2084,7 @@ namespace CROW.Boss
             // 부스터 오작동 스파크
             Vector2 boosterPos = GetCenterPosition() + new Vector2(-facingDirection * 0.55f, 0.1f);
             Hitbox.SpawnSparkEffect(boosterPos, new Color(1f, 0.65f, 0.15f, 1f), 0.9f, 0.2f);
+            CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.BossStumble, 0.95f, 0.94f, 1.04f, 0.1f, respectSlowMoPitch: true);
 
             // 제자리에서 0.32초간 기우뚱 비틀거리며 양손 SMG 패닉 오발 사격 3발 발사!
             float stumbleDuration = 0.32f;
@@ -2143,6 +2155,7 @@ namespace CROW.Boss
 
             // 발사 직후 증기/연기 파티클과 함께 제자리에 0.55초간 정지 (냉각 딜타임 단축)
             MoveHorizontal(0f);
+            CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.BossOverheatVent, 0.94f, 0.95f, 1.04f, 0.15f, respectSlowMoPitch: true);
 
             float coolDuration = 0.55f;
             float coolElapsed = 0f;
@@ -2284,6 +2297,7 @@ namespace CROW.Boss
         public void NotifyDashSlashBlockedByBossShield(Vector2 impactPoint)
         {
             Hitbox.SpawnSparkEffect(impactPoint, new Color(0.3f, 0.85f, 1f, 1f), 1.0f, 0.2f);
+            CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.ShieldBlock, 0.98f, 0.90f, 0.98f, 0.04f, respectSlowMoPitch: false);
             if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.08f, 0.02f);
             if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.28f, 0.16f);
 
@@ -2312,6 +2326,7 @@ namespace CROW.Boss
 
             // 파란 금속 파편 분출 (2D 물리 파편)
             SpawnBlueShieldDebris();
+            CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.ShieldBreak, 1.0f, 0.92f, 1.0f, 0.05f, respectSlowMoPitch: false);
             OnBossShieldBrokenGlobal?.Invoke();
 
             if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.1f, 0.02f);
@@ -2884,6 +2899,7 @@ namespace CROW.Boss
             float vx = Mathf.Clamp((clampedTargetX - transform.position.x) / (timeToPeak * 0.95f), -15.0f, 15.0f);
             rb.linearVelocity = new Vector2(vx, vy);
             Hitbox.SpawnSparkEffect((Vector2)transform.position + Vector2.up * 0.15f, new Color(0.25f, 0.85f, 1f, 1f), 0.9f, 0.18f);
+            CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.BossBoosterDash, 0.88f, 1.02f, 1.12f, 0.12f, respectSlowMoPitch: true);
         }
 
         private void SetBerserkPlatformsIgnored(bool ignore)
@@ -3075,6 +3091,7 @@ namespace CROW.Boss
 
             // 2. 보스 폭발 파편 분출 및 파괴 연출
             SpawnBossExplosionDebris();
+            CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.BossDeathExplode, 1.0f, 0.95f, 1.02f, 0.15f, respectSlowMoPitch: false);
 
             // 3. 보스룸 우측 탈출문(Door_BossExit) 개방 (FactoryOwnerEndingController가 있으면 [E] 콘솔로 수동 개방)
             if (FactoryOwnerEndingController.Instance == null)
@@ -3258,6 +3275,14 @@ namespace CROW.Boss
                 Projectile.Spawn(bulletPrefab, origin, dir, OwnerType.Enemy, speed, transform, style, bossProjectileScale);
             }
             Hitbox.SpawnSparkEffect(origin, new Color(1f, 0.5f, 0.2f, 1f), 0.4f * bossProjectileScale, 0.1f);
+            if (style == Projectile.BulletVisualStyle.BossLaserBolt)
+            {
+                CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.BossLaserShot, 0.90f, 0.94f, 1.06f, 0.03f, respectSlowMoPitch: true);
+            }
+            else
+            {
+                CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.EnemySmgShot, 0.86f, 0.92f, 1.08f, 0.03f, respectSlowMoPitch: true);
+            }
         }
 
         private void SetLaserSightActive(bool active)

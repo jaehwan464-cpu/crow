@@ -158,22 +158,20 @@ namespace CROW.Enemy
             {
                 SetLaserSight(false);
                 float dirToPlayer = GetDirectionToPlayer();
-                bool differentFloor = IsOnDifferentNavigationZone();
                 float horizDist = GetHorizontalDistanceToPlayer();
-
-                Vector2 targetCenter = playerTransform != null
-                    ? (Vector2)playerTransform.position + Vector2.up * 0.7f
-                    : (Vector2)transform.position + new Vector2(dirToPlayer * 5f, 0.7f);
-                Vector2 aimMuzzlePos = GetMuzzlePositionForDirection(dirToPlayer);
-                bool hasClearShot = HasClearLineOfFireTo(aimMuzzlePos, targetCenter, 0.2f);
-                float dist2D = playerTransform != null ? Vector2.Distance(aimMuzzlePos, targetCenter) : horizDist;
-                bool inShootRange = differentFloor ? (dist2D <= attackRange + 1.8f) : (horizDist <= attackRange);
+                EvaluateRangedEngagement(
+                    dirToPlayer,
+                    horizDist,
+                    0.58f,
+                    attackRange,
+                    out bool differentFloor,
+                    out bool hasClearShot,
+                    out bool inShootRange);
 
                 if (!IsMidAirOrDoorTraversal && !isClimbingStairs && !differentFloor && hasClearShot && inShootRange && horizDist < preferredRangeMin)
                 {
                     ClearNavigationIntent();
-                    bool canSeeNow = CanSeePlayer(detectionRange, detectRangeBack);
-                    if (canSeeNow && !isAttacking && !isReloading && reloadTimer <= 0f)
+                    if (!isAttacking && !isReloading && reloadTimer <= 0f)
                     {
                         SetFacing(dirToPlayer);
                         targetVelocityX = 0f;
@@ -220,8 +218,7 @@ namespace CROW.Enemy
                     ClearNavigationIntent();
                     SetFacing(dirToPlayer);
                     targetVelocityX = 0f;
-                    bool canSeeNow = CanSeePlayer(detectionRange, detectRangeBack);
-                    if (canSeeNow && !isAttacking && !isReloading && reloadTimer <= 0f)
+                    if (!isAttacking && !isReloading && reloadTimer <= 0f)
                     {
                         activeAttackRoutine = StartCoroutine(FireBurstSequenceRoutine());
                     }
@@ -298,6 +295,7 @@ namespace CROW.Enemy
             // 플레이어를 정면으로 바라보며 이동 정지
             SetState(EnemyState.Windup);
             SetLaserSight(true);
+            CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.EnemyLaserBeep, 0.86f, 0.97f, 1.04f, 0.06f, respectSlowMoPitch: true);
 
             float aimTimer = aimDuration;
             while (aimTimer > 0f)
@@ -365,6 +363,7 @@ namespace CROW.Enemy
             isAttacking = false;
             isReloading = true;
             reloadTimer = reloadCooldown;
+            CROW.Audio.SfxManager.PlayAtWorldPos(CROW.Audio.SfxId.EnemySmgReload, transform.position, 18f, 0.84f, 0.96f, 1.04f, 0.08f, respectSlowMoPitch: true);
             activeAttackRoutine = null;
         }
 
@@ -376,6 +375,7 @@ namespace CROW.Enemy
             if (instance != null)
             {
                 instance.Initialize(aimDir, OwnerType.Enemy, projectileSpeed, transform);
+                CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.EnemySmgShot, 0.84f, 0.92f, 1.08f, 0.025f, respectSlowMoPitch: true);
             }
         }
 

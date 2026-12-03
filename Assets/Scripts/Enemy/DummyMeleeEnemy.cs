@@ -139,22 +139,11 @@ namespace CROW.Enemy
             {
                 float dist = GetHorizontalDistanceToPlayer();
                 float dirToPlayer = GetDirectionToPlayer();
-                float moveDir = GetChaseMoveDirectionX(dirToPlayer);
-                bool differentFloor = IsOnDifferentNavigationZone();
                 bool canReachToAttack = CanAttackOnCurrentSurface(dist, attackRange);
-
-                // 계단 오르내림 중이거나 층간 이동 중일 때는 공격 사거리 밖에서만 이동 진행 방향을 주시 (문워크 방지)
-                if ((isClimbingStairs || differentFloor) && !canReachToAttack)
-                {
-                    SetFacing(moveDir);
-                }
-                else
-                {
-                    SetFacing(dirToPlayer);
-                }
 
                 if (canReachToAttack)
                 {
+                    SetFacing(dirToPlayer);
                     ClearNavigationIntent();
                     targetVelocityX = 0f;
                     if (attackTimer <= 0f)
@@ -169,8 +158,21 @@ namespace CROW.Enemy
                 }
                 else
                 {
+                    float moveDir = GetChaseMoveDirectionX(dirToPlayer);
+                    bool differentFloor = IsOnDifferentNavigationZone();
+
+                    // 계단 오르내림 중이거나 층간 이동 중일 때는 공격 사거리 밖에서만 이동 진행 방향을 주시 (문워크 방지)
+                    if (isClimbingStairs || differentFloor)
+                    {
+                        SetFacing(moveDir);
+                    }
+                    else
+                    {
+                        SetFacing(dirToPlayer);
+                    }
+
                     SetState(EnemyState.Chase);
-                    if ((isClimbingStairs || differentFloor || HasGroundAhead(moveDir)) && !HasWallAhead(moveDir))
+                    if ((IsMidVerticalTraversal || differentFloor || HasGroundAhead(moveDir)) && !HasWallAhead(moveDir))
                     {
                         targetVelocityX = moveDir * chaseSpeed;
                     }
@@ -226,6 +228,11 @@ namespace CROW.Enemy
         private IEnumerator AttackPatternRoutine()
         {
             isAttacking = true;
+            targetVelocityX = 0f;
+            if (rb != null && !isClimbingStairs && IsGrounded)
+            {
+                rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+            }
             FaceTowardsPlayer();
             float attackDir = FacingDirection;
 
@@ -250,6 +257,7 @@ namespace CROW.Enemy
             {
                 UpdateHitboxTransform(attackDir);
                 meleeHitboxObject.SetActive(true);
+                CROW.Audio.SfxManager.PlayAtWorldPos(CROW.Audio.SfxId.EnemyMeleeSwing, transform.position, 18f, 0.86f, 0.94f, 1.06f, 0.04f, respectSlowMoPitch: true);
             }
 
             float activeTimer = slashDuration;

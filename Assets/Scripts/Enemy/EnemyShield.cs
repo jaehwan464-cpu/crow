@@ -185,21 +185,51 @@ namespace CROW.Enemy
             {
                 float dist = GetHorizontalDistanceToPlayer();
                 float dirToPlayer = GetDirectionToPlayer();
-                float verticalDelta = playerTransform != null ? Mathf.Abs(playerTransform.position.y - transform.position.y) : 0f;
-                float chaseMoveDir = GetChaseMoveDirectionX(dirToPlayer);
+                bool playerInFront = (dirToPlayer * FacingDirection) > 0f;
                 bool canBashNow = CanAttackOnCurrentSurface(dist, bashTriggerRange);
 
-                if ((isClimbingStairs && !canBashNow) || (!isClimbingStairs && IsOnDifferentNavigationZone()))
+                if (canBashNow)
+                {
+                    ClearNavigationIntent();
+                    targetVelocityX = 0f;
+
+                    // 플레이어가 뒤로 돌아갔을 때 무거운 방패 회전 딜레이 적용 (점프 배후 급습 허용)
+                    if (!playerInFront)
+                    {
+                        SetState(EnemyState.Idle);
+                        turnDelayTimer += Time.deltaTime;
+                        if (turnDelayTimer >= turnAroundDelay)
+                        {
+                            turnDelayTimer = 0f;
+                            SetFacing(dirToPlayer);
+                        }
+                        return;
+                    }
+
+                    turnDelayTimer = 0f;
+                    activeBashRoutine = StartCoroutine(ShieldBashRoutine());
+                    return;
+                }
+
+                float chaseMoveDir = GetChaseMoveDirectionX(dirToPlayer);
+                bool differentFloor = IsOnDifferentNavigationZone();
+
+                if (isClimbingStairs || differentFloor)
                 {
                     turnDelayTimer = 0f;
                     SetFacing(chaseMoveDir);
                     SetState(EnemyState.Chase);
-                    targetVelocityX = chaseMoveDir * chaseSpeed;
+                    if ((IsMidVerticalTraversal || differentFloor || HasGroundAhead(chaseMoveDir)) && !HasWallAhead(chaseMoveDir))
+                    {
+                        targetVelocityX = chaseMoveDir * chaseSpeed;
+                    }
+                    else
+                    {
+                        targetVelocityX = 0f;
+                    }
                     return;
                 }
 
-                // 플레이어가 뒤로 돌아갔을 때 무거운 방패 회전 딜레이 적용 (점프 배후 급습 허용)
-                bool playerInFront = (dirToPlayer * FacingDirection) > 0f;
                 if (!playerInFront)
                 {
                     targetVelocityX = 0f;
@@ -214,25 +244,14 @@ namespace CROW.Enemy
                 }
 
                 turnDelayTimer = 0f;
-
-                // 플레이어와의 거리가 1.6f 이하로 좁혀지면 방패 밀치기(Shield Bash) 즉시 발동 (계단 위 포함)
-                if (canBashNow || (dist <= bashTriggerRange && verticalDelta <= 1.0f))
+                SetState(EnemyState.Chase);
+                if (HasGroundAhead(chaseMoveDir) && !HasWallAhead(chaseMoveDir))
                 {
-                    ClearNavigationIntent();
-                    targetVelocityX = 0f;
-                    activeBashRoutine = StartCoroutine(ShieldBashRoutine());
+                    targetVelocityX = chaseMoveDir * chaseSpeed;
                 }
                 else
                 {
-                    SetState(EnemyState.Chase);
-                    if (HasGroundAhead(FacingDirection) && !HasWallAhead(FacingDirection))
-                    {
-                        targetVelocityX = FacingDirection * chaseSpeed;
-                    }
-                    else
-                    {
-                        targetVelocityX = 0f;
-                    }
+                    targetVelocityX = 0f;
                 }
             }
             else
@@ -342,6 +361,7 @@ namespace CROW.Enemy
                 }
                 UpdateShieldAndHitboxTransforms(bashDir);
                 bashHitboxObject.SetActive(true);
+                CROW.Audio.SfxManager.PlayAtWorldPos(CROW.Audio.SfxId.EnemyMeleeSwing, transform.position, 18f, 0.92f, 0.84f, 0.94f, 0.04f, respectSlowMoPitch: true);
             }
 
             float dashTimer = bashDashDuration;
@@ -547,6 +567,7 @@ namespace CROW.Enemy
             }
 
             Hitbox.SpawnSparkEffect(GetCenterPosition(), new Color(1f, 0.85f, 0.2f, 1f), 1.2f, 0.22f);
+            CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.ShieldBreak, 0.96f, 0.95f, 1.05f, 0.05f, respectSlowMoPitch: false);
             if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.08f, 0.02f);
             if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.28f, 0.16f);
 
@@ -671,6 +692,7 @@ namespace CROW.Enemy
                         ? (Vector2)frontShield.transform.position
                         : (Vector2)transform.position + new Vector2(FacingDirection * shieldLocalOffsetX, shieldLocalOffsetY);
                     Hitbox.SpawnSparkEffect(piercePos, new Color(1f, 0.28f, 0.15f, 1f), 1.15f, 0.22f);
+                    CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.ShieldBreak, 0.96f, 0.95f, 1.05f, 0.05f, respectSlowMoPitch: false);
                     Debug.Log($"[EnemyShield] {gameObject.name} 과부하로 정면 방패 가드 관통 파괴! 1-Hit Kill.");
                     Die(hitInfo);
                     return;
@@ -691,6 +713,7 @@ namespace CROW.Enemy
                 : (Vector2)transform.position + new Vector2(FacingDirection * shieldLocalOffsetX, shieldLocalOffsetY);
 
             Hitbox.SpawnSparkEffect(clashPos, new Color(1f, 0.92f, 0.2f, 1f), 0.8f, 0.16f);
+            CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.ShieldBlock, 0.94f, 0.94f, 1.06f, 0.04f, respectSlowMoPitch: false);
 
             if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.07f, 0.02f);
             if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.22f, 0.12f);

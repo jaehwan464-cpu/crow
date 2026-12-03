@@ -90,6 +90,7 @@ namespace CROW.Environment
         private GUIStyle hintDescStyle;
         private int cachedScaleKey = -1;
 
+        public TutorialPhase CurrentPhase => phase;
         public KatanaDialogueSession ActiveDialogue => dialogueSession;
 
         private void Awake()
@@ -141,7 +142,7 @@ namespace CROW.Environment
 
         private void BeginIntroWalkPhase()
         {
-            Time.timeScale = 1f;
+            Time.timeScale = KatanaGameLoopUI.IsBlockingGameplayInput ? 0f : 1f;
             phase = TutorialPhase.IntroWalkAndRadio;
             phaseTimer = 0f;
             letterboxRatio = 1f;
@@ -839,7 +840,7 @@ namespace CROW.Environment
                 playerAttack.ForceTutorialSlashToward(slashDir);
             }
 
-            PlaySfx(clipParryClang, 0.95f);
+            CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.CombatDeflect, 0.96f, 0.97f, 1.04f, 0.03f, respectSlowMoPitch: false);
 
             if (trackedBullet != null)
             {
@@ -1305,9 +1306,9 @@ namespace CROW.Environment
             sfxAudio.spatialBlend = 0f;
             sfxAudio.ignoreListenerPause = true;
 
-            clipFreezeBass = BuildSweepClip(340f, 65f, 0.28f, 0.55f);
-            clipParryClang = BuildMetallicClangClip();
-            clipGateUnlock = BuildSweepClip(420f, 960f, 0.22f, 0.45f);
+            clipFreezeBass = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.TimeFreeze) ?? BuildSweepClip(340f, 65f, 0.28f, 0.55f);
+            clipParryClang = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.CombatDeflect) ?? BuildMetallicClangClip();
+            clipGateUnlock = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.VisorReboot) ?? BuildSweepClip(420f, 960f, 0.22f, 0.45f);
         }
 
         private void PlaySfx(AudioClip clip, float volume)

@@ -35,6 +35,7 @@ namespace CROW.Environment
         private EnemyBase activeSpotEnemy;
         private float activeElapsed;
 
+        public static bool IsAnyCommsActive => instance != null && instance.dialogueSession.IsActive;
         public KatanaDialogueSession ActiveDialogue => dialogueSession;
         public EnemyBase ActiveSpotEnemy => activeSpotEnemy;
 

@@ -640,7 +640,6 @@ MonoBehaviour:
   detectRangeFront: 8
   detectRangeBack: 2.5
   attackRange: 1.35
-  cautiousRange: 1.7
   maxGuardCount: 1
   guardPushbackForce: 6.5
   clashGroggyDuration: 0.45

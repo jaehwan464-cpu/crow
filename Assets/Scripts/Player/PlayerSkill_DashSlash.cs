@@ -291,6 +291,7 @@ namespace CROW.Player
             }
 
             IsAiming = true;
+            CROW.Audio.SfxManager.PlayExclusive(CROW.Audio.SfxId.DashSlashCharge, 0.88f, 0.98f, 1.02f, 0.05f, respectSlowMoPitch: false);
             if (dashIndicator != null)
             {
                 dashIndicator.SetVisible(true);
@@ -308,6 +309,7 @@ namespace CROW.Player
         public void CancelAiming()
         {
             isScriptedAimPreview = false;
+            CROW.Audio.SfxManager.Stop(CROW.Audio.SfxId.DashSlashCharge);
             if (!IsAiming) return;
             IsAiming = false;
 
@@ -393,6 +395,7 @@ namespace CROW.Player
             LastExecuteFrame = Time.frameCount;
             CurrentCharges--;
             CancelAiming();
+            CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.DashSlashExecute, 0.98f, 0.96f, 1.04f, 0.04f, respectSlowMoPitch: false);
 
             if (playerAttack != null)
             {

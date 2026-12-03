@@ -76,6 +76,10 @@ namespace CROW.Environment
         [Header("Sectors (Sequential Checkpoints)")]
         [SerializeField] private List<StageSectorDefinition> sectors = new List<StageSectorDefinition>();
 
+        [Header("Out-Of-Bounds Fall Death")]
+        [SerializeField] private bool enableFallDeath = false;
+        [SerializeField] private float fallDeathY = -8.0f;
+
         private int activeSectorIndex = 0;
         private bool stageAllCleared = false;
         private bool bossDefeated = false;
@@ -87,6 +91,7 @@ namespace CROW.Environment
         private string activeBannerText = "";
 
         private PlayerMovement playerMovement;
+        private PlayerHealth playerHealth;
         private Rigidbody2D playerRb;
         private float activeCameraLockMinX;
         private float activeCameraLockMaxX;
@@ -126,6 +131,11 @@ namespace CROW.Environment
                 return;
             }
             instance = this;
+            if (!enableFallDeath && gameObject.scene.name == "02_Slum_Late")
+            {
+                enableFallDeath = true;
+                fallDeathY = -5.5f;
+            }
             EnemyBase.InvalidateSceneNavCaches();
         }
 
@@ -1046,8 +1056,34 @@ namespace CROW.Environment
             ClampSectorEnemiesToBounds();
         }
 
+        private void CheckPlayerFallOutDeath()
+        {
+            if (!enableFallDeath || isTransitioningScene) return;
+
+            if (playerMovement == null)
+            {
+                playerMovement = UnityEngine.Object.FindFirstObjectByType<PlayerMovement>();
+            }
+            if (playerMovement == null) return;
+
+            if (playerHealth == null)
+            {
+                playerHealth = playerMovement.GetComponent<PlayerHealth>();
+            }
+            if (playerHealth == null || playerHealth.IsDead) return;
+
+            if (playerMovement.transform.position.y <= fallDeathY)
+            {
+                playerHealth.TriggerFallDeath();
+            }
+        }
+
         private void Update()
         {
+            if (CROW.UI.KatanaGameLoopUI.IsBlockingGameplayInput)
+            {
+                return;
+            }
             if (stageBannerTimer > 0f)
             {
                 stageBannerTimer -= Time.unscaledDeltaTime;
@@ -1065,6 +1101,7 @@ namespace CROW.Environment
             }
 
             CheckAndTriggerActiveSectorAmbush();
+            CheckPlayerFallOutDeath();
 
 #if UNITY_EDITOR
             bool uiBlocksHotkeys = CROW.UI.KatanaGameLoopUI.IsBlockingGameplayInput ||

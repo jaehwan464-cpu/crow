@@ -457,10 +457,11 @@ namespace CROW.Enemy
             float distSqr = ((Vector2)transform.position - origin).sqrMagnitude;
             if (distSqr <= radius * radius)
             {
+                bool hadActiveTarget = HasActiveTarget;
                 WakeFromWorkIfNeeded();
                 targetMemoryTimer = Mathf.Max(targetMemoryTimer, 4.0f);
                 if (playerTransform != null) lastKnownPlayerPosition = playerTransform.position;
-                if (currentState == EnemyState.Idle || currentState == EnemyState.Patrol)
+                if (!hadActiveTarget && (currentState == EnemyState.Idle || currentState == EnemyState.Patrol))
                 {
                     FaceTowardsPlayer();
                     SetState(EnemyState.Chase);
@@ -2293,10 +2294,15 @@ namespace CROW.Enemy
             if (desiredStairDoor != null && Mathf.Abs(transform.position.x - desiredStairDoor.EntryX) <= 1.15f) return 0f;
             if (currentState == EnemyState.Windup || currentState == EnemyState.Attack || currentState == EnemyState.Groggy) return 0f;
 
-            const float minSpacing = 1.05f;
+            const float minSpacing = 0.78f;
             float myX = transform.position.x;
             float myY = transform.position.y;
             float pushSum = 0f;
+
+            if (HasActiveTarget && GetHorizontalDistanceToPlayer() <= 1.35f)
+            {
+                return 0f;
+            }
 
             for (int i = 0; i < s_ActiveEnemies.Count; i++)
             {
@@ -2311,7 +2317,7 @@ namespace CROW.Enemy
 
                 float dirAway = absDx > 0.02f ? Mathf.Sign(dx) : (GetInstanceID() < other.GetInstanceID() ? -1f : 1f);
                 float strength = (minSpacing - absDx) / minSpacing;
-                pushSum += dirAway * strength * 1.9f;
+                pushSum += dirAway * strength * 1.5f;
             }
 
             if (Mathf.Approximately(pushSum, 0f)) return 0f;
@@ -2321,7 +2327,7 @@ namespace CROW.Enemy
             if (s_HasTowerDoors && myX < 101.0f && (projectedX < GetTowerWestMinX(myY) + 0.3f || projectedX > 84.5f)) return 0f;
             if (!HasGroundAhead(pushDir, 0.35f) || HasWallAhead(pushDir, 0.35f)) return 0f;
 
-            return Mathf.Clamp(pushSum, -1.8f, 1.8f);
+            return Mathf.Clamp(pushSum, -1.4f, 1.4f);
         }
 
         private bool TryMeasureClimbableStepAhead(float dirX, out float stepDy, out float landX)
@@ -2402,13 +2408,20 @@ namespace CROW.Enemy
             }
 
             // 2) 추격 중 전방에 오를 수 있는 지형 단차(벽)나 틈새가 있을 때 반응형 점프
-            if (currentState == EnemyState.Chase && !hasJumpTarget && desiredStair == null)
+            if (currentState == EnemyState.Chase && !hasJumpTarget && desiredStair == null && Mathf.Abs(targetVx) > 0.2f)
             {
-                float dir = Mathf.Abs(targetVx) > 0.2f
-                    ? Mathf.Sign(targetVx)
-                    : (playerTransform != null && Mathf.Abs(playerTransform.position.x - transform.position.x) > 0.25f
-                        ? Mathf.Sign(playerTransform.position.x - transform.position.x)
-                        : 0f);
+                // 이미 같은 높이에서 근접 사거리 내로 접근했다면 공격 전 불필요한 점프 억제
+                if (playerTransform != null)
+                {
+                    float pDx = Mathf.Abs(playerTransform.position.x - transform.position.x);
+                    float pDy = playerTransform.position.y - transform.position.y;
+                    if (pDx <= 1.25f && pDy <= 0.55f && pDy >= -1.25f)
+                    {
+                        return;
+                    }
+                }
+
+                float dir = Mathf.Sign(targetVx);
 
                 if (dir != 0f)
                 {
@@ -2688,7 +2701,14 @@ namespace CROW.Enemy
         protected void SetState(EnemyState newState, bool forceNotify = false)
         {
             if (!forceNotify && currentState == newState) return;
+            EnemyState prevState = currentState;
             currentState = newState;
+            if ((prevState == EnemyState.Idle || prevState == EnemyState.Patrol) &&
+                (newState == EnemyState.Chase || newState == EnemyState.Windup) &&
+                Time.timeSinceLevelLoad > 0.25f)
+            {
+                CROW.Audio.SfxManager.PlayAtWorldPos(CROW.Audio.SfxId.EnemyAlert, transform.position, 20f, 0.72f, 0.96f, 1.05f, 0.65f, respectSlowMoPitch: true);
+            }
             OnStateChanged?.Invoke(currentState);
         }
 
@@ -2828,18 +2848,54 @@ namespace CROW.Enemy
         }
 
         public bool IsMidVerticalTraversal => isClimbingStairs || isUsingStairDoor || (isJumping && hasJumpTarget) || dropThroughTimer > 0f;
-        public bool IsMidAirOrDoorTraversal => isUsingStairDoor || (isJumping && hasJumpTarget) || dropThroughTimer > 0f;
+        public bool IsMidAirOrDoorTraversal => isUsingStairDoor || dropThroughTimer > 0f || (isJumping && hasJumpTarget && !CheckIsGrounded());
 
         /// <summary>
-        /// 현재 지형(평지 또는 계단)에서 근접 공격/밀치기 사거리 안에 플레이어가 도달했는지 판정합니다.
-        /// 계단 위(`isClimbingStairs`)에서도 고저차가 작고 사거리 내이면 즉시 공격할 수 있도록 허용합니다.
+        /// 현재 지형(평지, 계단, 소단차)에서 근접 공격/밀치기 사거리 안에 플레이어가 도달했는지 판정합니다.
+        /// 내비게이션 노드가 다르더라도 고저차가 작고 중간에 고체 벽·바닥 장애물이 없으면 즉시 공격을 허용합니다.
         /// </summary>
         public bool CanAttackOnCurrentSurface(float horizontalDist, float attackRange, float maxVerticalDelta = 1.25f)
         {
             if (IsMidAirOrDoorTraversal) return false;
             if (horizontalDist > attackRange) return false;
-            if (isClimbingStairs) return GetVerticalDistanceToPlayer() <= maxVerticalDelta;
-            return !IsOnDifferentNavigationZone();
+
+            float verticalDelta = GetVerticalDistanceToPlayer();
+            if (isClimbingStairs) return verticalDelta <= maxVerticalDelta;
+            if (!IsOnDifferentNavigationZone()) return true;
+
+            if (verticalDelta > maxVerticalDelta || playerTransform == null) return false;
+
+            Vector2 enemyChest = (Vector2)transform.position + Vector2.up * 0.65f;
+            Vector2 playerChest = (Vector2)playerTransform.position + Vector2.up * 0.65f;
+            return HasClearLineOfFireTo(enemyChest, playerChest, 0.08f);
+        }
+
+        /// <summary>
+        /// 원거리 병종(권총·SMG)의 사격 가능 거리·사선 확보 여부를 공통 판정합니다.
+        /// 초근접 거리에서 총구 오프셋이 플레이어를 지나쳐 사선이 막히는 오판을 방지합니다.
+        /// </summary>
+        protected void EvaluateRangedEngagement(
+            float dirToPlayer,
+            float horizDist,
+            float muzzleForwardOffset,
+            float attackRange,
+            out bool differentFloor,
+            out bool hasClearShot,
+            out bool inShootRange)
+        {
+            FindPlayerIfNeeded();
+            differentFloor = IsOnDifferentNavigationZone();
+
+            Vector2 targetCenter = playerTransform != null
+                ? (Vector2)playerTransform.position + Vector2.up * 0.7f
+                : (Vector2)transform.position + new Vector2(dirToPlayer * 5f, 0.7f);
+
+            float aimOriginX = horizDist <= muzzleForwardOffset + 0.25f ? 0f : dirToPlayer * muzzleForwardOffset;
+            Vector2 aimOrigin = (Vector2)transform.position + new Vector2(aimOriginX, 0.75f);
+
+            hasClearShot = HasClearLineOfFireTo(aimOrigin, targetCenter, 0.08f);
+            float dist2D = playerTransform != null ? Vector2.Distance(aimOrigin, targetCenter) : horizDist;
+            inShootRange = differentFloor ? (dist2D <= attackRange + 1.8f) : (horizDist <= attackRange);
         }
 
         /// <summary>

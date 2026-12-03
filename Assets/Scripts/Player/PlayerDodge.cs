@@ -570,6 +570,8 @@ namespace CROW.Player
 
             rb.linearVelocity = new Vector2(dodgeDir * dashSpeed, dashVy);
 
+            CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.DodgeDash, 0.84f, 0.95f, 1.06f, 0.05f, respectSlowMoPitch: false);
+
 
 
             // 3. 무적 프레임(Hurtbox 비활성화) 활성화 (몸체 관통은 상시 적용됨)

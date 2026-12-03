@@ -101,6 +101,19 @@ namespace CROW.Environment
                     var e = lowerEnemies[i];
                     if (e != null && e.gameObject.activeInHierarchy && !e.IsDead)
                     {
+                        if (e.transform.position.y <= -5.5f)
+                        {
+                            e.TakeDamage(new CROW.Combat.HitInfo
+                            {
+                                Attacker = CROW.Combat.OwnerType.Player,
+                                AttackType = CROW.Combat.AttackType.Melee,
+                                HitDirection = Vector2.down,
+                                KnockbackForce = 0f,
+                                HitPoint = e.transform.position,
+                                IgnoresGuard = true
+                            });
+                            continue;
+                        }
                         allDead = false;
                         break;
                     }

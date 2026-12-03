@@ -258,6 +258,7 @@ namespace CROW.Combat
 
                     bool overloaded = IsOwnerOverloaded();
                     proj.Deflect(reflectedDir, overloaded);
+                    CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.CombatDeflect, 0.96f, 0.95f, 1.07f, 0.03f, respectSlowMoPitch: false);
                     Color sparkColor = overloaded
                         ? Color.Lerp(GetOwnerAccentColor(new Color(0.2f, 1f, 1f, 1f)), Color.white, 0.3f)
                         : new Color(0.2f, 1f, 1f, 1f);
@@ -308,6 +309,7 @@ namespace CROW.Combat
             otherHitbox.CancelAttack();
 
             SpawnSparkEffect(clashPoint, new Color(1f, 0.92f, 0.2f, 1f), 0.75f);
+            CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.CombatClash, 0.98f, 0.94f, 1.05f, 0.04f, respectSlowMoPitch: false);
 
             if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.08f, 0.02f);
             if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.3f, 0.14f);

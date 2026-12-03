@@ -63,7 +63,15 @@ namespace CROW.UI
         private string pendingTargetScene;
 
         private readonly Rect[] pauseItemRects = new Rect[4];
-        private bool suppressGameplayClickThisFrame;
+        private int suppressGameplayClickFrames;
+        private bool evaluatedInitialScene;
+        private static bool pendingWarpToEndingOnLoad;
+
+        private bool isMissionIntroActive;
+        private float missionIntroTimer;
+        private string missionCodeTag = string.Empty;
+        private string missionStageTitle = string.Empty;
+        private string missionObjectiveText = string.Empty;
 
         private Texture2D whiteTex;
         private Texture2D scanlineTex;
@@ -81,13 +89,16 @@ namespace CROW.UI
         private GUIStyle pauseItemHoverStyle;
         private GUIStyle shutdownHeaderStyle;
         private GUIStyle shutdownSubStyle;
+        private GUIStyle briefingTitleStyle;
+        private GUIStyle briefingObjectiveStyle;
         private int cachedStyleScale = -1;
 
         public static bool IsPaused => Instance != null && Instance.isPaused;
         public static bool IsDeathRewindActive => Instance != null && Instance.deathPhase != DeathSequencePhase.None;
         public static bool IsTransitioning => Instance != null && Instance.transitionPhase != TransitionPhase.None;
-        public static bool IsBlockingGameplayInput => IsPaused || IsDeathRewindActive || IsTransitioning;
-        public static bool SuppressGameplayClickThisFrame => Instance != null && Instance.suppressGameplayClickThisFrame;
+        public static bool IsMissionIntroActive => Instance != null && Instance.isMissionIntroActive;
+        public static bool IsBlockingGameplayInput => IsPaused || IsDeathRewindActive || IsTransitioning || IsMissionIntroActive;
+        public static bool SuppressGameplayClickThisFrame => Instance != null && Instance.suppressGameplayClickFrames > 0;
         public int StageDeathCount => stageDeathCount;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -139,10 +150,22 @@ namespace CROW.UI
             }
         }
 
+        private void Start()
+        {
+            if (!evaluatedInitialScene)
+            {
+                evaluatedInitialScene = true;
+                TryStartMissionIntroForScene(SceneManager.GetActiveScene().name);
+            }
+        }
+
         private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
         {
+            evaluatedInitialScene = true;
             isPaused = false;
             showingOptions = false;
+            isMissionIntroActive = false;
+            missionIntroTimer = 0f;
             deathPhase = DeathSequencePhase.None;
             deathTimer = 0f;
             pendingResetCallback = null;
@@ -162,6 +185,113 @@ namespace CROW.UI
                 transitionPhase = TransitionPhase.FadingIn;
                 transitionProgress = 0f;
             }
+
+            if (pendingWarpToEndingOnLoad && scene.name == "05_Boss_Prototype")
+            {
+                pendingWarpToEndingOnLoad = false;
+                isMissionIntroActive = false;
+                StartCoroutine(ExecutePendingEndingWarpRoutine());
+                return;
+            }
+
+            TryStartMissionIntroForScene(scene.name);
+        }
+
+        private IEnumerator ExecutePendingEndingWarpRoutine()
+        {
+            yield return null;
+            if (BossRoomEncounterController.Instance != null)
+            {
+                BossRoomEncounterController.Instance.ForceCompleteForDebugWarp();
+            }
+            if (FactoryOwnerEndingController.Instance != null)
+            {
+                FactoryOwnerEndingController.Instance.ForceJumpToEndingConfrontation();
+            }
+        }
+
+        public static void TriggerWarpToEndingScene()
+        {
+            if (Instance == null) return;
+            Instance.isPaused = false;
+            Instance.showingOptions = false;
+            Instance.isMissionIntroActive = false;
+            Instance.suppressGameplayClickFrames = 2;
+            Time.timeScale = 1f;
+
+            string activeName = SceneManager.GetActiveScene().name;
+            if (activeName == "05_Boss_Prototype" && FactoryOwnerEndingController.Instance != null)
+            {
+                if (BossRoomEncounterController.Instance != null)
+                {
+                    BossRoomEncounterController.Instance.ForceCompleteForDebugWarp();
+                }
+                FactoryOwnerEndingController.Instance.ForceJumpToEndingConfrontation();
+                return;
+            }
+
+            Instance.transitionPhase = TransitionPhase.None;
+            Instance.transitionProgress = 0f;
+            Instance.pendingTargetScene = null;
+            pendingWarpToEndingOnLoad = true;
+            Instance.ExecuteImmediateSceneLoad("05_Boss_Prototype");
+        }
+
+        private void TryStartMissionIntroForScene(string sceneName)
+        {
+            if (!TryGetMissionBriefing(sceneName, out missionCodeTag, out missionStageTitle, out missionObjectiveText))
+            {
+                isMissionIntroActive = false;
+                return;
+            }
+
+            isMissionIntroActive = true;
+            missionIntroTimer = 0f;
+            Time.timeScale = 0f;
+            SetPlayerInputBlocked(true);
+            ReleaseCursorForUi();
+        }
+
+        private static bool TryGetMissionBriefing(string sceneName, out string codeTag, out string title, out string objective)
+        {
+            switch (sceneName)
+            {
+                case "00_Tutorial_Gate":
+                    codeTag = "PROLOGUE  //  SLUM CHECKPOINT";
+                    title = "슬럼 검문소";
+                    objective = "검문소를 돌파하고 슬럼 외곽으로 진입하라";
+                    return true;
+                case "01_Slum_Early":
+                    codeTag = "STAGE 01  //  SLUM OUTSKIRTS";
+                    title = "슬럼 외곽";
+                    objective = "외곽 경비 병력을 모두 처치하고 전진하라";
+                    return true;
+                case "02_Slum_Late":
+                    codeTag = "STAGE 02  //  DEEP SLUM";
+                    title = "슬럼 심부";
+                    objective = "공장 진입로를 봉쇄한 카르텔 병력을 전멸시켜라";
+                    return true;
+                case "03_Factory_Lower":
+                    codeTag = "STAGE 03  //  FACTORY LOWER";
+                    title = "공장 하층";
+                    objective = "군수 조립 라인을 돌파하고 상층 리프트를 확보하라";
+                    return true;
+                case "04_Factory_Upper":
+                    codeTag = "STAGE 04  //  FACTORY UPPER";
+                    title = "공장 상층";
+                    objective = "상층 경비망을 뚫고 격납고 사령실로 진입하라";
+                    return true;
+                case "05_Boss_Prototype":
+                    codeTag = "STAGE 05  //  VIP HANGAR";
+                    title = "격납고 보스";
+                    objective = "시제품 병기를 파괴하고 공장주를 처단하라";
+                    return true;
+                default:
+                    codeTag = string.Empty;
+                    title = string.Empty;
+                    objective = string.Empty;
+                    return false;
+            }
         }
 
         private bool IsGameplayScene()
@@ -180,14 +310,67 @@ namespace CROW.UI
         {
             float dt = Time.unscaledDeltaTime;
 
-            if (IsGameplayScene() && !isPaused && deathPhase == DeathSequencePhase.None)
+#if UNITY_EDITOR
+            if (Keyboard.current != null && Keyboard.current.f7Key.wasPressedThisFrame &&
+                !isPaused && deathPhase == DeathSequencePhase.None && transitionPhase == TransitionPhase.None)
+            {
+                TriggerWarpToEndingScene();
+                return;
+            }
+#endif
+
+            if (IsGameplayScene() && !isPaused && !isMissionIntroActive && deathPhase == DeathSequencePhase.None)
             {
                 stageElapsedTimer += dt;
             }
 
             UpdateTransition(dt);
+            UpdateMissionIntro(dt);
             UpdateDeathSequence(dt);
             UpdatePauseInput(dt);
+        }
+
+        private void LateUpdate()
+        {
+            if (suppressGameplayClickFrames > 0)
+            {
+                suppressGameplayClickFrames--;
+            }
+        }
+
+        private void UpdateMissionIntro(float dt)
+        {
+            if (!isMissionIntroActive) return;
+
+            if (Time.timeScale > 0.0001f)
+            {
+                Time.timeScale = 0f;
+            }
+            SetPlayerInputBlocked(true);
+
+            if (transitionPhase != TransitionPhase.None) return;
+
+            missionIntroTimer += dt;
+            if (missionIntroTimer >= 0.14f && WasLeftMousePressed())
+            {
+                DismissMissionIntro();
+            }
+        }
+
+        private void DismissMissionIntro()
+        {
+            isMissionIntroActive = false;
+            missionIntroTimer = 0f;
+            suppressGameplayClickFrames = 2;
+            Time.timeScale = 1f;
+            if (!IsEndingScreenBlockingPause() &&
+                !CROW.Environment.TutorialGateController.IsInCinematicCutscene &&
+                !CROW.Boss.BossRoomEncounterController.IsPreBossRadioCutscene)
+            {
+                SetPlayerInputBlocked(false);
+            }
+            SyncCursorLockForGameplay();
+            PlayUiSfx(clipConfirm, 0.82f);
         }
 
         private void UpdateTransition(float dt)
@@ -271,12 +454,7 @@ namespace CROW.UI
 
         private void UpdatePauseInput(float dt)
         {
-            if (suppressGameplayClickThisFrame)
-            {
-                suppressGameplayClickThisFrame = false;
-            }
-
-            if (!IsGameplayScene() || transitionPhase != TransitionPhase.None || deathPhase != DeathSequencePhase.None)
+            if (!IsGameplayScene() || transitionPhase != TransitionPhase.None || deathPhase != DeathSequencePhase.None || isMissionIntroActive)
             {
                 return;
             }
@@ -415,7 +593,7 @@ namespace CROW.UI
                 {
                     SetPlayerInputBlocked(false);
                 }
-                suppressGameplayClickThisFrame = true;
+                suppressGameplayClickFrames = 2;
                 SyncCursorLockForGameplay();
                 PlayUiSfx(clipPause, 0.6f);
             }
@@ -526,6 +704,11 @@ namespace CROW.UI
             float s = Mathf.Clamp(sh / 1080f, 0.72f, 1.35f);
             EnsureStyles(s);
 
+            if (isMissionIntroActive)
+            {
+                DrawMissionIntroOverlay(sw, sh, s);
+            }
+
             if (deathPhase != DeathSequencePhase.None)
             {
                 DrawDeathShutdownOverlay(sw, sh, s);
@@ -540,6 +723,93 @@ namespace CROW.UI
             {
                 DrawSceneTransitionCurtain(sw, sh, s);
             }
+        }
+
+        private void DrawMissionIntroOverlay(float sw, float sh, float s)
+        {
+            Color prev = GUI.color;
+            float t = Time.unscaledTime;
+            float enterEase = 1f - Mathf.Pow(1f - Mathf.Clamp01(missionIntroTimer / 0.28f), 3f);
+
+            // Semi-transparent noir backdrop so player can glimpse starting silhouette behind briefing
+            GUI.color = new Color(0.015f, 0.02f, 0.04f, 0.68f * enterEase);
+            GUI.DrawTexture(new Rect(0f, 0f, sw, sh), whiteTex);
+
+            if (GameSettingsManager.ScanlinesEnabled && scanlineTex != null)
+            {
+                GUI.color = new Color(1f, 1f, 1f, 0.22f * enterEase);
+                GUI.DrawTextureWithTexCoords(new Rect(0f, 0f, sw, sh), scanlineTex, new Rect(0f, 0f, 1f, sh / 4f));
+            }
+
+            // Cinema top/bottom edge bars
+            float barH = Mathf.Round(34f * s);
+            GUI.color = new Color(0.01f, 0.015f, 0.03f, 0.94f * enterEase);
+            GUI.DrawTexture(new Rect(0f, 0f, sw, barH), whiteTex);
+            GUI.DrawTexture(new Rect(0f, sh - barH, sw, barH), whiteTex);
+            GUI.color = new Color(0.18f, 0.94f, 1f, 0.55f * enterEase);
+            GUI.DrawTexture(new Rect(0f, barH, sw, 1.5f), whiteTex);
+            GUI.color = new Color(0.96f, 0.16f, 0.34f, 0.55f * enterEase);
+            GUI.DrawTexture(new Rect(0f, sh - barH - 1.5f, sw, 1.5f), whiteTex);
+
+            // Center tactical Mission Briefing plate
+            float cardW = Mathf.Min(sw - 64f * s, Mathf.Round(740f * s));
+            float cardH = Mathf.Round(256f * s);
+            float slideY = (1f - enterEase) * 20f * s;
+            Rect cardRect = new Rect(Mathf.Round((sw - cardW) * 0.5f), Mathf.Round((sh - cardH) * 0.5f + slideY), cardW, cardH);
+
+            CrowHudFontsAndArt.DrawTacticalBevelPlate(
+                cardRect,
+                Mathf.Round(12f * s),
+                new Color(0.025f, 0.032f, 0.06f, 0.94f * enterEase),
+                new Color(0.18f, 0.94f, 1f, 0.60f * enterEase),
+                new Color(0.96f, 0.16f, 0.34f, 0.96f * enterEase),
+                flushTopEdge: false);
+
+            // Micro header tag: MISSION BRIEFING // STAGE TAG
+            int prevOsdSize = osdStyle.fontSize;
+            TextAnchor prevOsdAlign = osdStyle.alignment;
+            osdStyle.fontSize = Mathf.Max(11, Mathf.RoundToInt(13f * s));
+            osdStyle.alignment = TextAnchor.MiddleCenter;
+            GUI.color = new Color(0.24f, 0.96f, 1f, 0.92f * enterEase);
+            GUI.Label(new Rect(cardRect.x + 24f * s, cardRect.y + 18f * s, cardRect.width - 48f * s, 26f * s),
+                $"MISSION BRIEFING  //  {missionCodeTag}", osdStyle);
+
+            // Stage title with subtle Katana ZERO cyan/crimson edge
+            Rect titleRect = new Rect(cardRect.x + 24f * s, cardRect.y + 48f * s, cardRect.width - 48f * s, 46f * s);
+            briefingTitleStyle.normal.textColor = new Color(0.18f, 0.92f, 1f, 0.42f * enterEase);
+            GUI.Label(new Rect(titleRect.x - 2f * s, titleRect.y, titleRect.width, titleRect.height), missionStageTitle, briefingTitleStyle);
+            briefingTitleStyle.normal.textColor = new Color(1.0f, 0.16f, 0.34f, 0.42f * enterEase);
+            GUI.Label(new Rect(titleRect.x + 2f * s, titleRect.y, titleRect.width, titleRect.height), missionStageTitle, briefingTitleStyle);
+            briefingTitleStyle.normal.textColor = new Color(0.98f, 0.99f, 1f, enterEase);
+            GUI.Label(titleRect, missionStageTitle, briefingTitleStyle);
+
+            // Accent divider
+            float divW = cardRect.width - 96f * s;
+            float divX = cardRect.x + 48f * s;
+            float divY = cardRect.y + 104f * s;
+            GUI.color = new Color(0.96f, 0.16f, 0.34f, 0.65f * enterEase);
+            GUI.DrawTexture(new Rect(divX, divY, divW * 0.35f, 2f), whiteTex);
+            GUI.color = new Color(0.18f, 0.94f, 1f, 0.55f * enterEase);
+            GUI.DrawTexture(new Rect(divX + divW * 0.35f, divY, divW * 0.65f, 2f), whiteTex);
+
+            // Target objective label & main text
+            GUI.color = new Color(1.0f, 0.28f, 0.38f, 0.95f * enterEase);
+            GUI.Label(new Rect(cardRect.x + 24f * s, cardRect.y + 116f * s, cardRect.width - 48f * s, 24f * s),
+                "▶  TARGET OBJECTIVE", osdStyle);
+
+            Rect objRect = new Rect(cardRect.x + 28f * s, cardRect.y + 144f * s, cardRect.width - 56f * s, 48f * s);
+            CrowHudFontsAndArt.DrawShadowedText(objRect, missionObjectiveText, briefingObjectiveStyle, new Color(0.96f, 0.98f, 1f, enterEase));
+
+            // Bottom pulsing click-to-start callout
+            float pulse = 0.64f + 0.36f * Mathf.Sin(t * 6.5f);
+            osdStyle.fontSize = Mathf.Max(13, Mathf.RoundToInt(16f * s));
+            GUI.color = new Color(0.95f, 0.88f, 0.42f, pulse * enterEase);
+            GUI.Label(new Rect(cardRect.x + 24f * s, cardRect.yMax - 46f * s, cardRect.width - 48f * s, 30f * s),
+                "▸  [ 클릭 ]  임무 시작  ◂", osdStyle);
+
+            osdStyle.alignment = prevOsdAlign;
+            osdStyle.fontSize = prevOsdSize;
+            GUI.color = prev;
         }
 
         private void DrawPauseOverlay(float sw, float sh, float s)
@@ -869,12 +1139,12 @@ namespace CROW.UI
             uiAudio.playOnAwake = false;
             uiAudio.spatialBlend = 0f;
 
-            clipTick = BuildTone("LoopTick", 880f, 1120f, 0.032f, 0.16f, 0.08f);
-            clipConfirm = BuildTone("LoopConfirm", 540f, 900f, 0.075f, 0.25f, 0.12f);
-            clipPause = BuildTone("LoopPause", 360f, 520f, 0.09f, 0.26f, 0.15f);
-            clipPowerDown = BuildTone("CorePowerDown", 640f, 58f, 0.45f, 0.36f, 0.32f);
-            clipRebootChime = BuildTone("VisorReboot", 320f, 1080f, 0.22f, 0.30f, 0.14f);
-            clipSlashWipe = BuildTone("LoopSlashWipe", 1250f, 320f, 0.20f, 0.32f, 0.50f);
+            clipTick = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.UiClick) ?? BuildTone("LoopTick", 880f, 1120f, 0.032f, 0.16f, 0.08f);
+            clipConfirm = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.UiClick) ?? BuildTone("LoopConfirm", 540f, 900f, 0.075f, 0.25f, 0.12f);
+            clipPause = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.UiClick) ?? BuildTone("LoopPause", 360f, 520f, 0.09f, 0.26f, 0.15f);
+            clipPowerDown = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.CorePowerDown) ?? BuildTone("CorePowerDown", 640f, 58f, 0.45f, 0.36f, 0.32f);
+            clipRebootChime = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.VisorReboot) ?? BuildTone("VisorReboot", 320f, 1080f, 0.22f, 0.30f, 0.14f);
+            clipSlashWipe = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.KatanaSlash1) ?? BuildTone("LoopSlashWipe", 1250f, 320f, 0.20f, 0.32f, 0.50f);
         }
 
         private void PlayUiSfx(AudioClip clip, float baseVol)
@@ -961,6 +1231,23 @@ namespace CROW.UI
                 fontSize = Mathf.RoundToInt(15f * s),
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter
+            };
+
+            briefingTitleStyle = new GUIStyle(GUI.skin.label)
+            {
+                font = CrowHudFontsAndArt.GetDisplayFont(Mathf.Max(22, Mathf.RoundToInt(30f * s))),
+                fontSize = Mathf.Max(22, Mathf.RoundToInt(30f * s)),
+                fontStyle = FontStyle.Normal,
+                alignment = TextAnchor.MiddleCenter
+            };
+
+            briefingObjectiveStyle = new GUIStyle(GUI.skin.label)
+            {
+                font = CrowHudFontsAndArt.GetDisplayFont(Mathf.Max(16, Mathf.RoundToInt(21f * s))),
+                fontSize = Mathf.Max(16, Mathf.RoundToInt(21f * s)),
+                fontStyle = FontStyle.Normal,
+                alignment = TextAnchor.MiddleCenter,
+                wordWrap = true
             };
         }
     }

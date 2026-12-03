@@ -116,6 +116,7 @@ namespace CROW.Environment
 
             if (Application.isPlaying)
             {
+                CROW.Audio.SfxManager.PlayAtWorldPos(CROW.Audio.SfxId.HydraulicSlam, transform.position, 18f, 0.92f, 0.93f, 1.04f, 0.08f, respectSlowMoPitch: true);
                 Hitbox.SpawnSparkEffect((Vector2)transform.position + new Vector2(-0.65f, 0.78f), new Color(1.0f, 0.65f, 0.22f, 1f), 0.72f, 0.18f);
                 Hitbox.SpawnSparkEffect((Vector2)transform.position + new Vector2(0.65f, 0.78f), new Color(1.0f, 0.65f, 0.22f, 1f), 0.72f, 0.18f);
                 if (CameraFollow.Instance != null && Camera.main != null)

@@ -1256,12 +1256,12 @@ namespace CROW.UI
             sfxSource.playOnAwake = false;
             sfxSource.spatialBlend = 0f;
 
-            clipHoverTick = BuildTone("TitleHover", 920f, 1180f, 0.035f, 0.16f, 0.1f);
-            clipClickConfirm = BuildTone("TitleConfirm", 540f, 880f, 0.08f, 0.28f, 0.15f);
-            clipDeskThud = BuildTone("DeskThud", 140f, 45f, 0.14f, 0.45f, 0.55f);
-            clipPaperFlip = BuildTone("PaperFlip", 420f, 200f, 0.42f, 0.28f, 0.85f);
-            clipStampSlam = BuildTone("StampSlam", 180f, 52f, 0.16f, 0.52f, 0.65f);
-            clipSlashDraw = BuildTone("SlashDraw", 1450f, 340f, 0.22f, 0.48f, 0.6f);
+            clipHoverTick = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.UiClick) ?? BuildTone("TitleHover", 920f, 1180f, 0.035f, 0.16f, 0.1f);
+            clipClickConfirm = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.UiClick) ?? BuildTone("TitleConfirm", 540f, 880f, 0.08f, 0.28f, 0.15f);
+            clipDeskThud = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.UiDeskThud) ?? BuildTone("DeskThud", 140f, 45f, 0.14f, 0.45f, 0.55f);
+            clipPaperFlip = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.UiPaperFlip) ?? BuildTone("PaperFlip", 420f, 200f, 0.42f, 0.28f, 0.85f);
+            clipStampSlam = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.UiStampSlam) ?? BuildTone("StampSlam", 180f, 52f, 0.16f, 0.52f, 0.65f);
+            clipSlashDraw = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.KatanaSlash1) ?? BuildTone("SlashDraw", 1450f, 340f, 0.22f, 0.48f, 0.6f);
         }
 
         private void PlaySfx(AudioClip clip, float volume)
