@@ -243,18 +243,27 @@ namespace CROW.Player
                 bool rightMousePressed = Mouse.current != null ? Mouse.current.rightButton.isPressed : Input.GetMouseButton(1);
                 if (rightMousePressed && dashSkill.CurrentCharges > 0) return;
             }
-            if (playerDodge != null && playerDodge.IsDodging) return;
+            if (playerMovement == null) playerMovement = GetComponent<PlayerMovement>();
+            if (playerDodge == null) playerDodge = GetComponent<PlayerDodge>();
+            if (playerHealth == null) playerHealth = GetComponent<PlayerHealth>();
+            if (knockbackReceiver == null) knockbackReceiver = GetComponent<KnockbackReceiver>();
+            if (dashSkill == null) dashSkill = GetComponent<PlayerSkill_DashSlash>();
             if (playerMovement != null && (playerMovement.IsStaggered || playerMovement.IsStunned || !playerMovement.CanMove)) return;
             if (knockbackReceiver != null && knockbackReceiver.IsKnockedBack) return;
-
-            if (playerMovement != null && playerMovement.IsWallSliding)
-            {
-                playerMovement.DetachFromWall(0.25f);
-            }
 
             if (Time.time < lastAttackTime + attackCooldown || isAttacking)
             {
                 return;
+            }
+
+            if (playerDodge != null && playerDodge.IsDodging)
+            {
+                playerDodge.CancelDodge();
+            }
+
+            if (playerMovement != null && playerMovement.IsWallSliding)
+            {
+                playerMovement.DetachFromWall(0.25f);
             }
 
             activeAttackRoutine = StartCoroutine(ExecuteAttackRoutine());

@@ -72,6 +72,7 @@ namespace CROW.UI
         private string missionCodeTag = string.Empty;
         private string missionStageTitle = string.Empty;
         private string missionObjectiveText = string.Empty;
+        private string lastBriefedChapterScene = string.Empty;
 
         private Texture2D whiteTex;
         private Texture2D scanlineTex;
@@ -99,6 +100,7 @@ namespace CROW.UI
         public static bool IsMissionIntroActive => Instance != null && Instance.isMissionIntroActive;
         public static bool IsBlockingGameplayInput => IsPaused || IsDeathRewindActive || IsTransitioning || IsMissionIntroActive;
         public static bool SuppressGameplayClickThisFrame => Instance != null && Instance.suppressGameplayClickFrames > 0;
+        public float StageElapsedTimer => stageElapsedTimer;
         public int StageDeathCount => stageDeathCount;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -179,6 +181,10 @@ namespace CROW.UI
             {
                 GameProgressManager.RecordStageEntered(scene.name);
             }
+            else
+            {
+                lastBriefedChapterScene = string.Empty;
+            }
 
             if (transitionPhase == TransitionPhase.FadingOut)
             {
@@ -239,12 +245,21 @@ namespace CROW.UI
 
         private void TryStartMissionIntroForScene(string sceneName)
         {
-            if (!TryGetMissionBriefing(sceneName, out missionCodeTag, out missionStageTitle, out missionObjectiveText))
+            if (string.Equals(lastBriefedChapterScene, sceneName, StringComparison.Ordinal) ||
+                !TryGetMissionBriefing(sceneName, out missionCodeTag, out missionStageTitle, out missionObjectiveText))
             {
                 isMissionIntroActive = false;
+                if (IsGameplayScene() &&
+                    !CROW.Environment.TutorialGateController.IsInCinematicCutscene &&
+                    !CROW.Boss.BossRoomEncounterController.IsPreBossRadioCutscene)
+                {
+                    SetPlayerInputBlocked(false);
+                    SyncCursorLockForGameplay();
+                }
                 return;
             }
 
+            lastBriefedChapterScene = sceneName;
             isMissionIntroActive = true;
             missionIntroTimer = 0f;
             Time.timeScale = 0f;
@@ -258,32 +273,22 @@ namespace CROW.UI
             {
                 case "00_Tutorial_Gate":
                     codeTag = "PROLOGUE  //  SLUM CHECKPOINT";
-                    title = "슬럼 검문소";
+                    title = "프롤로그 : 슬럼 검문소";
                     objective = "검문소를 돌파하고 슬럼 외곽으로 진입하라";
                     return true;
                 case "01_Slum_Early":
-                    codeTag = "STAGE 01  //  SLUM OUTSKIRTS";
-                    title = "슬럼 외곽";
-                    objective = "외곽 경비 병력을 모두 처치하고 전진하라";
-                    return true;
-                case "02_Slum_Late":
-                    codeTag = "STAGE 02  //  DEEP SLUM";
-                    title = "슬럼 심부";
-                    objective = "공장 진입로를 봉쇄한 카르텔 병력을 전멸시켜라";
+                    codeTag = "CHAPTER 01  //  SLUM DISTRICT";
+                    title = "챕터 1 : 슬럼 구역";
+                    objective = "카르텔 경비망을 돌파해 군수공장 진입로를 확보하라";
                     return true;
                 case "03_Factory_Lower":
-                    codeTag = "STAGE 03  //  FACTORY LOWER";
-                    title = "공장 하층";
-                    objective = "군수 조립 라인을 돌파하고 상층 리프트를 확보하라";
-                    return true;
-                case "04_Factory_Upper":
-                    codeTag = "STAGE 04  //  FACTORY UPPER";
-                    title = "공장 상층";
-                    objective = "상층 경비망을 뚫고 격납고 사령실로 진입하라";
+                    codeTag = "CHAPTER 02  //  MUNITIONS FACTORY";
+                    title = "챕터 2 : 제4 군수공장";
+                    objective = "군수공장 경비 라인을 돌파해 최상층 격납고로 진입하라";
                     return true;
                 case "05_Boss_Prototype":
-                    codeTag = "STAGE 05  //  VIP HANGAR";
-                    title = "격납고 보스";
+                    codeTag = "FINAL CHAPTER  //  VIP HANGAR";
+                    title = "최종 장 : 격납고 보스";
                     objective = "시제품 병기를 파괴하고 공장주를 처단하라";
                     return true;
                 default:

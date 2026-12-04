@@ -71,12 +71,13 @@ namespace CROW.UI
         private float fadeAlpha = 1f;
         private string pendingTargetScene;
         private bool showStageSelect;
+        private bool showSpeedrunNotice;
         private bool showControls;
         private bool showOptions;
         private int hoveredMenuId = -1;
         private int selectedMenuIndex = 0;
         private bool wasHoveringTarget;
-        private readonly Rect[] menuItemRects = new Rect[6];
+        private readonly Rect[] menuItemRects = new Rect[7];
         private Rect[] stageItemRects = Array.Empty<Rect>();
         private Rect resetProgressRect;
         private float resetConfirmTimer;
@@ -215,6 +216,7 @@ namespace CROW.UI
                     {
                         if (showOptions) GameSettingsManager.Save();
                         showStageSelect = false;
+                        showSpeedrunNotice = false;
                         showControls = false;
                         showOptions = false;
                     }
@@ -309,10 +311,10 @@ namespace CROW.UI
         private void HandleTitleMenuInput(bool spaceOrEnter, bool leftClick)
         {
             bool hasContinue = GameProgressManager.HasSaveData;
-            int menuCount = hasContinue ? 6 : 5;
+            int menuCount = hasContinue ? 7 : 6;
             selectedMenuIndex = Mathf.Clamp(selectedMenuIndex, 0, menuCount - 1);
 
-            if (Keyboard.current != null && !showStageSelect && !showControls && !showOptions)
+            if (Keyboard.current != null && !showStageSelect && !showSpeedrunNotice && !showControls && !showOptions)
             {
                 if (Keyboard.current.downArrowKey.wasPressedThisFrame || Keyboard.current.sKey.wasPressedThisFrame)
                 {
@@ -380,9 +382,15 @@ namespace CROW.UI
             }
 
             int activated = clickedMain;
-            if (activated < 0 && spaceOrEnter && !showStageSelect && !showControls && !showOptions)
+            if (activated < 0 && spaceOrEnter && !showStageSelect && !showSpeedrunNotice && !showControls && !showOptions)
             {
                 activated = selectedMenuIndex;
+            }
+            if (activated < 0 && showSpeedrunNotice && spaceOrEnter)
+            {
+                showSpeedrunNotice = false;
+                PlaySfx(clipHoverTick, 0.55f);
+                return;
             }
             if (activated < 0) return;
 
@@ -391,6 +399,7 @@ namespace CROW.UI
             {
                 case 0:
                     showStageSelect = false;
+                    showSpeedrunNotice = false;
                     showControls = false;
                     showOptions = false;
                     JumpToStage(GameProgressManager.ContinueScene);
@@ -399,25 +408,35 @@ namespace CROW.UI
                     BeginNewGameBriefing();
                     break;
                 case 2:
-                    PlaySfx(clipClickConfirm, 0.7f);
-                    showStageSelect = !showStageSelect;
-                    resetConfirmTimer = 0f;
+                    PlaySfx(clipClickConfirm, GameProgressManager.IsSpeedrunUnlocked ? 0.78f : 0.45f);
+                    showSpeedrunNotice = !showSpeedrunNotice;
+                    showStageSelect = false;
                     showControls = false;
                     showOptions = false;
                     break;
                 case 3:
                     PlaySfx(clipClickConfirm, 0.7f);
-                    showControls = !showControls;
-                    showStageSelect = false;
+                    showStageSelect = !showStageSelect;
+                    showSpeedrunNotice = false;
+                    resetConfirmTimer = 0f;
+                    showControls = false;
                     showOptions = false;
                     break;
                 case 4:
                     PlaySfx(clipClickConfirm, 0.7f);
-                    showOptions = !showOptions;
+                    showControls = !showControls;
                     showStageSelect = false;
-                    showControls = false;
+                    showSpeedrunNotice = false;
+                    showOptions = false;
                     break;
                 case 5:
+                    PlaySfx(clipClickConfirm, 0.7f);
+                    showOptions = !showOptions;
+                    showStageSelect = false;
+                    showSpeedrunNotice = false;
+                    showControls = false;
+                    break;
+                case 6:
                     PlaySfx(clipClickConfirm, 0.7f);
                     QuitGame();
                     break;
@@ -437,6 +456,7 @@ namespace CROW.UI
             if (currentState != ScreenState.TitleMenu) return;
             pendingTargetScene = firstStageSceneName;
             showStageSelect = false;
+            showSpeedrunNotice = false;
             showControls = false;
             showOptions = false;
             PlaySfx(clipClickConfirm, 0.8f);
@@ -460,6 +480,10 @@ namespace CROW.UI
 
         private void LoadPendingStage()
         {
+            if (currentState == ScreenState.DossierConfirmed)
+            {
+                GameProgressManager.ResetCurrentRunStats();
+            }
             string target = string.IsNullOrEmpty(pendingTargetScene) ? firstStageSceneName : pendingTargetScene;
             Cursor.visible = true;
             if (KatanaGameLoopUI.Instance != null)
@@ -542,20 +566,20 @@ namespace CROW.UI
 
             // Clean glowing neon menu rows directly over night skyline
             bool hasContinue = GameProgressManager.HasSaveData;
-            int menuCount = hasContinue ? 6 : 5;
+            int menuCount = hasContinue ? 7 : 6;
             for (int i = 0; i < menuItemRects.Length; i++) menuItemRects[i] = Rect.zero;
             resetProgressRect = Rect.zero;
 
             float btnX = logoX + 16f * s;
-            float btnY = subY + (hasContinue ? 44f : 62f) * s;
-            float btnW = 360f * s;
-            float btnH = (hasContinue ? 43f : 48f) * s;
-            float gap = (hasContinue ? 7f : 10f) * s;
+            float btnY = subY + (hasContinue ? 36f : 50f) * s;
+            float btnW = 380f * s;
+            float btnH = (hasContinue ? 39f : 43f) * s;
+            float gap = (hasContinue ? 6f : 8f) * s;
 
             int newHover = -1;
             Vector2 guiMouse = GetGuiMousePos();
 
-            void DrawNeonItem(int id, string label, float yOffset, string subBadge = null)
+            void DrawNeonItem(int id, string label, float yOffset, string subBadge = null, Color? badgeColor = null)
             {
                 Rect r = new Rect(btnX, btnY + yOffset, btnW, btnH);
                 menuItemRects[id] = r;
@@ -564,7 +588,7 @@ namespace CROW.UI
                 {
                     newHover = id;
                 }
-                bool active = mouseHover || (!showStageSelect && !showControls && !showOptions && selectedMenuIndex == id);
+                bool active = mouseHover || (!showStageSelect && !showSpeedrunNotice && !showControls && !showOptions && selectedMenuIndex == id);
 
                 if (active)
                 {
@@ -584,7 +608,7 @@ namespace CROW.UI
                     Color prevCol = panelBodyStyle.normal.textColor;
                     TextAnchor prevAlign = panelBodyStyle.alignment;
                     panelBodyStyle.alignment = TextAnchor.MiddleRight;
-                    panelBodyStyle.normal.textColor = new Color(0.28f, 0.96f, 1.00f, 0.92f);
+                    panelBodyStyle.normal.textColor = badgeColor ?? new Color(0.28f, 0.96f, 1.00f, 0.92f);
                     GUI.Label(new Rect(r.x + 160f * s, r.y, r.width - 172f * s, r.height), subBadge, panelBodyStyle);
                     panelBodyStyle.normal.textColor = prevCol;
                     panelBodyStyle.alignment = prevAlign;
@@ -599,6 +623,13 @@ namespace CROW.UI
                 DrawNeonItem(row++, "CONTINUE", (btnH + gap) * row - (btnH + gap), contTag);
             }
             DrawNeonItem(row, "NEW GAME", (btnH + gap) * row++);
+            bool speedrunUnlocked = GameProgressManager.IsSpeedrunUnlocked;
+            DrawNeonItem(
+                row,
+                "SPEEDRUN",
+                (btnH + gap) * row++,
+                speedrunUnlocked ? "[ UNLOCKED ]" : "[ LOCKED ]",
+                speedrunUnlocked ? new Color(1.0f, 0.86f, 0.32f, 0.98f) : new Color(0.55f, 0.52f, 0.58f, 0.80f));
             DrawNeonItem(row, showStageSelect ? "STAGE SELECT  ▲" : "STAGE SELECT  ▼", (btnH + gap) * row++);
             DrawNeonItem(row, showControls ? "CONTROLS  ▲" : "CONTROLS  ▼", (btnH + gap) * row++);
             DrawNeonItem(row, showOptions ? "OPTIONS  ▲" : "OPTIONS  ▼", (btnH + gap) * row++);
@@ -703,6 +734,37 @@ namespace CROW.UI
 
                 panelBodyStyle.normal.textColor = prevBodyCol;
                 panelBodyStyle.alignment = prevBodyAlign;
+            }
+            else if (showSpeedrunNotice)
+            {
+                float px = btnX + btnW + 28f * s;
+                float pw = Mathf.Min(480f * s, sw - px - 24f * s);
+                float ph = 186f * s;
+                float py = Mathf.Clamp(btnY + 24f * s, 32f * s, Mathf.Max(32f * s, sh - ph - 52f * s));
+                GUI.color = new Color(0.03f, 0.04f, 0.08f, 0.92f);
+                GUI.DrawTexture(new Rect(px, py, pw, ph), whiteTex);
+                GUI.color = GameProgressManager.IsSpeedrunUnlocked
+                    ? new Color(1.0f, 0.84f, 0.30f, 0.92f)
+                    : new Color(0.95f, 0.14f, 0.48f, 0.85f);
+                GUI.DrawTexture(new Rect(px, py, pw, 2f), whiteTex);
+                GUI.color = prev;
+
+                GUI.Label(new Rect(px + 16f * s, py + 12f * s, pw - 32f * s, 28f * s),
+                    GameProgressManager.IsSpeedrunUnlocked ? "SPEEDRUN MODE  //  UNLOCKED" : "SPEEDRUN MODE  //  LOCKED",
+                    panelHeaderStyle);
+
+                Color prevCol = panelBodyStyle.normal.textColor;
+                panelBodyStyle.normal.textColor = new Color(0.94f, 0.96f, 1.0f, 0.96f);
+                string noticeText = GameProgressManager.IsSpeedrunUnlocked
+                    ? "현재 개발 중입니다. (IN DEVELOPMENT)\n\n" +
+                      "전체 캠페인 타임어택 · 구간 랩타임 비교 기능은\n추후 업데이트에서 제공될 예정입니다."
+                    : "현재 개발 중입니다. (IN DEVELOPMENT)\n\n" +
+                      "캠페인(STAGE 5 격납고 보스)을 클리어하면 해금됩니다.\n정식 스피드런 기능은 추후 업데이트될 예정입니다.";
+                GUI.Label(new Rect(px + 16f * s, py + 48f * s, pw - 32f * s, 96f * s), noticeText, panelBodyStyle);
+                panelBodyStyle.normal.textColor = new Color(0.58f, 0.72f, 0.82f, 0.85f);
+                GUI.Label(new Rect(px + 16f * s, py + ph - 34f * s, pw - 32f * s, 24f * s),
+                    "[ ESC / ENTER / SPEEDRUN 다시 클릭 ]  닫기", panelBodyStyle);
+                panelBodyStyle.normal.textColor = prevCol;
             }
             else if (showControls)
             {

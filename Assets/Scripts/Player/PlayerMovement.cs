@@ -604,6 +604,9 @@ namespace CROW.Player
             }
             if (animator != null)
             {
+                animator.ResetTrigger("Dodge");
+                animator.ResetTrigger("CancelDodge");
+                animator.SetBool("IsDodging", false);
                 animator.SetInteger("AttackDir", attackDir);
                 animator.ResetTrigger("CancelAttack");
                 animator.SetTrigger("Attack");

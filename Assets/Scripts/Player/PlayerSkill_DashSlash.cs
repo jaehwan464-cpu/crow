@@ -362,8 +362,9 @@ namespace CROW.Player
 
         /// <summary>
         /// 연출용 자동 돌진 베기 실행(입력 잠금 및 충전 횟수 무시).
+        /// afterimageDurationScale > 1f 지정 시 잔상 및 이펙트 궤적이 지정 배율만큼 오래 남습니다.
         /// </summary>
-        public void TriggerScriptedDashSlashTo(Vector2 targetCenter)
+        public void TriggerScriptedDashSlashTo(Vector2 targetCenter, float afterimageDurationScale = 1f)
         {
             EnsureReferences();
             Vector2 startPos = (Vector2)transform.position + Vector2.up * PlayerCenterOffsetY;
@@ -377,11 +378,18 @@ namespace CROW.Player
             IsInputBlocked = false;
             if (playerMovement != null) playerMovement.IsInputBlocked = false;
             CurrentCharges = Mathf.Max(1, CurrentCharges + 1);
+            pendingAfterimageDurationScale = Mathf.Max(1f, afterimageDurationScale);
 
-            ExecuteDashSlash(startPos, targetPos, aimDir, dist);
-
-            IsInputBlocked = prevSelfBlock;
-            if (playerMovement != null) playerMovement.IsInputBlocked = prevMoveBlock;
+            try
+            {
+                ExecuteDashSlash(startPos, targetPos, aimDir, dist);
+            }
+            finally
+            {
+                pendingAfterimageDurationScale = 1f;
+                IsInputBlocked = prevSelfBlock;
+                if (playerMovement != null) playerMovement.IsInputBlocked = prevMoveBlock;
+            }
         }
 
         private void ExecuteDashSlash(Vector2 startPos, Vector2 targetPos, Vector2 aimDir, float dashDistance)
@@ -1082,6 +1090,8 @@ namespace CROW.Player
                 bundle.routine = null;
             }
             bundle.isInUse = true;
+            bundle.durationScale = pendingAfterimageDurationScale;
+            bundle.holdRatioOverride = bundle.durationScale > 1.05f ? 0.45f : -1f;
             bundle.root.SetActive(true);
 
             int baseSort = playerSpriteRenderer != null ? playerSpriteRenderer.sortingOrder : 10;
@@ -1131,7 +1141,9 @@ namespace CROW.Player
                     sr.sortingLayerID = sortLayerId;
                     sr.sortingOrder = baseSort - (activeGhostCount - i);
 
-                    float initialAlpha = Mathf.Lerp(afterimageMinAlpha, afterimageMaxAlpha, Mathf.Pow(t, 0.90f));
+                    float baseMinAlpha = bundle.durationScale > 1.05f ? Mathf.Max(afterimageMinAlpha, 0.45f) : afterimageMinAlpha;
+                    float baseMaxAlpha = bundle.durationScale > 1.05f ? Mathf.Max(afterimageMaxAlpha, 0.86f) : afterimageMaxAlpha;
+                    float initialAlpha = Mathf.Lerp(baseMinAlpha, baseMaxAlpha, Mathf.Pow(t, 0.90f));
                     sr.color = new Color(1f, 1f, 1f, initialAlpha);
 
                     Color bodyTint = Color.Lerp(accent * 0.78f, accent * 1.05f, t);
@@ -1153,7 +1165,7 @@ namespace CROW.Player
 
                     ghost.baseScale = baseScale;
                     ghost.initialAlpha = initialAlpha;
-                    ghost.fadeDuration = Mathf.Lerp(afterimageMinDuration, afterimageMaxDuration, t);
+                    ghost.fadeDuration = Mathf.Lerp(afterimageMinDuration, afterimageMaxDuration, t) * bundle.durationScale;
                 }
             }
             for (int i = activeGhostCount; i < MaxPathGhosts; i++)
@@ -1239,6 +1251,7 @@ namespace CROW.Player
 
         private const int MaxPathGhosts = 12;
         private const int PathRibbonCount = 6;
+        private float pendingAfterimageDurationScale = 1f;
 
         private DashPathFxBundle AcquireFxBundle()
         {
@@ -1364,6 +1377,8 @@ namespace CROW.Player
             public RibbonSlot[] ribbons;
             public int activeGhostCount;
             public bool isInUse;
+            public float durationScale = 1f;
+            public float holdRatioOverride = -1f;
             public Coroutine routine;
         }
 
@@ -1389,9 +1404,10 @@ namespace CROW.Player
 
         private System.Collections.IEnumerator AnimateDashPathRoutine(DashPathFxBundle bundle)
         {
-            float maxDur = Mathf.Max(0.52f, afterimageMaxDuration + 0.04f);
+            float dScale = Mathf.Max(1f, bundle.durationScale);
+            float maxDur = Mathf.Max(0.52f, afterimageMaxDuration * dScale + 0.06f);
             float elapsed = 0f;
-            float hold = Mathf.Clamp(afterimageHoldRatio, 0f, 0.6f);
+            float hold = Mathf.Clamp(bundle.holdRatioOverride >= 0f ? bundle.holdRatioOverride : afterimageHoldRatio, 0f, 0.6f);
 
             while (elapsed < maxDur)
             {
@@ -1428,7 +1444,8 @@ namespace CROW.Player
                 {
                     RibbonSlot r = bundle.ribbons[i];
                     if (r.lr == null) continue;
-                    float k = 1f - Mathf.Clamp01(elapsed / r.fadeDuration);
+                    float ribbonScale = dScale > 1.05f ? Mathf.Lerp(1f, dScale, 0.85f) : 1f;
+                    float k = 1f - Mathf.Clamp01(elapsed / Mathf.Max(0.05f, r.fadeDuration * ribbonScale));
                     r.lr.widthMultiplier = Mathf.Lerp(0.15f, 1f, k);
 
                     for (int aIdx = 0; aIdx < r.alphaKeys.Length; aIdx++)

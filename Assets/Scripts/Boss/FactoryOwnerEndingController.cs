@@ -244,28 +244,16 @@ namespace CROW.Boss
             }
         };
 
-        private static readonly string[] CrimsonKeywords = { "칼", "말 못 해", "위험", "죽일", "으아아악", "살려줘", "제발", "죽어", "쏘지 마" };
+        private static readonly string[] CrimsonKeywords = { "칼", "말 못 해", "위험", "죽일", "으아아악", "살려줘", "제발" };
         private static readonly string[] YellowKeywords = { "돈", "금고", "자금", "전부", "원하는" };
 
         private enum EndingPhase
         {
             None = 0,
             Dialogue = 1,
-            FinalDecision = 2,
-            PickUpWalk = 3,
-            PickUpKneel = 4,
-            PickUpRaise = 5,
-            FirstPersonPovAim = 6,
-            FirstPersonPovShot = 7,
-            HesitateEnemyGrab = 8,
-            Executed = 9
+            AutoDashFinale = 2,
+            Executed = 3
         }
-
-        private static readonly string[] FinalDecisionLabels =
-        {
-            "바닥에 있는 총을 집는다",
-            "망설인다"
-        };
 
         private struct ShatteredGlyph
         {
@@ -319,45 +307,12 @@ namespace CROW.Boss
         private bool isOwnerDead;
         private bool dialogueZoomApplied;
         private bool dialogueControlsBlocked;
-        private bool hasTriggeredAutoDash;
-        private bool hasLockedAutoAim;
 
         private EndingPhase endingPhase = EndingPhase.None;
         private float phaseTimer;
-        private bool pickupWalkMovedRight = true;
-
-        // Dropped pistol prop + overlay sprites + 1st-person POV state
-        private GameObject droppedPistolObj;
-        private SpriteRenderer droppedPistolRenderer;
-        private Vector3 droppedPistolPos;
-        private Vector2 droppedPistolVel;
-        private float droppedPistolAngle;
-        private float droppedPistolAngVel;
-        private bool droppedPistolLanded;
-        private int droppedPistolBounceCount;
-
-        private SpriteRenderer playerSpriteRenderer;
-        private GameObject crowOverlayObj;
-        private SpriteRenderer crowOverlayRenderer;
-
-        private LineRenderer enemyLaserLine;
-        private bool enemyGrabbedPistol;
-        private bool playedLaserBeep;
         private bool playedDashChargeSfx;
-        private bool playedPickupSfx;
-        private bool playedRaiseSfx;
-
-        private float povRecoil;
-        private float povShotTimer;
-        private float povFadeInAlpha;
-        private bool povShotExecutedDamage;
-
-        private Sprite aimGunSprite;
-        private Sprite crowPickGunSprite;
-        private Sprite crowRaisePistolSprite;
-        private Sprite droppedPistolSprite;
-        private Texture2D povOwnerTex;
-        private Texture2D povHandTex;
+        private bool hasLockedAutoAim;
+        private bool hasTriggeredAutoDash;
 
         private int currentNodeIndex;
         private float nodeTimer;
@@ -400,6 +355,7 @@ namespace CROW.Boss
 
         private float battleStartTime;
         private float clearDurationSeconds;
+        private int endingRecordedDeaths;
         private static int s_BossRetryCount;
 
         private Transform playerTransform;
@@ -449,10 +405,6 @@ namespace CROW.Boss
         private static AudioClip s_InterruptZapClip;
         private static AudioClip s_ChoiceTickClip;
         private static AudioClip s_ShatterExecClip;
-        private static AudioClip s_GunDropClip;
-        private static AudioClip s_GunPickupClip;
-        private static AudioClip s_PistolShotClip;
-        private static AudioClip s_EnemyLaserBeepClip;
         private static AudioClip s_DashChargeClip;
 
         private static Texture2D GetSolidTex()
@@ -511,21 +463,7 @@ namespace CROW.Boss
             if (s_InterruptZapClip == null) s_InterruptZapClip = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.DlgInterrupt) ?? CreateToneClip("KZ_InterruptZap", 960f, 210f, 0.14f, 0.40f, true);
             if (s_ChoiceTickClip == null) s_ChoiceTickClip = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.DlgChoiceTick) ?? CreateToneClip("KZ_ChoiceTick", 640f, 520f, 0.035f, 0.24f, false);
             if (s_ShatterExecClip == null) s_ShatterExecClip = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.DlgInterrupt) ?? CreateToneClip("KZ_ShatterExec", 190f, 48f, 0.28f, 0.55f, true);
-            if (s_GunDropClip == null) s_GunDropClip = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.UiDeskThud) ?? CreateToneClip("KZ_GunDrop", 240f, 95f, 0.09f, 0.42f, true);
-            if (s_GunPickupClip == null) s_GunPickupClip = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.EnemySmgReload) ?? CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.UiClick) ?? CreateToneClip("KZ_GunPickup", 520f, 880f, 0.08f, 0.36f, false);
-            if (s_PistolShotClip == null) s_PistolShotClip = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.EnemyPistol) ?? CreateToneClip("KZ_PistolShot", 260f, 55f, 0.24f, 0.65f, true);
-            if (s_EnemyLaserBeepClip == null) s_EnemyLaserBeepClip = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.EnemyLaserBeep) ?? CreateToneClip("KZ_LaserBeep", 1420f, 1180f, 0.07f, 0.34f, false);
             if (s_DashChargeClip == null) s_DashChargeClip = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.DashSlashCharge) ?? CreateToneClip("KZ_DashCharge", 440f, 960f, 0.16f, 0.36f, false);
-        }
-
-        private void EnsureEndingVisuals()
-        {
-            if (aimGunSprite == null) aimGunSprite = Resources.Load<Sprite>("Ending/FactoryOwner_AimGun");
-            if (crowPickGunSprite == null) crowPickGunSprite = Resources.Load<Sprite>("Ending/Crow_PickGun");
-            if (crowRaisePistolSprite == null) crowRaisePistolSprite = Resources.Load<Sprite>("Ending/Crow_RaisePistol");
-            if (droppedPistolSprite == null) droppedPistolSprite = Resources.Load<Sprite>("Ending/Penthouse_DroppedPistol");
-            if (povOwnerTex == null) povOwnerTex = Resources.Load<Texture2D>("Ending/Ending_POV_OwnerTerrified");
-            if (povHandTex == null) povHandTex = Resources.Load<Texture2D>("Ending/Ending_POV_CrowPistolHand");
         }
 
         private void PlayUiSound(AudioClip clip, float pitch = 1f)
@@ -533,7 +471,7 @@ namespace CROW.Boss
             if (!Application.isPlaying || clip == null) return;
             EnsureAudioClips();
             uiAudioSource.pitch = pitch;
-            float baseGain = (clip == s_InterruptZapClip || clip == s_ShatterExecClip || clip == s_PistolShotClip) ? 0.95f : 0.55f;
+            float baseGain = (clip == s_InterruptZapClip || clip == s_ShatterExecClip) ? 0.95f : 0.55f;
             uiAudioSource.PlayOneShot(clip, baseGain * CROW.UI.GameSettingsManager.EffectiveSfxGain);
         }
 
@@ -575,7 +513,6 @@ namespace CROW.Boss
 
         private void OnDestroy()
         {
-            RestorePlayerSpriteRenderer();
             SetDialogueControlsBlocked(false);
             if (dialogueZoomApplied && CameraFollow.Instance != null)
             {
@@ -632,9 +569,6 @@ namespace CROW.Boss
             CacheInitialPositions();
             EnsureHurtboxSetup();
 
-            RestorePlayerSpriteRenderer();
-            DespawnDroppedPistol();
-            HideEnemyAimLaser();
             SetDialogueControlsBlocked(false);
             if (dialogueZoomApplied && CameraFollow.Instance != null)
             {
@@ -650,15 +584,9 @@ namespace CROW.Boss
             isOwnerDead = false;
             endingPhase = EndingPhase.None;
             phaseTimer = 0f;
-            enemyGrabbedPistol = false;
-            playedLaserBeep = false;
             playedDashChargeSfx = false;
-            playedPickupSfx = false;
-            playedRaiseSfx = false;
-            povRecoil = 0f;
-            povShotTimer = 0f;
-            povFadeInAlpha = 0f;
-            povShotExecutedDamage = false;
+            hasLockedAutoAim = false;
+            hasTriggeredAutoDash = false;
             currentNodeIndex = 0;
             nodeTimer = 0f;
             visibleCharCount = 0;
@@ -667,8 +595,6 @@ namespace CROW.Boss
             hoveredChoiceIndex = -1;
             activeChoiceCount = 0;
             enteredPatiencePhase = false;
-            hasTriggeredAutoDash = false;
-            hasLockedAutoAim = false;
             inPlayerReplyBeat = false;
             playerReplyTimer = 0f;
             activePlayerLine = string.Empty;
@@ -742,10 +668,6 @@ namespace CROW.Boss
         public bool IsPointerOverDialogueChoice()
         {
             if (!IsDialogueActive) return false;
-            if (endingPhase == EndingPhase.FirstPersonPovAim || endingPhase == EndingPhase.FirstPersonPovShot)
-            {
-                return true;
-            }
             if (inPlayerReplyBeat || activeChoiceCount <= 0) return false;
             if (!TryGetPointerGuiPos(out Vector2 guiPos)) return false;
             for (int i = 0; i < activeChoiceCount; i++)
@@ -889,11 +811,13 @@ namespace CROW.Boss
         private void BeginDialogueConfrontation()
         {
             EnsureAudioClips();
-            EnsureEndingVisuals();
 
             isCowering = true;
             endingPhase = EndingPhase.Dialogue;
             phaseTimer = 0f;
+            playedDashChargeSfx = false;
+            hasLockedAutoAim = false;
+            hasTriggeredAutoDash = false;
             currentNodeIndex = 0;
             nodeTimer = 0f;
             visibleCharCount = 1;
@@ -902,19 +826,8 @@ namespace CROW.Boss
             hoveredChoiceIndex = -1;
             activeChoiceCount = 0;
             enteredPatiencePhase = false;
-            hasTriggeredAutoDash = false;
-            hasLockedAutoAim = false;
             inPlayerReplyBeat = false;
             frozenCutOwnerLine = string.Empty;
-            enemyGrabbedPistol = false;
-            playedLaserBeep = false;
-            playedDashChargeSfx = false;
-            playedPickupSfx = false;
-            playedRaiseSfx = false;
-            povRecoil = 0f;
-            povShotTimer = 0f;
-            povFadeInAlpha = 0f;
-            povShotExecutedDamage = false;
 
             SetDialogueControlsBlocked(true);
 
@@ -922,8 +835,6 @@ namespace CROW.Boss
             {
                 ownerRenderer.sprite = cowerBegSprite;
             }
-
-            SpawnDroppedPistol();
 
             if (CameraFollow.Instance != null)
             {
@@ -934,211 +845,6 @@ namespace CROW.Boss
                     dialogueZoomApplied = true;
                 }
             }
-        }
-
-        private void SpawnDroppedPistol()
-        {
-            EnsureEndingVisuals();
-            if (droppedPistolSprite == null) return;
-
-            if (droppedPistolObj == null)
-            {
-                droppedPistolObj = new GameObject("Penthouse_DroppedPistol");
-                droppedPistolRenderer = droppedPistolObj.AddComponent<SpriteRenderer>();
-            }
-            droppedPistolObj.SetActive(true);
-            droppedPistolRenderer.sprite = droppedPistolSprite;
-            if (ownerRenderer != null)
-            {
-                droppedPistolRenderer.sortingLayerID = ownerRenderer.sortingLayerID;
-                droppedPistolRenderer.sortingOrder = ownerRenderer.sortingOrder + 2;
-            }
-
-            droppedPistolPos = ownerInitialWorldPos + new Vector3(-0.38f, 1.05f, 0f);
-            droppedPistolVel = new Vector2(-2.25f, 2.35f);
-            droppedPistolAngle = 35f;
-            droppedPistolAngVel = -540f;
-            droppedPistolLanded = false;
-            droppedPistolBounceCount = 0;
-            droppedPistolObj.transform.position = droppedPistolPos;
-            droppedPistolObj.transform.rotation = Quaternion.Euler(0f, 0f, droppedPistolAngle);
-            droppedPistolObj.transform.localScale = Vector3.one * 0.92f;
-        }
-
-        private void DespawnDroppedPistol()
-        {
-            if (droppedPistolObj != null)
-            {
-                droppedPistolObj.SetActive(false);
-            }
-        }
-
-        private void UpdateDroppedPistol(float dt)
-        {
-            if (droppedPistolObj == null || !droppedPistolObj.activeSelf) return;
-
-            float floorY = ownerInitialWorldPos.y + 0.02f;
-            if (!droppedPistolLanded)
-            {
-                droppedPistolVel.y -= 13.5f * dt;
-                droppedPistolPos.x += droppedPistolVel.x * dt;
-                droppedPistolPos.y += droppedPistolVel.y * dt;
-                droppedPistolAngle += droppedPistolAngVel * dt;
-
-                if (droppedPistolPos.y <= floorY)
-                {
-                    droppedPistolPos.y = floorY;
-                    if (droppedPistolBounceCount == 0)
-                    {
-                        droppedPistolBounceCount = 1;
-                        droppedPistolVel.y = 1.35f;
-                        droppedPistolVel.x *= 0.42f;
-                        droppedPistolAngVel *= 0.35f;
-                        PlayUiSound(s_GunDropClip, 1.08f);
-                    }
-                    else
-                    {
-                        droppedPistolLanded = true;
-                        droppedPistolVel = Vector2.zero;
-                        droppedPistolAngle = 0f;
-                    }
-                }
-
-                droppedPistolObj.transform.position = droppedPistolPos;
-                droppedPistolObj.transform.rotation = Quaternion.Euler(0f, 0f, droppedPistolAngle);
-            }
-            else if (droppedPistolRenderer != null)
-            {
-                float glint = endingPhase == EndingPhase.FinalDecision
-                    ? 0.92f + 0.22f * Mathf.Sin(Time.unscaledTime * 6.5f)
-                    : 0.96f;
-                droppedPistolRenderer.color = new Color(glint, glint, Mathf.Min(1.2f, glint + 0.08f), 1f);
-            }
-        }
-
-        private void SetCrowOverlayPose(Sprite poseSprite, bool faceRight)
-        {
-            FindPlayerIfNeeded();
-            if (playerTransform == null || poseSprite == null) return;
-
-            if (playerSpriteRenderer == null)
-            {
-                playerSpriteRenderer = playerTransform.GetComponentInChildren<SpriteRenderer>();
-            }
-            if (playerSpriteRenderer != null)
-            {
-                playerSpriteRenderer.enabled = false;
-            }
-
-            if (crowOverlayObj == null)
-            {
-                crowOverlayObj = new GameObject("CrowEndingPoseOverlay");
-                crowOverlayRenderer = crowOverlayObj.AddComponent<SpriteRenderer>();
-            }
-            crowOverlayObj.SetActive(true);
-            crowOverlayRenderer.sprite = poseSprite;
-            crowOverlayRenderer.flipX = !faceRight;
-            if (playerSpriteRenderer != null)
-            {
-                crowOverlayRenderer.sortingLayerID = playerSpriteRenderer.sortingLayerID;
-                crowOverlayRenderer.sortingOrder = playerSpriteRenderer.sortingOrder + 1;
-                crowOverlayObj.transform.position = playerSpriteRenderer.transform.position;
-                crowOverlayObj.transform.localScale = playerSpriteRenderer.transform.lossyScale;
-            }
-            else
-            {
-                crowOverlayObj.transform.position = playerTransform.position;
-                crowOverlayObj.transform.localScale = Vector3.one;
-            }
-        }
-
-        private void RestorePlayerSpriteRenderer()
-        {
-            if (playerSpriteRenderer != null)
-            {
-                playerSpriteRenderer.enabled = true;
-            }
-            if (crowOverlayObj != null)
-            {
-                crowOverlayObj.SetActive(false);
-            }
-        }
-
-        private void UpdateEnemyAimLaser(Vector3 fromWorld, Vector3 toWorld, float intensity)
-        {
-            if (enemyLaserLine == null)
-            {
-                GameObject lo = new GameObject("OwnerAimLaser");
-                enemyLaserLine = lo.AddComponent<LineRenderer>();
-                enemyLaserLine.useWorldSpace = true;
-                enemyLaserLine.positionCount = 2;
-                enemyLaserLine.material = new Material(Shader.Find("Sprites/Default"));
-                enemyLaserLine.sortingOrder = 60;
-            }
-            enemyLaserLine.gameObject.SetActive(true);
-            float pulse = 0.72f + 0.28f * Mathf.Sin(Time.unscaledTime * 42f);
-            float w = Mathf.Lerp(0.014f, 0.036f, intensity) * pulse;
-            enemyLaserLine.startWidth = w;
-            enemyLaserLine.endWidth = w * 0.65f;
-            Color c = new Color(1.0f, 0.12f, 0.22f, Mathf.Clamp01(0.45f + 0.55f * intensity) * pulse);
-            enemyLaserLine.startColor = c;
-            enemyLaserLine.endColor = new Color(1.0f, 0.26f, 0.34f, c.a * 0.85f);
-            enemyLaserLine.SetPosition(0, fromWorld);
-            enemyLaserLine.SetPosition(1, toWorld);
-        }
-
-        private void HideEnemyAimLaser()
-        {
-            if (enemyLaserLine != null)
-            {
-                enemyLaserLine.gameObject.SetActive(false);
-            }
-        }
-
-        private void BeginFinalDecision()
-        {
-            endingPhase = EndingPhase.FinalDecision;
-            phaseTimer = 0f;
-            currentNodeIndex = DialogueGraph.Length - 1;
-            nodeTimer = 0f;
-            visibleCharCount = 1;
-            prevBlipCharCount = 0;
-            selectedChoiceIndex = 0;
-            hoveredChoiceIndex = -1;
-            activeChoiceCount = 2;
-            inPlayerReplyBeat = false;
-            frozenCutOwnerLine = string.Empty;
-            activePlayerLine = string.Empty;
-            SetDialogueControlsBlocked(true);
-        }
-
-        private void StartGunExecutionRoute()
-        {
-            PlayUiSound(s_ChoiceTickClip, 1.05f);
-            endingPhase = EndingPhase.PickUpWalk;
-            phaseTimer = 0f;
-            activeChoiceCount = 0;
-            inPlayerReplyBeat = false;
-            frozenCutOwnerLine = string.Empty;
-            activePlayerLine = string.Empty;
-            playedPickupSfx = false;
-            playedRaiseSfx = false;
-        }
-
-        private void StartHesitateTrapRoute()
-        {
-            PlayUiSound(s_ChoiceTickClip, 0.82f);
-            endingPhase = EndingPhase.HesitateEnemyGrab;
-            phaseTimer = 0f;
-            activeChoiceCount = 0;
-            inPlayerReplyBeat = false;
-            frozenCutOwnerLine = string.Empty;
-            activePlayerLine = string.Empty;
-            enemyGrabbedPistol = false;
-            playedLaserBeep = false;
-            playedDashChargeSfx = false;
-            hasTriggeredAutoDash = false;
-            hasLockedAutoAim = false;
         }
 
         private void SelectDialogueChoice(int choiceIdx)
@@ -1179,11 +885,6 @@ namespace CROW.Boss
         private void AdvanceToNode(int nextIdx)
         {
             int clamped = Mathf.Clamp(nextIdx, 0, DialogueGraph.Length - 1);
-            if (clamped >= DialogueGraph.Length - 1)
-            {
-                BeginFinalDecision();
-                return;
-            }
 
             currentNodeIndex = clamped;
             nodeTimer = 0f;
@@ -1193,12 +894,18 @@ namespace CROW.Boss
             hoveredChoiceIndex = -1;
             activeChoiceCount = 0;
             enteredPatiencePhase = false;
-            hasTriggeredAutoDash = false;
-            hasLockedAutoAim = false;
             inPlayerReplyBeat = false;
             frozenCutOwnerLine = string.Empty;
             activePlayerLine = string.Empty;
+            phaseTimer = 0f;
+            playedDashChargeSfx = false;
+            hasLockedAutoAim = false;
+            hasTriggeredAutoDash = false;
 
+            if (DialogueGraph[clamped].isPostDialogueFreeMove)
+            {
+                endingPhase = EndingPhase.AutoDashFinale;
+            }
             SetDialogueControlsBlocked(true);
         }
 
@@ -1210,15 +917,15 @@ namespace CROW.Boss
             if (dashSkill == null) return;
 
             float dirX = transform.position.x >= playerTransform.position.x ? 1f : -1f;
-            float sweepU = Mathf.Clamp01(aimElapsed / 0.36f);
+            float sweepU = Mathf.Clamp01(aimElapsed / 0.42f);
             float smooth = 1f - (1f - sweepU) * (1f - sweepU);
 
             Vector2 enemyCenter = new Vector2(transform.position.x, transform.position.y + 0.85f);
             Vector2 startAimPt = new Vector2(playerTransform.position.x + dirX * 1.4f, playerTransform.position.y + 1.45f);
-            Vector2 endAimPt = new Vector2(transform.position.x + dirX * 1.45f, playerTransform.position.y + 0.90f);
+            Vector2 endAimPt = new Vector2(transform.position.x + dirX * 1.85f, playerTransform.position.y + 0.85f);
             Vector2 curAimPt = Vector2.Lerp(startAimPt, endAimPt, smooth);
 
-            bool lockedOn = sweepU >= 0.50f;
+            bool lockedOn = sweepU >= 0.48f;
             if (lockedOn && !hasLockedAutoAim)
             {
                 hasLockedAutoAim = true;
@@ -1240,8 +947,8 @@ namespace CROW.Boss
                 var dashSkill = playerTransform.GetComponent<PlayerSkill_DashSlash>();
                 if (dashSkill != null)
                 {
-                    Vector2 targetCenter = new Vector2(transform.position.x + dirX * 1.45f, playerTransform.position.y + 0.90f);
-                    dashSkill.TriggerScriptedDashSlashTo(targetCenter);
+                    Vector2 targetCenter = new Vector2(transform.position.x + dirX * 1.85f, playerTransform.position.y + 0.85f);
+                    dashSkill.TriggerScriptedDashSlashTo(targetCenter, afterimageDurationScale: 8.5f);
                 }
             }
 
@@ -1352,15 +1059,6 @@ namespace CROW.Boss
             HandleChoiceListInput(phaseCount, SelectDialogueChoice);
         }
 
-        private void HandleFinalDecisionInput()
-        {
-            HandleChoiceListInput(FinalDecisionLabels.Length, idx =>
-            {
-                if (idx == 0) StartGunExecutionRoute();
-                else StartHesitateTrapRoute();
-            });
-        }
-
         private void Update()
         {
             FindPlayerIfNeeded();
@@ -1370,10 +1068,9 @@ namespace CROW.Boss
             bool bossDefeated = (enc != null && enc.EncounterCompleted) || (boss != null && boss.IsDead);
             float udt = Mathf.Min(0.05f, Time.unscaledDeltaTime);
 
-            // Keep dropped pistol physics & pre-execution interrupt cut sparks ticking smoothly
+            // Keep pre-execution interrupt cut sparks ticking smoothly
             if (!isOwnerDead)
             {
-                UpdateDroppedPistol(udt);
                 UpdateShatteredBubbleAndGlyphs(udt);
             }
             if (interruptGlitchTimer > 0f)
@@ -1411,7 +1108,7 @@ namespace CROW.Boss
                 }
             }
 
-            // 3. Katana ZERO Interactive Dialogue & Branching Ending Flow
+            // 3. Katana ZERO Interactive Dialogue & Execution Flow
             if (!isOwnerDead)
             {
                 if (!isCowering && bossDefeated && isConsoleActivated && playerTransform != null && playerTransform.position.x >= 161.8f)
@@ -1421,39 +1118,17 @@ namespace CROW.Boss
 
                 if (isCowering)
                 {
-                    if (endingPhase != EndingPhase.HesitateEnemyGrab)
-                    {
-                        float targetX = ownerInitialWorldPos.x + 1.15f;
-                        float curX = Mathf.MoveTowards(transform.position.x, targetX, 1.8f * Time.deltaTime);
-                        transform.position = new Vector3(curX, ownerInitialWorldPos.y, ownerInitialWorldPos.z);
-                    }
+                    float targetX = ownerInitialWorldPos.x + 1.15f;
+                    float curX = Mathf.MoveTowards(transform.position.x, targetX, 1.8f * Time.deltaTime);
+                    transform.position = new Vector3(curX, ownerInitialWorldPos.y, ownerInitialWorldPos.z);
 
-                    switch (endingPhase)
+                    if (endingPhase == EndingPhase.Dialogue)
                     {
-                        case EndingPhase.Dialogue:
-                            UpdateDialoguePhase(udt);
-                            break;
-                        case EndingPhase.FinalDecision:
-                            UpdateFinalDecisionPhase(udt);
-                            break;
-                        case EndingPhase.PickUpWalk:
-                            UpdatePickUpWalkPhase(udt);
-                            break;
-                        case EndingPhase.PickUpKneel:
-                            UpdatePickUpKneelPhase(udt);
-                            break;
-                        case EndingPhase.PickUpRaise:
-                            UpdatePickUpRaisePhase(udt);
-                            break;
-                        case EndingPhase.FirstPersonPovAim:
-                            UpdateFirstPersonPovAimPhase(udt);
-                            break;
-                        case EndingPhase.FirstPersonPovShot:
-                            UpdateFirstPersonPovShotPhase(udt);
-                            break;
-                        case EndingPhase.HesitateEnemyGrab:
-                            UpdateHesitateEnemyGrabPhase(udt);
-                            break;
+                        UpdateDialoguePhase(udt);
+                    }
+                    else if (endingPhase == EndingPhase.AutoDashFinale)
+                    {
+                        UpdateAutoDashFinalePhase(udt);
                     }
                 }
                 return;
@@ -1472,7 +1147,7 @@ namespace CROW.Boss
             UpdateShatteredBubbleAndGlyphs(udt);
 
             endingSequenceTimer += udt;
-            if (endingSequenceTimer >= 2.25f)
+            if (endingSequenceTimer >= 3.20f)
             {
                 endingFadeAlpha = Mathf.MoveTowards(endingFadeAlpha, 0.96f, udt * 1.15f);
                 if (endingFadeAlpha >= 0.45f)
@@ -1480,6 +1155,11 @@ namespace CROW.Boss
                     if (!showEndingScreen)
                     {
                         int deaths = CROW.UI.KatanaGameLoopUI.Instance != null ? CROW.UI.KatanaGameLoopUI.Instance.StageDeathCount : 0;
+                        if (CROW.UI.KatanaGameLoopUI.Instance != null)
+                        {
+                            clearDurationSeconds = Mathf.Max(1f, CROW.UI.KatanaGameLoopUI.Instance.StageElapsedTimer);
+                        }
+                        endingRecordedDeaths = deaths;
                         CROW.UI.GameProgressManager.RecordStageCleared("05_Boss_Prototype", clearDurationSeconds, deaths);
                     }
                     showEndingScreen = true;
@@ -1607,7 +1287,7 @@ namespace CROW.Boss
 
             HandleDialogueInput(node);
 
-            if (nodeTimer >= node.duration)
+            if (!node.isPostDialogueFreeMove && nodeTimer >= node.duration)
             {
                 if (!string.IsNullOrEmpty(node.timeoutPlayerGlare))
                 {
@@ -1626,220 +1306,33 @@ namespace CROW.Boss
             }
         }
 
-        private void UpdateFinalDecisionPhase(float udt)
+        private void UpdateAutoDashFinalePhase(float udt)
         {
-            DialogueNode node = DialogueGraph[DialogueGraph.Length - 1];
+            DialogueNode node = DialogueGraph[Mathf.Clamp(currentNodeIndex, 0, DialogueGraph.Length - 1)];
             nodeTimer += udt;
             visibleCharCount = ComputeRhythmicVisibleChars(node.ownerLine, nodeTimer);
             if (visibleCharCount > prevBlipCharCount && visibleCharCount < node.ownerLine.Length)
             {
                 if (visibleCharCount % 2 == 1)
                 {
-                    PlayUiSound(s_OwnerBlipClip, Random.Range(0.90f, 1.06f));
+                    PlayUiSound(s_OwnerBlipClip, Random.Range(0.92f, 1.08f));
                 }
                 prevBlipCharCount = visibleCharCount;
             }
-            HandleFinalDecisionInput();
-        }
 
-        private void UpdatePickUpWalkPhase(float udt)
-        {
             phaseTimer += udt;
-            FindPlayerIfNeeded();
-            if (playerTransform == null)
-            {
-                endingPhase = EndingPhase.PickUpKneel;
-                phaseTimer = 0f;
-                return;
-            }
-
-            float gunX = droppedPistolObj != null ? droppedPistolPos.x : (ownerInitialWorldPos.x - 1.38f);
-            float pickupX = gunX - 0.52f;
-            float deltaX = pickupX - playerTransform.position.x;
-            var pm = playerTransform.GetComponent<PlayerMovement>();
-
-            if (phaseTimer <= 0.02f)
-            {
-                pickupWalkMovedRight = deltaX >= 0f;
-            }
-
-            bool arrived = Mathf.Abs(deltaX) <= 0.14f ||
-                           (pickupWalkMovedRight && playerTransform.position.x >= pickupX) ||
-                           (!pickupWalkMovedRight && playerTransform.position.x <= pickupX) ||
-                           phaseTimer >= 0.85f;
-
-            if (arrived)
-            {
-                if (pm != null) pm.SetScriptedHorizontalWalk(false);
-                endingPhase = EndingPhase.PickUpKneel;
-                phaseTimer = 0f;
-                SetCrowOverlayPose(crowPickGunSprite, transform.position.x >= playerTransform.position.x);
-                return;
-            }
-
-            if (pm != null)
-            {
-                pm.SetScriptedHorizontalWalk(true, Mathf.Sign(deltaX) * 0.65f);
-            }
-            else
-            {
-                Vector3 p = playerTransform.position;
-                p.x = Mathf.MoveTowards(p.x, pickupX, 4.6f * Time.deltaTime);
-                playerTransform.position = p;
-            }
-        }
-
-        private void UpdatePickUpKneelPhase(float udt)
-        {
-            phaseTimer += udt;
-            bool faceRight = playerTransform == null || transform.position.x >= playerTransform.position.x;
-            SetCrowOverlayPose(crowPickGunSprite, faceRight);
-
-            if (phaseTimer >= 0.16f && !playedPickupSfx)
-            {
-                playedPickupSfx = true;
-                DespawnDroppedPistol();
-                PlayUiSound(s_GunPickupClip, 1.05f);
-            }
-
-            if (phaseTimer >= 0.44f)
-            {
-                endingPhase = EndingPhase.PickUpRaise;
-                phaseTimer = 0f;
-                SetCrowOverlayPose(crowRaisePistolSprite, faceRight);
-            }
-        }
-
-        private void UpdatePickUpRaisePhase(float udt)
-        {
-            phaseTimer += udt;
-            bool faceRight = playerTransform == null || transform.position.x >= playerTransform.position.x;
-            SetCrowOverlayPose(crowRaisePistolSprite, faceRight);
-
-            if (!playedRaiseSfx && phaseTimer >= 0.06f)
-            {
-                playedRaiseSfx = true;
-                PlayUiSound(s_ChoiceTickClip, 1.24f);
-            }
-
-            if (phaseTimer >= 0.44f)
-            {
-                povFadeInAlpha = Mathf.Clamp01((phaseTimer - 0.44f) / 0.14f);
-            }
-
-            if (phaseTimer >= 0.58f)
-            {
-                endingPhase = EndingPhase.FirstPersonPovAim;
-                phaseTimer = 0f;
-                povRecoil = 0f;
-                povFadeInAlpha = 1f;
-            }
-        }
-
-        private void UpdateFirstPersonPovAimPhase(float udt)
-        {
-            phaseTimer += udt;
-            povFadeInAlpha = Mathf.MoveTowards(povFadeInAlpha, 0f, udt * 4.5f);
-
-            if (phaseTimer < 0.14f) return;
-
-            bool fireClicked = Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
-            bool fireKey = Keyboard.current != null &&
-                           (Keyboard.current.spaceKey.wasPressedThisFrame ||
-                            Keyboard.current.enterKey.wasPressedThisFrame ||
-                            Keyboard.current.numpadEnterKey.wasPressedThisFrame ||
-                            Keyboard.current.eKey.wasPressedThisFrame);
-
-            if (fireClicked || fireKey)
-            {
-                endingPhase = EndingPhase.FirstPersonPovShot;
-                phaseTimer = 0f;
-                povShotTimer = 0f;
-                povRecoil = 1f;
-                povShotExecutedDamage = false;
-
-                PlayUiSound(s_PistolShotClip, 0.96f);
-                AudioClip cleave = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.KillCleave);
-                if (cleave != null) PlayUiSound(cleave, 0.80f);
-                if (CameraFollow.Instance != null)
-                {
-                    CameraFollow.Instance.Shake(0.32f, 0.25f);
-                }
-            }
-        }
-
-        private void UpdateFirstPersonPovShotPhase(float udt)
-        {
-            povShotTimer += udt;
-            povRecoil = Mathf.MoveTowards(povRecoil, 0f, udt * 3.4f);
-
-            if (povShotTimer >= 0.48f && !povShotExecutedDamage)
-            {
-                povShotExecutedDamage = true;
-                RestorePlayerSpriteRenderer();
-                ExecuteOwnerVisualsAndImpact(1f, spawnBubbleShatter: false, initialEndingSeqTimer: 1.35f);
-            }
-        }
-
-        private void UpdateHesitateEnemyGrabPhase(float udt)
-        {
-            phaseTimer += udt;
-            FindPlayerIfNeeded();
-
-            float gunX = droppedPistolObj != null ? droppedPistolPos.x : (ownerInitialWorldPos.x - 1.38f);
-            float grabX = gunX + 0.56f;
-
-            if (!enemyGrabbedPistol)
-            {
-                float curX = Mathf.MoveTowards(transform.position.x, grabX, 9.2f * Time.deltaTime);
-                transform.position = new Vector3(curX, ownerInitialWorldPos.y, ownerInitialWorldPos.z);
-
-                if (Mathf.Abs(curX - grabX) <= 0.08f || phaseTimer >= 0.30f)
-                {
-                    enemyGrabbedPistol = true;
-                    DespawnDroppedPistol();
-                    PlayUiSound(s_GunPickupClip, 1.15f);
-                    PlayUiSound(s_OwnerBlipClip, 1.35f);
-                    if (ownerRenderer != null && aimGunSprite != null)
-                    {
-                        ownerRenderer.sprite = aimGunSprite;
-                    }
-                    nodeTimer = 0f;
-                    visibleCharCount = 1;
-                }
-                return;
-            }
-
-            nodeTimer += udt;
-            visibleCharCount = ComputeRhythmicVisibleChars("죽어!!", nodeTimer);
-
-            if (playerTransform != null)
-            {
-                Vector3 muzzleWorld = transform.position + new Vector3(-0.74f, 0.94f, 0f);
-                Vector3 playerTarget = playerTransform.position + new Vector3(0f, 1.02f, 0f);
-                float aimIntensity = Mathf.Clamp01((phaseTimer - 0.30f) / 0.55f);
-                UpdateEnemyAimLaser(muzzleWorld, playerTarget, aimIntensity);
-            }
-
-            if (phaseTimer >= 0.34f && !playedLaserBeep)
-            {
-                playedLaserBeep = true;
-                PlayUiSound(s_EnemyLaserBeepClip, 1.15f);
-            }
-
-            if (phaseTimer >= 0.56f && !hasTriggeredAutoDash)
+            if (phaseTimer >= 0.65f && !hasTriggeredAutoDash)
             {
                 if (!playedDashChargeSfx)
                 {
                     playedDashChargeSfx = true;
                     PlayUiSound(s_DashChargeClip, 1.12f);
                 }
-                UpdateAutomatedDashAimUi(phaseTimer - 0.56f);
+                UpdateAutomatedDashAimUi(phaseTimer - 0.65f);
             }
 
-            if (phaseTimer >= 1.02f && !hasTriggeredAutoDash)
+            if (phaseTimer >= 1.18f && !hasTriggeredAutoDash)
             {
-                HideEnemyAimLaser();
                 ExecuteAutomatedDashSlashFinale();
             }
         }
@@ -2019,11 +1512,8 @@ namespace CROW.Boss
             float fallbackLineH = Mathf.Round(48f * fallbackFs);
 
             DialogueNode node = DialogueGraph[Mathf.Clamp(currentNodeIndex, 0, DialogueGraph.Length - 1)];
-            bool isHesitateShout = endingPhase == EndingPhase.HesitateEnemyGrab && enemyGrabbedPistol;
-            string activeLine = isHesitateShout
-                ? "죽어!!"
-                : (!string.IsNullOrEmpty(frozenCutOwnerLine) ? frozenCutOwnerLine : node.ownerLine);
-            int expectedGlyphNode = isHesitateShout ? -2 : currentNodeIndex;
+            string activeLine = !string.IsNullOrEmpty(frozenCutOwnerLine) ? frozenCutOwnerLine : node.ownerLine;
+            int expectedGlyphNode = currentNodeIndex;
             int cutLen = isCowering ? Mathf.Clamp(visibleCharCount, 1, activeLine.Length) : Mathf.Min(16, activeLine.Length);
 
             Rect ownerBr;
@@ -2052,9 +1542,7 @@ namespace CROW.Boss
             lastBubbleCenterScreen = ownerBr.center;
 
             // 1. Shatter Owner speech bubble + glyphs
-            Color shardBorder = isHesitateShout
-                ? new Color(1.00f, 0.22f, 0.30f, 0.98f)
-                : new Color(0.92f, 0.94f, 0.97f, 0.96f);
+            Color shardBorder = new Color(0.92f, 0.94f, 0.97f, 0.96f);
             ShatterBubbleShardsForRect(ownerBr, shardBorder, false);
 
             layoutScratch.Clear();
@@ -2140,13 +1628,9 @@ namespace CROW.Boss
             ExecuteOwnerVisualsAndImpact(dirX, spawnBubbleShatter: true, initialEndingSeqTimer: 0f);
         }
 
-        private void ExecuteOwnerVisualsAndImpact(float dirX, bool spawnBubbleShatter, float initialEndingSeqTimer)
+        private void ExecuteOwnerVisualsAndImpact(float dirX, bool spawnBubbleShatter, float initialEndingSeqTimer, bool showSlashFlash = true)
         {
             if (isOwnerDead) return;
-
-            RestorePlayerSpriteRenderer();
-            HideEnemyAimLaser();
-            DespawnDroppedPistol();
 
             if (spawnBubbleShatter)
             {
@@ -2176,9 +1660,9 @@ namespace CROW.Boss
 
             transform.position = new Vector3(ownerInitialWorldPos.x + 1.35f + dirX * 0.45f, ownerInitialWorldPos.y, ownerInitialWorldPos.z);
 
-            silhouetteFlashTimer = 0.18f;
+            silhouetteFlashTimer = showSlashFlash ? 0.18f : 0f;
             endingSequenceTimer = initialEndingSeqTimer;
-            if (TimeController.Instance != null)
+            if (showSlashFlash && TimeController.Instance != null)
             {
                 TimeController.Instance.DoHitStop(0.16f, 0.03f);
             }
@@ -2197,32 +1681,26 @@ namespace CROW.Boss
 
         private void DrawOwnerDialogueBubble(float s)
         {
-            bool showBubble = endingPhase == EndingPhase.Dialogue ||
-                              endingPhase == EndingPhase.FinalDecision ||
-                              (endingPhase == EndingPhase.HesitateEnemyGrab && enemyGrabbedPistol);
-            if (!showBubble) return;
+            if (endingPhase != EndingPhase.Dialogue && endingPhase != EndingPhase.AutoDashFinale) return;
 
-            bool isHesitateShout = endingPhase == EndingPhase.HesitateEnemyGrab && enemyGrabbedPistol;
             DialogueNode node = DialogueGraph[Mathf.Clamp(currentNodeIndex, 0, DialogueGraph.Length - 1)];
-            bool isFrozenCut = !isHesitateShout && !string.IsNullOrEmpty(frozenCutOwnerLine);
-            string fullLine = isHesitateShout
-                ? "죽어!!"
-                : (isFrozenCut ? frozenCutOwnerLine : node.ownerLine);
+            bool isFrozenCut = !string.IsNullOrEmpty(frozenCutOwnerLine);
+            string fullLine = isFrozenCut ? frozenCutOwnerLine : node.ownerLine;
             int count = isFrozenCut ? fullLine.Length : Mathf.Clamp(visibleCharCount, 1, fullLine.Length);
 
-            int textPx = Mathf.Max(24, Mathf.RoundToInt((isHesitateShout ? 40f : 34f) * s));
+            int textPx = Mathf.Max(24, Mathf.RoundToInt(34f * s));
             float fs = textPx / 34f;
             GUIStyle charStyle = KatanaDialogueSession.CreateOrGetBubbleTextStyle(textPx, ref cachedBubbleTextStyle, ref cachedBubbleFontSize);
 
             float minTopY = 56f * s;
-            float maxBottomMargin = (endingPhase == EndingPhase.Dialogue || endingPhase == EndingPhase.FinalDecision) ? 230f * s : 36f * s;
+            float maxBottomMargin = node.isPostDialogueFreeMove ? 110f * s : 230f * s;
             Rect br = KatanaDialogueSession.ComputeKatanaBubbleLayout(
                 fullLine,
                 transform.position + new Vector3(-0.08f, 1.85f, 0f),
                 s,
                 fs,
                 760f,
-                isHesitateShout ? 180f : 220f,
+                220f,
                 0f,
                 minTopY,
                 maxBottomMargin,
@@ -2235,13 +1713,12 @@ namespace CROW.Boss
                 out float lineH,
                 out float maxTextWidth);
 
-            if (interruptGlitchTimer > 0f || isHesitateShout)
+            if (interruptGlitchTimer > 0f)
             {
-                float amp = isHesitateShout ? 5f * s : interruptGlitchTimer * 22f * s;
-                br.x += Mathf.Sin(Time.unscaledTime * 95f) * amp;
+                br.x += Mathf.Sin(Time.unscaledTime * 95f) * (interruptGlitchTimer * 22f * s);
             }
 
-            Color borderCol = (interruptGlitchTimer > 0f || isHesitateShout)
+            Color borderCol = interruptGlitchTimer > 0f
                 ? new Color(1.00f, 0.22f, 0.30f, 0.98f)
                 : (isFrozenCut ? new Color(0.58f, 0.60f, 0.66f, 0.88f) : new Color(0.92f, 0.94f, 0.97f, 0.96f));
 
@@ -2252,7 +1729,7 @@ namespace CROW.Boss
 
             lastOwnerGlyphs.Clear();
             lastOwnerGlyphs.AddRange(layoutScratch);
-            lastOwnerGlyphNode = isHesitateShout ? -2 : currentNodeIndex;
+            lastOwnerGlyphNode = currentNodeIndex;
             lastOwnerBubbleRect = br;
             lastOwnerTextPx = textPx;
             lastOwnerLineH = lineH;
@@ -2343,31 +1820,6 @@ namespace CROW.Boss
         {
             if (inPlayerReplyBeat) return;
 
-            if (endingPhase == EndingPhase.FinalDecision)
-            {
-                activeChoiceCount = FinalDecisionLabels.Length;
-                selectedChoiceIndex = Mathf.Clamp(selectedChoiceIndex, 0, activeChoiceCount - 1);
-                for (int i = 0; i < activeChoiceCount; i++)
-                {
-                    choiceLabelScratch[i] = FinalDecisionLabels[i];
-                }
-
-                GUIStyle decChoiceStyle = KatanaDialogueSession.CreateOrGetBubbleTextStyle(Mathf.Max(22, Mathf.RoundToInt(28f * s)), ref cachedBubbleTextStyle, ref cachedBubbleFontSize);
-                GUIStyle decFooterStyle = KatanaDialogueSession.CreateOrGetCompactStyle(Mathf.Max(14, Mathf.RoundToInt(17f * s)), ref cachedCompactTextStyle, ref cachedCompactFontSize);
-                KatanaDialogueSession.DrawKatanaZeroChoiceBox(
-                    activeChoiceCount,
-                    selectedChoiceIndex,
-                    isRedInterruptPhase: false,
-                    phaseRemain: 1f,
-                    s: s,
-                    choiceStyle: decChoiceStyle,
-                    footerStyle: decFooterStyle,
-                    cachedChoiceRects: cachedChoiceRects,
-                    choiceLabels: choiceLabelScratch,
-                    showTimerBar: false);
-                return;
-            }
-
             if (endingPhase != EndingPhase.Dialogue)
             {
                 activeChoiceCount = 0;
@@ -2375,6 +1827,12 @@ namespace CROW.Boss
             }
 
             DialogueNode node = DialogueGraph[Mathf.Clamp(currentNodeIndex, 0, DialogueGraph.Length - 1)];
+            if (node.isPostDialogueFreeMove)
+            {
+                activeChoiceCount = 0;
+                return;
+            }
+
             int count = GetCurrentPhaseChoices(node, out bool isRedInterruptPhase);
             if (count <= 0)
             {
@@ -2405,152 +1863,6 @@ namespace CROW.Boss
                 footerStyle,
                 cachedChoiceRects,
                 choiceLabelScratch);
-        }
-
-        private void DrawFirstPersonPovOverlay(float s)
-        {
-            if (endingPhase != EndingPhase.FirstPersonPovAim && endingPhase != EndingPhase.FirstPersonPovShot)
-            {
-                return;
-            }
-
-            EnsureEndingVisuals();
-            Texture2D solid = GetSolidTex();
-
-            GUI.color = new Color(0.01f, 0.01f, 0.02f, 1f);
-            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), solid);
-
-            // Fit crisp 16:9 POV frame centered on screen
-            const float targetAspect = 16f / 9f;
-            float sw = Screen.width;
-            float sh = Screen.height;
-            float frameW = sw;
-            float frameH = sw / targetAspect;
-            if (frameH > sh)
-            {
-                frameH = sh;
-                frameW = sh * targetAspect;
-            }
-            Rect povRect = new Rect((sw - frameW) * 0.5f, (sh - frameH) * 0.5f, frameW, frameH);
-
-            float t = Time.unscaledTime;
-            float trembleX = endingPhase == EndingPhase.FirstPersonPovAim ? Mathf.Sin(t * 27f) * 1.4f * s : Random.Range(-7f, 7f) * povRecoil * s;
-            float trembleY = endingPhase == EndingPhase.FirstPersonPovAim ? Mathf.Cos(t * 33f) * 1.1f * s : Random.Range(-6f, 6f) * povRecoil * s;
-
-            if (povOwnerTex != null)
-            {
-                GUI.color = Color.white;
-                Rect bgDraw = new Rect(povRect.x + trembleX, povRect.y + trembleY, povRect.width, povRect.height);
-                GUI.DrawTexture(bgDraw, povOwnerTex, ScaleMode.StretchToFill);
-            }
-
-            // Locked-on forehead aim target point
-            Vector2 foreheadPos = new Vector2(
-                povRect.x + povRect.width * 0.50f + trembleX,
-                povRect.y + povRect.height * 0.240f + trembleY);
-
-            // Forehead crimson dot + subtle Katana ZERO lock brackets while aiming
-            if (endingPhase == EndingPhase.FirstPersonPovAim)
-            {
-                float pulse = 0.72f + 0.28f * Mathf.Sin(t * 9f);
-                float dotR = Mathf.Round(5f * s);
-                GUI.color = new Color(1.0f, 0.16f, 0.26f, 0.92f * pulse);
-                GUI.DrawTexture(new Rect(foreheadPos.x - dotR, foreheadPos.y - dotR, dotR * 2f, dotR * 2f), solid);
-                GUI.color = new Color(1f, 0.92f, 0.94f, 0.95f * pulse);
-                GUI.DrawTexture(new Rect(foreheadPos.x - dotR * 0.45f, foreheadPos.y - dotR * 0.45f, dotR * 0.9f, dotR * 0.9f), solid);
-
-                float brk = Mathf.Round(18f * s);
-                float arm = Mathf.Round(6f * s);
-                float thick = Mathf.Max(2f, Mathf.Round(2f * s));
-                GUI.color = new Color(1.0f, 0.22f, 0.32f, 0.65f * pulse);
-                GUI.DrawTexture(new Rect(foreheadPos.x - brk, foreheadPos.y - brk, arm, thick), solid);
-                GUI.DrawTexture(new Rect(foreheadPos.x - brk, foreheadPos.y - brk, thick, arm), solid);
-                GUI.DrawTexture(new Rect(foreheadPos.x + brk - arm, foreheadPos.y - brk, arm, thick), solid);
-                GUI.DrawTexture(new Rect(foreheadPos.x + brk - thick, foreheadPos.y - brk, thick, arm), solid);
-                GUI.DrawTexture(new Rect(foreheadPos.x - brk, foreheadPos.y + brk - thick, arm, thick), solid);
-                GUI.DrawTexture(new Rect(foreheadPos.x - brk, foreheadPos.y + brk - arm, thick, arm), solid);
-                GUI.DrawTexture(new Rect(foreheadPos.x + brk - arm, foreheadPos.y + brk - thick, arm, thick), solid);
-                GUI.DrawTexture(new Rect(foreheadPos.x + brk - thick, foreheadPos.y + brk - arm, thick, arm), solid);
-            }
-
-            // 1st-person CROW pistol hand foreground aligned toward forehead
-            float handW = povRect.width * 0.54f;
-            float handH = handW * (448f / 600f);
-            float breathX = Mathf.Sin(t * 1.9f) * 3.5f * s;
-            float breathY = Mathf.Cos(t * 2.5f) * 3.0f * s;
-            Vector2 desiredMuzzle = new Vector2(
-                foreheadPos.x + 28f * s + breathX + povRecoil * 44f * s,
-                foreheadPos.y + 38f * s + breathY - povRecoil * 26f * s);
-
-            // Barrel muzzle inside Ending_POV_CrowPistolHand sits near (0.24w, 0.17h)
-            Rect handRect = new Rect(
-                desiredMuzzle.x - handW * 0.24f,
-                desiredMuzzle.y - handH * 0.17f,
-                handW,
-                handH);
-
-            if (povHandTex != null)
-            {
-                Matrix4x4 baseMat = GUI.matrix;
-                Vector2 wristPivot = new Vector2(handRect.xMax - handW * 0.12f, handRect.yMax - handH * 0.12f);
-                GUIUtility.RotateAroundPivot(povRecoil * 15f, wristPivot);
-                GUI.color = Color.white;
-                GUI.DrawTexture(handRect, povHandTex, ScaleMode.StretchToFill);
-                GUI.matrix = baseMat;
-            }
-
-            // Gunshot muzzle flash & crimson impact burst
-            if (endingPhase == EndingPhase.FirstPersonPovShot)
-            {
-                if (povShotTimer < 0.09f)
-                {
-                    float fp = 1f - Mathf.Clamp01(povShotTimer / 0.09f);
-                    float starW = 190f * s * (0.65f + fp * 0.55f);
-                    float starH = 26f * s * fp;
-                    GUI.color = new Color(1.0f, 0.90f, 0.45f, 0.95f * fp);
-                    GUI.DrawTexture(new Rect(desiredMuzzle.x - starW * 0.5f, desiredMuzzle.y - starH * 0.5f, starW, starH), solid);
-                    GUI.DrawTexture(new Rect(desiredMuzzle.x - starH * 0.5f, desiredMuzzle.y - starW * 0.5f, starH, starW), solid);
-                    GUI.color = new Color(1f, 1f, 1f, fp);
-                    float core = 44f * s * fp;
-                    GUI.DrawTexture(new Rect(desiredMuzzle.x - core * 0.5f, desiredMuzzle.y - core * 0.5f, core, core), solid);
-                }
-
-                if (povShotTimer < 0.07f)
-                {
-                    float wp = 1f - Mathf.Clamp01(povShotTimer / 0.07f);
-                    GUI.color = new Color(1f, 0.92f, 0.88f, 0.72f * wp);
-                    GUI.DrawTexture(new Rect(0f, 0f, sw, sh), solid);
-                }
-                else
-                {
-                    float redCut = Mathf.Clamp01((povShotTimer - 0.07f) / 0.36f);
-                    GUI.color = new Color(0.55f, 0.02f, 0.08f, 0.45f * (1f - redCut));
-                    GUI.DrawTexture(new Rect(0f, 0f, sw, sh), solid);
-                    float blackOut = Mathf.Clamp01((povShotTimer - 0.22f) / 0.26f);
-                    GUI.color = new Color(0.01f, 0.01f, 0.02f, blackOut);
-                    GUI.DrawTexture(new Rect(0f, 0f, sw, sh), solid);
-                }
-            }
-
-            // Letterbox black bars & bottom fire prompt
-            float barBot = sh - povRect.yMax;
-            GUI.color = new Color(0.01f, 0.01f, 0.02f, 1f);
-            if (povRect.y > 0f) GUI.DrawTexture(new Rect(0f, 0f, sw, povRect.y), solid);
-            if (barBot > 0f) GUI.DrawTexture(new Rect(0f, povRect.yMax, sw, barBot), solid);
-
-            if (endingPhase == EndingPhase.FirstPersonPovAim)
-            {
-                GUIStyle promptStyle = KatanaDialogueSession.CreateOrGetCompactStyle(Mathf.Max(16, Mathf.RoundToInt(20f * s)), ref cachedCompactTextStyle, ref cachedCompactFontSize);
-                promptStyle.alignment = TextAnchor.MiddleCenter;
-                float blink = 0.72f + 0.28f * Mathf.Sin(t * 7f);
-                KatanaDialogueSession.DrawOutlinedArcadeGlyph(
-                    new Rect(0f, povRect.yMax - 54f * s, sw, 34f * s),
-                    "[ 좌클릭 ]  방아쇠를 당긴다",
-                    promptStyle,
-                    new Color(1.0f, 0.30f, 0.38f, blink));
-            }
-
-            GUI.color = Color.white;
         }
 
         private void DrawShatteredSpeechBubbleAndGlyphs(float s)
@@ -2651,13 +1963,13 @@ namespace CROW.Boss
             osdStyle.alignment = TextAnchor.UpperRight;
             GUI.Label(new Rect(Screen.width - 360f * s, 36f * s, 312f * s, 36f * s), $"SP  00:{mins:00}:{Mathf.FloorToInt(secs):00}", osdStyle);
 
-            // 3. Centerpiece Headline ONLY: MISSION COMPLETE (with subtle VHS chromatic glitch edge)
-            GUIStyle titleStyle = CreateDialogueTextStyle(Mathf.Max(28, Mathf.RoundToInt(42f * s)));
+            // 3. Centerpiece Headline: MISSION COMPLETE (with subtle VHS chromatic glitch edge)
+            GUIStyle titleStyle = CreateDialogueTextStyle(Mathf.Max(28, Mathf.RoundToInt(40f * s)));
             titleStyle.alignment = TextAnchor.MiddleCenter;
 
             float glitchPulse = Mathf.Sin(t * 24f) > 0.92f ? Random.Range(-3f, 3f) * s : 0f;
-            float cy = Screen.height * 0.46f;
-            Rect titleRect = new Rect(0f, cy - 30f * s, Screen.width, 60f * s);
+            float cy = Screen.height * 0.25f;
+            Rect titleRect = new Rect(0f, cy - 30f * s, Screen.width, 58f * s);
 
             titleStyle.normal.textColor = new Color(0.18f, 0.92f, 1.0f, 0.45f * panelAlpha);
             GUI.Label(new Rect(titleRect.x - 2f * s + glitchPulse, titleRect.y, titleRect.width, titleRect.height), "MISSION COMPLETE", titleStyle);
@@ -2668,12 +1980,95 @@ namespace CROW.Boss
             titleStyle.normal.textColor = new Color(0.97f, 0.98f, 1.0f, panelAlpha);
             GUI.Label(titleRect, "MISSION COMPLETE", titleStyle);
 
+            // 3B. Full Campaign Summary Card + Speedrun Mode Unlock Callout
+            CROW.UI.GameProgressManager.GetCampaignSummary(out float totalCampaignTime, out int totalCampaignDeaths, out int recordedStages, out bool isFullRun);
+            float cardW = Mathf.Min(Screen.width - 48f * s, Mathf.Round(680f * s));
+            float cardH = Mathf.Round(296f * s);
+            Rect cardRect = new Rect(Mathf.Round((Screen.width - cardW) * 0.5f), Mathf.Round(cy + 46f * s), cardW, cardH);
+
+            GUI.color = new Color(0.025f, 0.032f, 0.06f, 0.90f * panelAlpha);
+            GUI.DrawTexture(cardRect, tex);
+            GUI.color = new Color(0.18f, 0.94f, 1f, 0.72f * panelAlpha);
+            GUI.DrawTexture(new Rect(cardRect.x, cardRect.y, cardRect.width, 2f * s), tex);
+            GUI.color = new Color(0.96f, 0.16f, 0.34f, 0.72f * panelAlpha);
+            GUI.DrawTexture(new Rect(cardRect.x, cardRect.yMax - 2f * s, cardRect.width, 2f * s), tex);
+            GUI.color = Color.white;
+
+            GUIStyle headerStyle = CreateDialogueTextStyle(Mathf.Max(13, Mathf.RoundToInt(16f * s)));
+            headerStyle.alignment = TextAnchor.MiddleLeft;
+            headerStyle.normal.textColor = new Color(0.24f, 0.96f, 1f, 0.95f * panelAlpha);
+            string scopeTag = isFullRun
+                ? "ALL 6 SECTORS CLEARED"
+                : $"{recordedStages} / {CROW.UI.GameProgressManager.StageCount} SECTORS RECORDED";
+            GUI.Label(new Rect(cardRect.x + 26f * s, cardRect.y + 18f * s, cardRect.width - 52f * s, 26f * s),
+                $"CAMPAIGN SUMMARY  //  전체 작전 요약", headerStyle);
+            headerStyle.alignment = TextAnchor.MiddleRight;
+            headerStyle.normal.textColor = new Color(0.68f, 0.76f, 0.86f, 0.88f * panelAlpha);
+            GUI.Label(new Rect(cardRect.x + 26f * s, cardRect.y + 18f * s, cardRect.width - 52f * s, 26f * s),
+                scopeTag, headerStyle);
+
+            GUI.color = new Color(0.20f, 0.32f, 0.44f, 0.7f * panelAlpha);
+            GUI.DrawTexture(new Rect(cardRect.x + 24f * s, cardRect.y + 52f * s, cardRect.width - 48f * s, 1.5f), tex);
+            GUI.color = Color.white;
+
+            GUIStyle rowLabelStyle = CreateDialogueTextStyle(Mathf.Max(15, Mathf.RoundToInt(19f * s)));
+            GUIStyle rowValueStyle = CreateDialogueTextStyle(Mathf.Max(16, Mathf.RoundToInt(22f * s)));
+            rowLabelStyle.alignment = TextAnchor.MiddleLeft;
+            rowValueStyle.alignment = TextAnchor.MiddleRight;
+
+            float rowY = cardRect.y + 68f * s;
+            float rowH = 38f * s;
+
+            // Row 1: Total Clear Time
+            rowLabelStyle.normal.textColor = new Color(0.88f, 0.92f, 0.98f, 0.95f * panelAlpha);
+            rowValueStyle.normal.textColor = new Color(0.24f, 0.98f, 1.0f, panelAlpha);
+            GUI.Label(new Rect(cardRect.x + 28f * s, rowY, cardRect.width * 0.58f, rowH), "전체 캠페인 총 클리어 타임", rowLabelStyle);
+            GUI.Label(new Rect(cardRect.x + 28f * s, rowY, cardRect.width - 56f * s, rowH), CROW.UI.GameProgressManager.FormatTime(totalCampaignTime), rowValueStyle);
+
+            // Row 2: Total Deaths
+            rowY += 44f * s;
+            rowValueStyle.normal.textColor = totalCampaignDeaths == 0
+                ? new Color(0.32f, 1.0f, 0.65f, panelAlpha)
+                : new Color(1.0f, 0.34f, 0.42f, panelAlpha);
+            GUI.Label(new Rect(cardRect.x + 28f * s, rowY, cardRect.width * 0.58f, rowH), "전체 캠페인 총 사망 수", rowLabelStyle);
+            GUI.Label(new Rect(cardRect.x + 28f * s, rowY, cardRect.width - 56f * s, rowH), $"{totalCampaignDeaths} DEATHS", rowValueStyle);
+
+            // Row 3: Stage 5 Final Boss Result
+            rowY += 44f * s;
+            rowLabelStyle.normal.textColor = new Color(0.66f, 0.72f, 0.80f, 0.90f * panelAlpha);
+            rowValueStyle.normal.textColor = new Color(0.86f, 0.90f, 0.96f, 0.92f * panelAlpha);
+            GUI.Label(new Rect(cardRect.x + 28f * s, rowY, cardRect.width * 0.52f, rowH), "최종 보스전 (STAGE 5)", rowLabelStyle);
+            GUI.Label(new Rect(cardRect.x + 28f * s, rowY, cardRect.width - 56f * s, rowH),
+                $"{CROW.UI.GameProgressManager.FormatTime(clearDurationSeconds)}   ·   {endingRecordedDeaths} DEATHS", rowValueStyle);
+
+            // Unlock Banner
+            Rect unlockRect = new Rect(cardRect.x + 24f * s, cardRect.yMax - 82f * s, cardRect.width - 48f * s, 60f * s);
+            float pulse = 0.76f + 0.24f * Mathf.Sin(t * 5.2f);
+            GUI.color = new Color(0.10f, 0.16f, 0.22f, 0.92f * panelAlpha);
+            GUI.DrawTexture(unlockRect, tex);
+            GUI.color = new Color(1.0f, 0.82f, 0.28f, 0.80f * pulse * panelAlpha);
+            GUI.DrawTexture(new Rect(unlockRect.x, unlockRect.y, unlockRect.width, 1.5f), tex);
+            GUI.DrawTexture(new Rect(unlockRect.x, unlockRect.yMax - 1.5f, unlockRect.width, 1.5f), tex);
+            GUI.color = Color.white;
+
+            GUIStyle unlockTitleStyle = CreateDialogueTextStyle(Mathf.Max(14, Mathf.RoundToInt(18f * s)));
+            unlockTitleStyle.alignment = TextAnchor.MiddleCenter;
+            unlockTitleStyle.normal.textColor = new Color(1.0f, 0.86f, 0.34f, pulse * panelAlpha);
+            GUI.Label(new Rect(unlockRect.x, unlockRect.y + 6f * s, unlockRect.width, 26f * s),
+                "★   SPEEDRUN MODE UNLOCKED  //  스피드런 모드 해금   ★", unlockTitleStyle);
+
+            GUIStyle unlockSubStyle = CreateDialogueTextStyle(Mathf.Max(11, Mathf.RoundToInt(13f * s)));
+            unlockSubStyle.alignment = TextAnchor.MiddleCenter;
+            unlockSubStyle.normal.textColor = new Color(0.76f, 0.90f, 0.98f, 0.90f * panelAlpha);
+            GUI.Label(new Rect(unlockRect.x, unlockRect.y + 32f * s, unlockRect.width, 22f * s),
+                "타이틀 메뉴에서 [ SPEEDRUN ] 항목이 개방되었습니다.", unlockSubStyle);
+
             // 4. Bottom VHS Transport Controls
             GUIStyle promptStyle = CreateDialogueTextStyle(Mathf.Max(12, Mathf.RoundToInt(15f * s)));
             promptStyle.alignment = TextAnchor.MiddleCenter;
             promptStyle.normal.textColor = new Color(0.92f, 0.78f, 0.38f, panelAlpha);
             GUI.Label(
-                new Rect(0f, Screen.height - 92f * s, Screen.width, 32f * s),
+                new Rect(0f, Screen.height - 84f * s, Screen.width, 32f * s),
                 "[R] RETRY (보스전 재도전)    |    [ENTER / ESC / T] TITLE",
                 promptStyle);
 
@@ -2715,33 +2110,12 @@ namespace CROW.Boss
                 GUI.Label(pr, prompt, pst);
             }
 
-            // 2A. Active Katana ZERO Dialogue + Player Reply + Choices / 1st-Person POV
+            // 2A. Active Katana ZERO Dialogue + Player Reply + Choices
             if (isCowering && !isOwnerDead)
             {
-                if (endingPhase == EndingPhase.FirstPersonPovAim || endingPhase == EndingPhase.FirstPersonPovShot)
-                {
-                    DrawFirstPersonPovOverlay(s);
-                }
-                else
-                {
-                    DrawOwnerDialogueBubble(s);
-                    DrawPlayerReplyBubble(s);
-                    DrawDialogueChoices(s);
-
-                    if (endingPhase == EndingPhase.PickUpRaise && povFadeInAlpha > 0.01f)
-                    {
-                        GUI.color = new Color(0.01f, 0.01f, 0.02f, povFadeInAlpha);
-                        GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), GetSolidTex());
-                        GUI.color = Color.white;
-                    }
-                }
-            }
-
-            if (endingPhase == EndingPhase.FirstPersonPovAim && povFadeInAlpha > 0.01f)
-            {
-                GUI.color = new Color(0.01f, 0.01f, 0.02f, povFadeInAlpha);
-                GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), GetSolidTex());
-                GUI.color = Color.white;
+                DrawOwnerDialogueBubble(s);
+                DrawPlayerReplyBubble(s);
+                DrawDialogueChoices(s);
             }
 
             // 2B. Shattered Bubble Shards, Cut Interrupt Sparks & Flying Chromatic Glyphs

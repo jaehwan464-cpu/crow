@@ -14,6 +14,8 @@ namespace CROW.UI
         private const string PrefStageClearedPrefix = "CROW_PROG_STG_CLEARED_";
         private const string PrefStageBestTimePrefix = "CROW_PROG_STG_TIME_";
         private const string PrefStageBestDeathsPrefix = "CROW_PROG_STG_DEATHS_";
+        private const string PrefRunStageTimePrefix = "CROW_PROG_RUN_TIME_";
+        private const string PrefRunStageDeathsPrefix = "CROW_PROG_RUN_DEATHS_";
 
         public static readonly string[] CampaignScenes =
         {
@@ -44,6 +46,7 @@ namespace CROW.UI
         public static int UnlockedMaxIndex { get { EnsureInitialized(); return unlockedMaxIndex; } }
         public static string ContinueScene { get { EnsureInitialized(); return continueScene; } }
         public static bool CampaignCompleted { get { EnsureInitialized(); return campaignCompleted; } }
+        public static bool IsSpeedrunUnlocked => CampaignCompleted;
         public static bool HasSaveData
         {
             get
@@ -190,6 +193,9 @@ namespace CROW.UI
                 PlayerPrefs.SetInt(PrefStageBestDeathsPrefix + idx, validDeaths);
             }
 
+            PlayerPrefs.SetFloat(PrefRunStageTimePrefix + idx, validTime);
+            PlayerPrefs.SetInt(PrefRunStageDeathsPrefix + idx, validDeaths);
+
             if (idx + 1 < CampaignScenes.Length)
             {
                 if (idx + 1 > unlockedMaxIndex)
@@ -212,6 +218,49 @@ namespace CROW.UI
             PlayerPrefs.Save();
         }
 
+        public static void ResetCurrentRunStats()
+        {
+            EnsureInitialized();
+            for (int i = 0; i < CampaignScenes.Length; i++)
+            {
+                PlayerPrefs.DeleteKey(PrefRunStageTimePrefix + i);
+                PlayerPrefs.DeleteKey(PrefRunStageDeathsPrefix + i);
+            }
+            PlayerPrefs.Save();
+        }
+
+        public static void GetCampaignSummary(out float totalTimeSeconds, out int totalDeaths, out int recordedStages, out bool isFullRun)
+        {
+            EnsureInitialized();
+            totalTimeSeconds = 0f;
+            totalDeaths = 0;
+            recordedStages = 0;
+
+            for (int i = 0; i < CampaignScenes.Length; i++)
+            {
+                float stageTime = PlayerPrefs.GetFloat(PrefRunStageTimePrefix + i, -1f);
+                if (stageTime < 0f)
+                {
+                    stageTime = PlayerPrefs.GetFloat(PrefStageBestTimePrefix + i, -1f);
+                }
+
+                if (stageTime >= 0f)
+                {
+                    totalTimeSeconds += stageTime;
+                    recordedStages++;
+
+                    int stageDeaths = PlayerPrefs.GetInt(PrefRunStageDeathsPrefix + i, -1);
+                    if (stageDeaths < 0)
+                    {
+                        stageDeaths = Mathf.Max(0, PlayerPrefs.GetInt(PrefStageBestDeathsPrefix + i, 0));
+                    }
+                    totalDeaths += stageDeaths;
+                }
+            }
+
+            isFullRun = recordedStages == CampaignScenes.Length;
+        }
+
         public static void ResetAllProgress()
         {
             initialized = true;
@@ -227,6 +276,8 @@ namespace CROW.UI
                 PlayerPrefs.DeleteKey(PrefStageClearedPrefix + i);
                 PlayerPrefs.DeleteKey(PrefStageBestTimePrefix + i);
                 PlayerPrefs.DeleteKey(PrefStageBestDeathsPrefix + i);
+                PlayerPrefs.DeleteKey(PrefRunStageTimePrefix + i);
+                PlayerPrefs.DeleteKey(PrefRunStageDeathsPrefix + i);
             }
             PlayerPrefs.Save();
         }

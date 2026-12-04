@@ -1041,8 +1041,16 @@ namespace CROW.Environment
         private void SetCombatControlsEnabled(bool unlocked)
         {
             if (playerAttack != null) playerAttack.IsInputBlocked = !unlocked;
-            if (playerDodge != null) playerDodge.enabled = unlocked;
-            if (dashSkill != null) dashSkill.enabled = unlocked;
+            if (playerDodge != null)
+            {
+                playerDodge.IsInputBlocked = !unlocked;
+                playerDodge.enabled = unlocked;
+            }
+            if (dashSkill != null)
+            {
+                dashSkill.IsInputBlocked = !unlocked;
+                dashSkill.enabled = unlocked;
+            }
             if (overloadSkill != null) overloadSkill.enabled = unlocked;
         }
 

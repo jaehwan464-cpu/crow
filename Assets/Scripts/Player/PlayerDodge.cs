@@ -448,6 +448,7 @@ namespace CROW.Player
 
             // 공격 도중 회피 입력 시 공격 즉시 캔슬 후 회피 전환
 
+            if (playerAttack == null) playerAttack = GetComponent<PlayerAttack>();
             if (playerAttack != null && playerAttack.IsAttacking)
 
             {
@@ -950,6 +951,7 @@ namespace CROW.Player
             {
                 playerMovement.ClearJumpBuffer();
                 playerMovement.IsDashing = false;
+                playerMovement.RefreshGrounded();
                 playerMovement.CancelDodgeAnimation();
             }
         }

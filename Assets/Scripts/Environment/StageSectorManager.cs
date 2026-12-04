@@ -29,6 +29,9 @@ namespace CROW.Environment
 
         [NonSerialized] public readonly List<EnemyBase> sectorEnemies = new List<EnemyBase>();
         [NonSerialized] public readonly List<EnemyBase> ambushEnemies = new List<EnemyBase>();
+        [NonSerialized] public readonly List<Collider2D> floorHatchColliders = new List<Collider2D>(4);
+        [NonSerialized] public float floorHatchTopY;
+        [NonSerialized] public bool isFloorHatchSealed;
         [NonSerialized] public bool ambushTriggered;
         [NonSerialized] public bool isCleared;
         [NonSerialized] public Vector3 initialBarrierLocalPos;
@@ -93,6 +96,7 @@ namespace CROW.Environment
         private PlayerMovement playerMovement;
         private PlayerHealth playerHealth;
         private Rigidbody2D playerRb;
+        private BoxCollider2D playerBodyCollider;
         private float activeCameraLockMinX;
         private float activeCameraLockMaxX;
         private float activeCameraLockMinY;
@@ -193,6 +197,15 @@ namespace CROW.Environment
             {
                 playerMovement = UnityEngine.Object.FindFirstObjectByType<PlayerMovement>();
             }
+            if (playerMovement != null)
+            {
+                playerBodyCollider = playerMovement.GetComponent<BoxCollider2D>();
+            }
+
+            BoxCollider2D[] allGroundColliders = lockCameraVerticallyToActiveSector
+                ? UnityEngine.Object.FindObjectsByType<BoxCollider2D>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                : null;
+            int groundLayerMask = LayerMask.NameToLayer("Ground");
 
             for (int i = 0; i < sectors.Count; i++)
             {
@@ -206,6 +219,8 @@ namespace CROW.Environment
                     s.initialBarrierLocalPos = s.barrierVisualTransform.localPosition;
                     s.initialPosCached = true;
                 }
+                CacheFloorHatchColliders(s, i, allGroundColliders, groundLayerMask);
+                SetSectorFloorHatchSealed(s, false);
             }
 
             EnemyBase[] allEnemies = UnityEngine.Object.FindObjectsByType<EnemyBase>(FindObjectsInactive.Include, FindObjectsSortMode.None);
@@ -501,6 +516,148 @@ namespace CROW.Environment
             }
         }
 
+        private BoxCollider2D EnsurePlayerBodyCollider()
+        {
+            if (playerBodyCollider == null && playerMovement != null)
+            {
+                playerBodyCollider = playerMovement.GetComponent<BoxCollider2D>();
+            }
+            return playerBodyCollider;
+        }
+
+        private void CacheFloorHatchColliders(StageSectorDefinition s, int sectorIndex, BoxCollider2D[] allColliders, int groundLayer)
+        {
+            if (s == null) return;
+            s.floorHatchColliders.Clear();
+            s.floorHatchTopY = s.boundsMax.y;
+            s.isFloorHatchSealed = false;
+
+            if (!lockCameraVerticallyToActiveSector || allColliders == null || sectorIndex >= sectors.Count - 1 || s.barrierCollider == null)
+            {
+                return;
+            }
+            if (sectors[sectorIndex + 1].boundsMin.y < s.boundsMax.y - 0.25f)
+            {
+                return;
+            }
+
+            Vector2 barCenter = (Vector2)s.barrierCollider.transform.TransformPoint(s.barrierCollider.offset);
+            Vector2 barSize = Vector2.Scale(s.barrierCollider.size, (Vector2)s.barrierCollider.transform.lossyScale);
+            float halfW = Mathf.Abs(barSize.x) * 0.5f + 0.35f;
+            float gateMinX = barCenter.x - halfW;
+            float gateMaxX = barCenter.x + halfW;
+            float boundaryY = s.boundsMax.y;
+
+            for (int i = 0; i < allColliders.Length; i++)
+            {
+                BoxCollider2D col = allColliders[i];
+                if (col == null || col == s.barrierCollider || col.isTrigger) continue;
+                if (groundLayer >= 0 && col.gameObject.layer != groundLayer) continue;
+                if (!col.usedByEffector || col.GetComponent<StairPlatform>() != null) continue;
+
+                Vector2 cCenter = (Vector2)col.transform.TransformPoint(col.offset);
+                Vector2 cSize = Vector2.Scale(col.size, (Vector2)col.transform.lossyScale);
+                float cHalfW = Mathf.Abs(cSize.x) * 0.5f;
+                float cHalfH = Mathf.Abs(cSize.y) * 0.5f;
+                float colMinX = cCenter.x - cHalfW;
+                float colMaxX = cCenter.x + cHalfW;
+                float colMaxY = cCenter.y + cHalfH;
+
+                if (colMaxX >= gateMinX && colMinX <= gateMaxX && Mathf.Abs(colMaxY - boundaryY) <= 0.45f)
+                {
+                    s.floorHatchColliders.Add(col);
+                    if (colMaxY > s.floorHatchTopY)
+                    {
+                        s.floorHatchTopY = colMaxY;
+                    }
+                }
+            }
+        }
+
+        private void SetSectorFloorHatchSealed(StageSectorDefinition s, bool sealedState)
+        {
+            if (s == null) return;
+            s.isFloorHatchSealed = sealedState;
+            BoxCollider2D playerCol = EnsurePlayerBodyCollider();
+
+            for (int i = 0; i < s.floorHatchColliders.Count; i++)
+            {
+                Collider2D col = s.floorHatchColliders[i];
+                if (col == null) continue;
+                col.usedByEffector = !sealedState;
+                PlatformEffector2D eff = col.GetComponent<PlatformEffector2D>();
+                if (eff != null)
+                {
+                    eff.enabled = !sealedState;
+                }
+                if (sealedState && playerCol != null)
+                {
+                    Physics2D.IgnoreCollision(playerCol, col, false);
+                }
+            }
+
+            if (sealedState && s.isCleared)
+            {
+                // Keep the tall gate collider disabled above floorTop so the player's feet don't snag,
+                // while visually shutting the hatch slab & beacons.
+                if (s.barrierCollider != null)
+                {
+                    s.barrierCollider.enabled = false;
+                }
+                if (s.barrierVisualTransform != null && s.initialPosCached)
+                {
+                    s.barrierVisualTransform.localPosition = s.initialBarrierLocalPos;
+                }
+                if (s.barrierStatusRenderers != null)
+                {
+                    for (int i = 0; i < s.barrierStatusRenderers.Length; i++)
+                    {
+                        if (s.barrierStatusRenderers[i] != null)
+                        {
+                            s.barrierStatusRenderers[i].color = LockedColor;
+                        }
+                    }
+                }
+            }
+        }
+
+        private void UpdateVerticalFloorHatchSeals()
+        {
+            if (!lockCameraVerticallyToActiveSector || sectors == null || sectors.Count == 0 || playerMovement == null)
+            {
+                return;
+            }
+
+            BoxCollider2D playerCol = EnsurePlayerBodyCollider();
+            float playerFeetY;
+            if (playerCol != null)
+            {
+                Vector2 pCenter = (Vector2)playerCol.transform.TransformPoint(playerCol.offset);
+                Vector2 pSize = Vector2.Scale(playerCol.size, (Vector2)playerCol.transform.lossyScale);
+                playerFeetY = pCenter.y - Mathf.Abs(pSize.y) * 0.5f;
+            }
+            else
+            {
+                playerFeetY = playerMovement.transform.position.y;
+            }
+
+            for (int i = 0; i < activeSectorIndex && i < sectors.Count; i++)
+            {
+                var sec = sectors[i];
+                if (sec == null || !sec.isCleared || sec.isFloorHatchSealed) continue;
+
+                float hatchTop = sec.floorHatchTopY > 0f ? sec.floorHatchTopY : sec.boundsMax.y;
+                bool climbedOntoUpperFloor =
+                    playerFeetY >= hatchTop + 0.04f ||
+                    (playerMovement.IsGrounded && playerFeetY >= hatchTop - 0.03f);
+
+                if (climbedOntoUpperFloor)
+                {
+                    SetSectorFloorHatchSealed(sec, true);
+                }
+            }
+        }
+
         private void SetSectorBarrierLocked(StageSectorDefinition s, bool locked)
         {
             if (s.barrierCollider != null)
@@ -508,17 +665,18 @@ namespace CROW.Environment
                 s.barrierCollider.enabled = locked;
             }
 
+            bool visualClosed = locked || s.isFloorHatchSealed;
             if (s.barrierVisualTransform != null && s.initialPosCached)
             {
                 Vector3 offset = s.slideVertical
-                    ? new Vector3(0f, locked ? 0f : s.openSlideOffset, 0f)
-                    : new Vector3(locked ? 0f : s.openSlideOffset, 0f, 0f);
+                    ? new Vector3(0f, visualClosed ? 0f : s.openSlideOffset, 0f)
+                    : new Vector3(visualClosed ? 0f : s.openSlideOffset, 0f, 0f);
                 s.barrierVisualTransform.localPosition = s.initialBarrierLocalPos + offset;
             }
 
             if (s.barrierStatusRenderers != null)
             {
-                Color c = locked ? LockedColor : UnlockedColor;
+                Color c = visualClosed ? LockedColor : UnlockedColor;
                 for (int i = 0; i < s.barrierStatusRenderers.Length; i++)
                 {
                     if (s.barrierStatusRenderers[i] != null)
@@ -603,11 +761,16 @@ namespace CROW.Environment
                     var s = sectors[i];
                     if (i < clampedIdx && s.isCleared)
                     {
-                        // Keep cleared sector enemies dead/inactive and barrier open
+                        // Keep cleared sector enemies dead/inactive and keep climbed floor hatches sealed
                         SetSectorBarrierLocked(s, false);
+                        if (lockCameraVerticallyToActiveSector)
+                        {
+                            SetSectorFloorHatchSealed(s, true);
+                        }
                         continue;
                     }
 
+                    SetSectorFloorHatchSealed(s, false);
                     s.isCleared = false;
                     s.ambushTriggered = false;
                     for (int j = 0; j < s.sectorEnemies.Count; j++)
@@ -779,6 +942,16 @@ namespace CROW.Environment
                 desiredPos = FactoryLockdownRoomController.ActiveLockedRoom.ClampPositionInsideSealedRoom(desiredPos);
             }
 
+            if (lockCameraVerticallyToActiveSector && sectors != null && activeSectorIndex > 0 && activeSectorIndex < sectors.Count)
+            {
+                var prevSec = sectors[activeSectorIndex - 1];
+                if (prevSec != null && prevSec.isFloorHatchSealed)
+                {
+                    float sealedFloorY = prevSec.floorHatchTopY > 0f ? prevSec.floorHatchTopY : prevSec.boundsMax.y;
+                    desiredPos.y = Mathf.Max(desiredPos.y, sealedFloorY);
+                }
+            }
+
             if (isBossStage || stageAllCleared || !useCameraStageBounds || sectors == null || sectors.Count == 0)
             {
                 return desiredPos;
@@ -829,12 +1002,15 @@ namespace CROW.Environment
             }
             if (playerRb == null) playerRb = playerMovement.GetComponent<Rigidbody2D>();
 
-            if (!stageAllCleared && activeSectorIndex >= 0 && activeSectorIndex < sectors.Count)
+            UpdateVerticalFloorHatchSeals();
+
+            if (activeSectorIndex >= 0 && activeSectorIndex < sectors.Count)
             {
                 var cur = sectors[activeSectorIndex];
                 bool boundsDirty = false;
+                bool hasReachedSealedPrevFloor = activeSectorIndex > 0 && sectors[activeSectorIndex - 1] != null && sectors[activeSectorIndex - 1].isFloorHatchSealed;
 
-                if (lockCameraToActiveSector)
+                if (lockCameraToActiveSector && !stageAllCleared)
                 {
                     float targetMinX = Mathf.Max(stageCameraBoundsMin.x, cur.boundsMin.x);
                     if (activeCameraLockMinX < targetMinX && playerMovement.transform.position.x >= targetMinX + 1.5f)
@@ -854,7 +1030,7 @@ namespace CROW.Environment
                 if (lockCameraVerticallyToActiveSector)
                 {
                     float targetMinY = Mathf.Max(stageCameraBoundsMin.y, cur.boundsMin.y);
-                    if (activeCameraLockMinY < targetMinY && playerMovement.transform.position.y >= targetMinY + 1.0f)
+                    if (activeCameraLockMinY < targetMinY && (hasReachedSealedPrevFloor || playerMovement.transform.position.y >= targetMinY + 1.0f))
                     {
                         UnityEngine.Camera mainCam = UnityEngine.Camera.main;
                         if (mainCam != null && mainCam.orthographic)
@@ -916,6 +1092,30 @@ namespace CROW.Environment
                                 vel.x = 0f;
                                 playerRb.linearVelocity = vel;
                             }
+                        }
+                    }
+                }
+            }
+
+            if (lockCameraVerticallyToActiveSector && activeSectorIndex > 0 && activeSectorIndex < sectors.Count)
+            {
+                var prevSec = sectors[activeSectorIndex - 1];
+                if (prevSec != null && prevSec.isFloorHatchSealed)
+                {
+                    float floorTop = prevSec.floorHatchTopY > 0f ? prevSec.floorHatchTopY : prevSec.boundsMax.y;
+                    float minAllowedY = floorTop - 0.12f;
+                    float predictedY = pos.y + vel.y * dt;
+                    if (pos.y < minAllowedY || predictedY < minAllowedY)
+                    {
+                        if (pos.y < minAllowedY)
+                        {
+                            pos.y = floorTop + 0.02f;
+                            clamped = true;
+                        }
+                        if (playerRb != null && vel.y < 0f)
+                        {
+                            vel.y = 0f;
+                            playerRb.linearVelocity = vel;
                         }
                     }
                 }
