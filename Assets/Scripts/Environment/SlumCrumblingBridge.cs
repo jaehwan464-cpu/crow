@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using CROW.Combat;
 using CROW.CameraSystem;
@@ -13,6 +14,8 @@ namespace CROW.Environment
         [SerializeField] private Sprite brokenSprite;
         [SerializeField] private BoxCollider2D bridgeCollider;
         [SerializeField] private float collapseDelay = 0.06f;
+
+        private static readonly List<Collider2D> s_OverlapBuffer = new List<Collider2D>(16);
 
         private bool isTriggered;
         private bool isCollapsed;
@@ -78,13 +81,17 @@ namespace CROW.Environment
                     else
                     {
                         // 넉백되어 날아온 적이 다리 위에 닿으면 즉시 붕괴
-                        Collider2D[] hits = Physics2D.OverlapBoxAll(
+                        s_OverlapBuffer.Clear();
+                        Physics2D.OverlapBox(
                             new Vector2(b.center.x, b.max.y + 0.45f),
                             new Vector2(b.size.x + 0.25f, 1.0f),
-                            0f);
-                        for (int i = 0; i < hits.Length; i++)
+                            0f,
+                            ContactFilter2D.noFilter,
+                            s_OverlapBuffer);
+                        for (int i = 0; i < s_OverlapBuffer.Count; i++)
                         {
-                            var kb = hits[i] != null ? hits[i].GetComponentInParent<KnockbackReceiver>() : null;
+                            var hitCol = s_OverlapBuffer[i];
+                            var kb = hitCol != null ? hitCol.GetComponentInParent<KnockbackReceiver>() : null;
                             if (kb != null && kb.IsKnockedBack)
                             {
                                 TriggerCollapse();
@@ -142,21 +149,25 @@ namespace CROW.Environment
                 Hitbox.SpawnSparkEffect(transform.position, new Color(0.78f, 0.56f, 0.36f, 1f), 0.55f, 0.16f);
 
                 // 다리 위에 서 있던 적도 함께 아래로 낙하·경직
-                Collider2D[] hits = Physics2D.OverlapBoxAll(
+                s_OverlapBuffer.Clear();
+                Physics2D.OverlapBox(
                     new Vector2(b.center.x, b.max.y + 0.65f),
                     new Vector2(b.size.x + 0.4f, 1.4f),
-                    0f);
-                for (int i = 0; i < hits.Length; i++)
+                    0f,
+                    ContactFilter2D.noFilter,
+                    s_OverlapBuffer);
+                for (int i = 0; i < s_OverlapBuffer.Count; i++)
                 {
-                    var enemy = hits[i] != null ? hits[i].GetComponentInParent<EnemyBase>() : null;
+                    var hitCol = s_OverlapBuffer[i];
+                    var enemy = hitCol != null ? hitCol.GetComponentInParent<EnemyBase>() : null;
                     if (enemy == null || enemy.IsDead || !enemy.gameObject.activeInHierarchy) continue;
-                    var kb = enemy.GetComponent<KnockbackReceiver>();
+                    var kb = enemy.CachedKnockbackReceiver != null ? enemy.CachedKnockbackReceiver : enemy.GetComponent<KnockbackReceiver>();
                     if (kb != null)
                     {
                         float dir = enemy.transform.position.x >= b.center.x ? 1f : -1f;
                         kb.ApplyKnockback(new Vector2(dir * 0.4f, -1f).normalized, 2.5f, 0.55f);
                     }
-                    var erb = enemy.GetComponent<Rigidbody2D>();
+                    var erb = enemy.CachedRigidbody != null ? enemy.CachedRigidbody : enemy.GetComponent<Rigidbody2D>();
                     if (erb != null && erb.simulated)
                     {
                         erb.linearVelocity = new Vector2(erb.linearVelocity.x * 0.5f, Mathf.Min(erb.linearVelocity.y, -4.5f));

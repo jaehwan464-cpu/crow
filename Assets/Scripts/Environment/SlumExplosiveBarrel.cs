@@ -21,6 +21,9 @@ namespace CROW.Environment
         [SerializeField] private int enemyDamageHits = 2;
         [SerializeField] private int enemyBulletHitsToDetonate = 2;
 
+        private readonly List<Collider2D> overlapBuffer = new List<Collider2D>(16);
+        private readonly HashSet<EnemyBase> hitEnemiesBuffer = new HashSet<EnemyBase>();
+
         private bool isExploded;
         private int enemyBulletsTaken;
         private float warningFlashTimer;
@@ -114,16 +117,17 @@ namespace CROW.Environment
                 Hitbox.SpawnSparkEffect(center + new Vector2(0.45f, 0.35f), new Color(1.0f, 0.85f, 0.30f, 1f), 0.95f, 0.20f);
             }
 
-            Collider2D[] hits = Physics2D.OverlapCircleAll(center, blastRadius);
-            var hitEnemies = new HashSet<EnemyBase>();
+            overlapBuffer.Clear();
+            hitEnemiesBuffer.Clear();
+            Physics2D.OverlapCircle(center, blastRadius, ContactFilter2D.noFilter, overlapBuffer);
 
-            for (int i = 0; i < hits.Length; i++)
+            for (int i = 0; i < overlapBuffer.Count; i++)
             {
-                Collider2D col = hits[i];
+                Collider2D col = overlapBuffer[i];
                 if (col == null) continue;
 
                 EnemyBase enemy = col.GetComponentInParent<EnemyBase>();
-                if (enemy != null && !enemy.IsDead && enemy.gameObject.activeInHierarchy && hitEnemies.Add(enemy))
+                if (enemy != null && !enemy.IsDead && enemy.gameObject.activeInHierarchy && hitEnemiesBuffer.Add(enemy))
                 {
                     Vector2 dir = ((Vector2)enemy.transform.position - center + new Vector2(0f, 0.45f)).normalized;
                     if (dir.sqrMagnitude < 0.01f) dir = new Vector2(1f, 0.5f).normalized;

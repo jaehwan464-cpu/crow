@@ -36,6 +36,13 @@ namespace CROW.UI
         private GUIStyle bannerStyle;
         private int cachedScaleKey = -1;
         private readonly List<EnemyBase> offscreenEnemyScratch = new List<EnemyBase>(4);
+        private int cachedTimerTenths = -1;
+        private string cachedTimerText = "00:00.0";
+        private int cachedTargetAlive = -1;
+        private string cachedTargetText = "TARGET 00";
+        private string cachedHeaderStageTitle = string.Empty;
+        private string cachedHeaderSectorLabel = string.Empty;
+        private string cachedHeaderLine = string.Empty;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void EnsureBootstrapped()
@@ -134,6 +141,7 @@ namespace CROW.UI
 
         private void OnGUI()
         {
+            if (Event.current.type != EventType.Repaint) return;
             if (ShouldHideHud()) return;
 
             GUI.depth = -10;
@@ -347,7 +355,7 @@ namespace CROW.UI
                 {
                     EnemyBase e = sec.sectorEnemies[i];
                     if (e == null) continue;
-                    var opt = e.GetComponent<SlumOptionalEnemyMarker>();
+                    var opt = e.CachedOptionalMarker;
                     if (opt != null && !opt.IsCurrentlyRequired) continue;
                     totalInSector++;
                     bool isWaitingInAmbush = !sec.ambushTriggered && sec.ambushEnemies != null && sec.ambushEnemies.Contains(e);
@@ -374,11 +382,25 @@ namespace CROW.UI
                 bridgeAccent,
                 flushTopEdge: true);
 
-            // Top crisp header line
-            string headerLine = isBoss ? mgr.StageDisplayTitle : $"{mgr.StageDisplayTitle}   //   {sectorLabel}";
+            // Top crisp header line (cached to avoid per-frame string allocations)
+            if (isBoss)
+            {
+                if (cachedHeaderStageTitle != mgr.StageDisplayTitle || cachedHeaderSectorLabel != null)
+                {
+                    cachedHeaderStageTitle = mgr.StageDisplayTitle;
+                    cachedHeaderSectorLabel = null;
+                    cachedHeaderLine = cachedHeaderStageTitle ?? string.Empty;
+                }
+            }
+            else if (cachedHeaderStageTitle != mgr.StageDisplayTitle || cachedHeaderSectorLabel != sectorLabel)
+            {
+                cachedHeaderStageTitle = mgr.StageDisplayTitle;
+                cachedHeaderSectorLabel = sectorLabel;
+                cachedHeaderLine = $"{cachedHeaderStageTitle}   //   {cachedHeaderSectorLabel}";
+            }
             CrowHudFontsAndArt.DrawShadowedText(
                 new Rect(panelX + 18f * s, Mathf.Round(4f * s), panelW - 36f * s, Mathf.Round(18f * s)),
-                headerLine, sectorHeaderStyle, new Color(0.86f, 0.94f, 1.00f, 0.98f));
+                cachedHeaderLine, sectorHeaderStyle, new Color(0.86f, 0.94f, 1.00f, 0.98f));
 
             Color prev = GUI.color;
             if (isBoss)
@@ -410,9 +432,14 @@ namespace CROW.UI
             float totalRowW = labelW + pipsW;
             float startX = Mathf.Round(panelX + (panelW - totalRowW) * 0.5f);
 
+            if (cachedTargetAlive != aliveInSector)
+            {
+                cachedTargetAlive = aliveInSector;
+                cachedTargetText = $"TARGET {aliveInSector:00}";
+            }
             CrowHudFontsAndArt.DrawShadowedText(
                 new Rect(startX, Mathf.Round(24f * s), labelW, Mathf.Round(20f * s)),
-                $"TARGET {aliveInSector:00}", statusValueStyle, new Color(1.00f, 0.44f, 0.56f, 1f));
+                cachedTargetText, statusValueStyle, new Color(1.00f, 0.44f, 0.56f, 1f));
 
             float pipBaseX = startX + labelW + Mathf.Round(4f * s);
             float pipY = Mathf.Round(27f * s);
@@ -450,11 +477,19 @@ namespace CROW.UI
             GUI.DrawTexture(new Rect(panelX + 16f * s, Mathf.Round(13f * s), iconSz, iconSz),
                 CrowHudFontsAndArt.ClockIconTex, ScaleMode.ScaleToFit);
 
-            int mins = Mathf.FloorToInt(stageElapsedTimer / 60f);
-            float secs = stageElapsedTimer % 60f;
+            int tenths = Mathf.FloorToInt(stageElapsedTimer * 10f);
+            if (tenths != cachedTimerTenths)
+            {
+                cachedTimerTenths = tenths;
+                int totalSec = tenths / 10;
+                int mins = totalSec / 60;
+                int secs = totalSec % 60;
+                int frac = tenths % 10;
+                cachedTimerText = $"{mins:00}:{secs:00}.{frac}";
+            }
             CrowHudFontsAndArt.DrawShadowedText(
                 new Rect(panelX + 38f * s, Mathf.Round(8f * s), 108f * s, Mathf.Round(28f * s)),
-                $"{mins:00}:{secs:00.0}", timerMonoStyle, new Color(0.95f, 0.98f, 1.00f, 1f));
+                cachedTimerText, timerMonoStyle, new Color(0.95f, 0.98f, 1.00f, 1f));
 
             // Tactile 3D-beveled ESC keycap chip
             Rect escRect = new Rect(panelX + panelW - 64f * s, Mathf.Round(10f * s), Mathf.Round(48f * s), Mathf.Round(22f * s));

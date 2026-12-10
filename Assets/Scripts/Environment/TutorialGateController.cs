@@ -1056,6 +1056,7 @@ namespace CROW.Environment
 
         private void OnGUI()
         {
+            if (Event.current.type != EventType.Repaint) return;
             if (KatanaGameLoopUI.IsPaused || KatanaGameLoopUI.IsDeathRewindActive || KatanaGameLoopUI.IsTransitioning)
             {
                 return;

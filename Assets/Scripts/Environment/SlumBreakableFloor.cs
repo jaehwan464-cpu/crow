@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using CROW.Combat;
 using CROW.CameraSystem;
@@ -12,6 +13,9 @@ namespace CROW.Environment
         [SerializeField] private Sprite intactSprite;
         [SerializeField] private Sprite brokenSprite;
         [SerializeField] private BoxCollider2D solidFloorCollider;
+
+        private static readonly List<Collider2D> s_OverlapBuffer = new List<Collider2D>(16);
+        private static readonly HashSet<EnemyBase> s_ImpactedScratch = new HashSet<EnemyBase>();
 
         private bool isBroken;
 
@@ -68,17 +72,19 @@ namespace CROW.Environment
 
         private void ApplyCollapseCombatImpact(Bounds floorBounds)
         {
-            var impacted = new System.Collections.Generic.HashSet<EnemyBase>();
+            s_ImpactedScratch.Clear();
 
             void DamageInBox(Vector2 center, Vector2 size, Vector2 hitDir, float knockback)
             {
-                Collider2D[] hits = Physics2D.OverlapBoxAll(center, size, 0f);
-                for (int i = 0; i < hits.Length; i++)
+                s_OverlapBuffer.Clear();
+                Physics2D.OverlapBox(center, size, 0f, ContactFilter2D.noFilter, s_OverlapBuffer);
+                for (int i = 0; i < s_OverlapBuffer.Count; i++)
                 {
-                    if (hits[i] == null) continue;
-                    EnemyBase enemy = hits[i].GetComponentInParent<EnemyBase>();
+                    Collider2D hitCol = s_OverlapBuffer[i];
+                    if (hitCol == null) continue;
+                    EnemyBase enemy = hitCol.GetComponentInParent<EnemyBase>();
                     if (enemy == null || enemy.IsDead || !enemy.gameObject.activeInHierarchy) continue;
-                    if (!impacted.Add(enemy)) continue;
+                    if (!s_ImpactedScratch.Add(enemy)) continue;
 
                     enemy.TakeDamage(new HitInfo
                     {
@@ -89,7 +95,7 @@ namespace CROW.Environment
                         HitPoint = enemy.transform.position,
                         IgnoresGuard = true
                     });
-                    var erb = enemy.GetComponent<Rigidbody2D>();
+                    var erb = enemy.CachedRigidbody != null ? enemy.CachedRigidbody : enemy.GetComponent<Rigidbody2D>();
                     if (erb != null && erb.simulated)
                     {
                         erb.linearVelocity = new Vector2(erb.linearVelocity.x * 0.5f, Mathf.Min(erb.linearVelocity.y, -4.5f));

@@ -498,6 +498,7 @@ namespace CROW.UI
 
         private void OnGUI()
         {
+            if (!showOptions && Event.current.type != EventType.Repaint) return;
             float sw = Screen.width;
             float sh = Screen.height;
             float uiScale = Mathf.Clamp(sh / 1080f, 0.72f, 1.35f);

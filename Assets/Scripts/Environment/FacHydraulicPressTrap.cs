@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using CROW.Combat;
 using CROW.CameraSystem;
@@ -21,6 +22,8 @@ namespace CROW.Environment
         [SerializeField] private float topLocalY = 1.90f;
         [SerializeField] private float bottomLocalY = 1.18f;
         [SerializeField] private float phaseOffset = 0f;
+
+        private static readonly List<Collider2D> s_OverlapBuffer = new List<Collider2D>(16);
 
         private float cycleTimer;
         private bool slammedThisCycle;
@@ -128,13 +131,14 @@ namespace CROW.Environment
                 }
             }
 
-            Collider2D[] hits = Physics2D.OverlapBoxAll(crushCenter, crushSize, 0f);
+            s_OverlapBuffer.Clear();
+            Physics2D.OverlapBox(crushCenter, crushSize, 0f, ContactFilter2D.noFilter, s_OverlapBuffer);
             int crushedEnemies = 0;
             bool hitPlayer = false;
 
-            for (int i = 0; i < hits.Length; i++)
+            for (int i = 0; i < s_OverlapBuffer.Count; i++)
             {
-                Collider2D col = hits[i];
+                Collider2D col = s_OverlapBuffer[i];
                 if (col == null) continue;
 
                 var enemy = col.GetComponentInParent<CROW.Enemy.EnemyBase>();

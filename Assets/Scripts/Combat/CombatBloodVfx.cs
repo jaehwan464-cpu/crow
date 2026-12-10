@@ -81,6 +81,32 @@ namespace CROW.Combat
         }
 
         /// <summary>
+        /// 비치명타 1회 피격(가드 파괴 등) 시 사망 연출보다 절제된 소규모 혈흔 비산을 생성합니다.
+        /// </summary>
+        public static void SpawnWoundSplash(Vector2 origin, Vector2 hitDirection, LayerMask surfaceMask, int count = 8, Transform ownerCorpse = null)
+        {
+            if (!Application.isPlaying || count <= 0) return;
+
+            float dirX = Mathf.Abs(hitDirection.x) > 0.05f ? Mathf.Sign(hitDirection.x) : 1f;
+            float baseAngleDeg = dirX >= 0f ? 18f : 162f;
+
+            for (int i = 0; i < count; i++)
+            {
+                float angleDeg = baseAngleDeg + Random.Range(-34f, 38f);
+                float speed = Random.Range(2.2f, 6.0f);
+                float rad = angleDeg * Mathf.Deg2Rad;
+                Vector2 vel = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)) * speed;
+
+                Color col = PickDarkBloodColor(i);
+                float size = Random.Range(0.038f, 0.076f);
+                float lifetime = Random.Range(0.24f, 0.44f);
+
+                BloodDropletVfx drop = RentDroplet();
+                drop.Launch(origin + Random.insideUnitCircle * 0.10f, vel, size, col, surfaceMask, lifetime, ownerCorpse);
+            }
+        }
+
+        /// <summary>
         /// 비행 중 궤적을 따라 떨어지는 2차 핏방울을 생성합니다.
         /// </summary>
         public static void SpawnFlightTrailDrops(Vector2 origin, float dirX, LayerMask surfaceMask, int count = 5, Transform ownerCorpse = null)

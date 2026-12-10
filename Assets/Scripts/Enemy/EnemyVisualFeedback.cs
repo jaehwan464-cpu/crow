@@ -78,6 +78,7 @@ namespace CROW.Enemy
         private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
         private static readonly int LegacyColorProp = Shader.PropertyToID("_Color");
         private static readonly int OutfitModeProp = Shader.PropertyToID("_OutfitMode");
+        private static readonly int WoundLevelProp = Shader.PropertyToID("_WoundLevel");
         private static Material s_SharedOutfitMaterial;
         private static Sprite s_HardHatSprite;
         private static Sprite s_MilitaryHelmetSprite;
@@ -581,6 +582,7 @@ namespace CROW.Enemy
         {
             bool brokeJustNow = hasArmor && !armorActive;
             hasArmor = armorActive;
+            ApplyBatonWoundVisualState();
 
             if (brokeJustNow && isActiveAndEnabled && enemyBase.CurrentState != EnemyState.Dead)
             {
@@ -686,7 +688,7 @@ namespace CROW.Enemy
             batonGuardBreakTimer = 0f;
             shieldBlockTimer = 0f;
             shieldRepelTimer = 0f;
-            hasArmor = weaponStyle != EnemyWeaponStyle.Baton || hasArmor;
+            hasArmor = true;
             lastAppliedMoveState = -1;
             if (spriteAnimator != null && spriteAnimator.isActiveAndEnabled)
             {
@@ -698,8 +700,48 @@ namespace CROW.Enemy
             {
                 ApplyOutfitVariant(enemyBase.OutfitVariant);
             }
+            ApplyBatonWoundVisualState();
             ApplyFacingFlip(enemyBase != null ? enemyBase.FacingDirection : -1f);
             if (enemyBase != null) UpdateSpriteAnimationState(enemyBase.CurrentState);
+        }
+
+        private static Material GetSharedOutfitMaterial()
+        {
+            if (s_SharedOutfitMaterial != null) return s_SharedOutfitMaterial;
+
+            Material template = Resources.Load<Material>("Materials/M_EnemyOutfitSwap");
+            if (template != null)
+            {
+                s_SharedOutfitMaterial = new Material(template) { name = "M_EnemyOutfitSwap_Runtime" };
+                return s_SharedOutfitMaterial;
+            }
+
+            Shader sh = Shader.Find("Crow/2D/Sprite-Lit-EnemyOutfit");
+            if (sh != null)
+            {
+                s_SharedOutfitMaterial = new Material(sh) { name = "M_EnemyOutfitSwap_Runtime" };
+            }
+            return s_SharedOutfitMaterial;
+        }
+
+        private void ApplyBatonWoundVisualState()
+        {
+            if (spriteRenderer == null) return;
+
+            bool showWound = (weaponStyle == EnemyWeaponStyle.Baton) && !hasArmor;
+            if (showWound)
+            {
+                Material outfitMat = GetSharedOutfitMaterial();
+                if (outfitMat != null && spriteRenderer.sharedMaterial != outfitMat)
+                {
+                    spriteRenderer.sharedMaterial = outfitMat;
+                }
+            }
+
+            if (propBlock == null) propBlock = new MaterialPropertyBlock();
+            spriteRenderer.GetPropertyBlock(propBlock);
+            propBlock.SetFloat(WoundLevelProp, showWound ? 1f : 0f);
+            spriteRenderer.SetPropertyBlock(propBlock);
         }
 
         public void ApplyOutfitVariant(EnemyOutfitVariant variant)
@@ -720,25 +762,19 @@ namespace CROW.Enemy
 
             if (spriteRenderer != null && isBaseThree)
             {
-                if (variant != EnemyOutfitVariant.DefaultSlum)
+                if (variant != EnemyOutfitVariant.DefaultSlum || weaponStyle == EnemyWeaponStyle.Baton)
                 {
-                    if (s_SharedOutfitMaterial == null)
+                    Material outfitMat = GetSharedOutfitMaterial();
+                    if (outfitMat != null)
                     {
-                        Shader sh = Shader.Find("Crow/2D/Sprite-Lit-EnemyOutfit");
-                        if (sh != null)
-                        {
-                            s_SharedOutfitMaterial = new Material(sh) { name = "M_EnemyOutfitSwap_Runtime" };
-                        }
-                    }
-                    if (s_SharedOutfitMaterial != null)
-                    {
-                        spriteRenderer.sharedMaterial = s_SharedOutfitMaterial;
+                        spriteRenderer.sharedMaterial = outfitMat;
                     }
                 }
 
                 if (propBlock == null) propBlock = new MaterialPropertyBlock();
                 spriteRenderer.GetPropertyBlock(propBlock);
-                propBlock.SetFloat(OutfitModeProp, isBaseThree ? (float)variant : 0f);
+                propBlock.SetFloat(OutfitModeProp, (float)variant);
+                propBlock.SetFloat(WoundLevelProp, (weaponStyle == EnemyWeaponStyle.Baton && !hasArmor) ? 1f : 0f);
                 spriteRenderer.SetPropertyBlock(propBlock);
 
                 EnsureHeadgearRenderer();
@@ -961,6 +997,7 @@ namespace CROW.Enemy
                     spriteRenderer.transform.localPosition = spriteIdleLocalPos;
                 }
             }
+            ApplyBatonWoundVisualState();
         }
 
         private void UpdateWindupFeedback()

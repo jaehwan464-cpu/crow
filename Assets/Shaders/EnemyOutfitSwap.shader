@@ -8,6 +8,7 @@ Shader "Crow/2D/Sprite-Lit-EnemyOutfit"
         [MaterialToggle] _ZWrite("ZWrite", Float) = 0
 
         _OutfitMode("Outfit Mode (0=Default, 1=Workwear, 2=Military)", Float) = 0
+        _WoundLevel("Wound Level (0=Intact, 1=Wounded)", Float) = 0
         _FlashColor("Flash Overlay (RGB + Alpha)", Color) = (1, 1, 1, 0)
 
         [HideInInspector] _Color("Tint", Color) = (1,1,1,1)
@@ -31,10 +32,11 @@ Shader "Crow/2D/Sprite-Lit-EnemyOutfit"
             half4 _Color;
             half4 _FlashColor;
             half _OutfitMode;
+            half _WoundLevel;
         CBUFFER_END
         float4 _MainTex_TexelSize;
 
-        half4 ApplyEnemyOutfitPalette(half4 rawTex, float2 uv, half4 vertexTint)
+        half4 ApplyEnemyOutfitPalette(half4 rawTex, float2 uv, half4 vertexTint, float2 localPos)
         {
             if (rawTex.a <= 0.001h)
             {
@@ -109,6 +111,78 @@ Shader "Crow/2D/Sprite-Lit-EnemyOutfit"
                 }
             }
 
+            if (_WoundLevel > 0.5h && rawTex.a > 0.5h && !isOutline && !isBrightVisor && !isLightMetal)
+            {
+                float2 p = floor(float2((localPos.x + 0.5) * 64.0, localPos.y * 64.0));
+
+                // 1) Torso vest wound (chest diagonal katana cut + kevlar tear + blood)
+                bool inVestArea = !isSkin && (p.x >= 27.5 && p.x <= 35.5 && p.y >= 27.0 && p.y <= 38.5);
+                // 2) Arm wound (1 small diagonal slash across trailing arm)
+                bool inArmArea = (p.x >= 23.0 && p.x <= 27.0 && p.y >= 30.5 && p.y <= 35.5);
+                // 3) Leg wound (1 diagonal cut across front thigh/shin)
+                bool inLegArea = !isSkin && (p.x >= 32.5 && p.x <= 37.5 && p.y >= 13.0 && p.y <= 18.5);
+
+                if (inVestArea)
+                {
+                    float d = (p.y - 33.0) + 1.05 * (p.x - 31.5);
+                    bool isDrip = (abs(p.x - 32.0) < 0.6 && p.y >= 27.0 && p.y <= 30.0) ||
+                                  (abs(p.x - 33.0) < 0.6 && p.y >= 27.0 && p.y <= 29.0);
+
+                    if (abs(d) < 0.55)
+                    {
+                        outSrgb = half3(0.18h, 0.04h, 0.05h);
+                    }
+                    else if (d >= 0.55 && d < 1.35)
+                    {
+                        outSrgb = lerp(outSrgb, half3(0.70h, 0.66h, 0.56h), 0.78h);
+                    }
+                    else if (d <= -0.55 && d > -1.35)
+                    {
+                        outSrgb = half3(0.62h, 0.12h, 0.14h);
+                    }
+                    else if (isDrip)
+                    {
+                        outSrgb = lerp(outSrgb, half3(0.46h, 0.08h, 0.10h), 0.85h);
+                    }
+                    else
+                    {
+                        outSrgb *= half3(0.86h, 0.82h, 0.82h);
+                    }
+                }
+                else if (inArmArea)
+                {
+                    float armD = (p.y - 33.0) + 0.90 * (p.x - 25.0);
+                    if (abs(armD) < 0.52)
+                    {
+                        outSrgb = half3(0.20h, 0.04h, 0.05h);
+                    }
+                    else if (armD >= 0.52 && armD < 1.20 && !isSkin)
+                    {
+                        outSrgb = lerp(outSrgb, half3(0.66h, 0.62h, 0.54h), 0.68h);
+                    }
+                    else if (armD <= -0.52 && armD > -1.25)
+                    {
+                        outSrgb = half3(0.66h, 0.13h, 0.15h);
+                    }
+                }
+                else if (inLegArea)
+                {
+                    float legD = (p.y - 15.8) - 0.85 * (p.x - 35.0);
+                    if (abs(legD) < 0.52)
+                    {
+                        outSrgb = half3(0.18h, 0.04h, 0.05h);
+                    }
+                    else if (legD >= 0.52 && legD < 1.25)
+                    {
+                        outSrgb = lerp(outSrgb, half3(0.68h, 0.64h, 0.55h), 0.72h);
+                    }
+                    else if (legD <= -0.52 && legD > -1.25)
+                    {
+                        outSrgb = half3(0.62h, 0.12h, 0.14h);
+                    }
+                }
+            }
+
             half3 linearRgb = pow(max(outSrgb, 0.0001h), 2.2h) * vertexTint.rgb;
             linearRgb = lerp(linearRgb, _FlashColor.rgb, saturate(_FlashColor.a));
             return half4(linearRgb, rawTex.a * vertexTint.a);
@@ -140,6 +214,7 @@ Shader "Crow/2D/Sprite-Lit-EnemyOutfit"
             {
                 COMMON_2D_LIT_OUTPUTS
                 half4 color : COLOR;
+                float2 localPos : TEXCOORD7;
             };
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/Lit2DCommon.hlsl"
@@ -152,13 +227,14 @@ Shader "Crow/2D/Sprite-Lit-EnemyOutfit"
 
                 Varyings o = CommonLitVertex(input);
                 o.color = input.color * _Color * unity_SpriteColor;
+                o.localPos = input.positionOS.xy;
                 return o;
             }
 
             half4 EnemyLitFragment(Varyings input) : SV_Target
             {
                 const half4 rawTex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv);
-                const half4 main = ApplyEnemyOutfitPalette(rawTex, input.uv, input.color);
+                const half4 main = ApplyEnemyOutfitPalette(rawTex, input.uv, input.color, input.localPos);
 
                 const half4 mask = SAMPLE_TEXTURE2D(_MaskTex, sampler_MaskTex, input.uv);
                 const half3 normalTS = UnpackNormal(SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, input.uv));
@@ -242,6 +318,7 @@ Shader "Crow/2D/Sprite-Lit-EnemyOutfit"
             {
                 COMMON_2D_OUTPUTS
                 half4 color : COLOR;
+                float2 localPos : TEXCOORD7;
             };
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/2DCommon.hlsl"
@@ -257,13 +334,14 @@ Shader "Crow/2D/Sprite-Lit-EnemyOutfit"
 
                 Varyings o = CommonUnlitVertex(input);
                 o.color = input.color * _Color * unity_SpriteColor;
+                o.localPos = input.positionOS.xy;
                 return o;
             }
 
             half4 EnemyUnlitFragment(Varyings input) : SV_Target
             {
                 half4 rawTex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv);
-                return ApplyEnemyOutfitPalette(rawTex, input.uv, input.color);
+                return ApplyEnemyOutfitPalette(rawTex, input.uv, input.color, input.localPos);
             }
             ENDHLSL
         }

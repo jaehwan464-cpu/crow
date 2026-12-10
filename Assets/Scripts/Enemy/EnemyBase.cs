@@ -181,12 +181,28 @@ namespace CROW.Enemy
         private bool persistentPlayerAwareness = false;
         private bool unlimitedHuntRange = false;
         private float workSparkTimer = 0.25f;
+        private CROW.Environment.SlumOptionalEnemyMarker cachedOptionalMarker;
+        private bool optionalMarkerCached;
 
         public EnemyOutfitVariant OutfitVariant => outfitVariant;
         public bool WorkUntilPlayerDetected => workUntilPlayerDetected;
         public bool AlwaysAwareOfPlayer => alwaysAwareOfPlayer || persistentPlayerAwareness;
         public bool HasUnlimitedHuntRange => unlimitedHuntRange;
         public bool IsWorkingIdle => workUntilPlayerDetected && !hasAwakenedFromWork && !IsDead;
+        public Rigidbody2D CachedRigidbody => rb;
+        public KnockbackReceiver CachedKnockbackReceiver => knockbackReceiver;
+        public CROW.Environment.SlumOptionalEnemyMarker CachedOptionalMarker
+        {
+            get
+            {
+                if (!optionalMarkerCached)
+                {
+                    optionalMarkerCached = true;
+                    TryGetComponent(out cachedOptionalMarker);
+                }
+                return cachedOptionalMarker;
+            }
+        }
 
         public static void InvalidateSceneNavCaches()
         {

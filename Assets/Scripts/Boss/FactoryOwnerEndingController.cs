@@ -32,6 +32,10 @@ namespace CROW.Boss
             private set => instance = value;
         }
 
+        private BossSecurityRobot cachedBossRef;
+        private GUIStyle cachedDoorPromptStyle;
+        private int cachedDoorPromptFontSize = -1;
+
         [Header("East Blast Door & Console")]
         [SerializeField] private Transform consoleTransform;
         [SerializeField] private SpriteRenderer consoleRenderer;
@@ -2078,9 +2082,14 @@ namespace CROW.Boss
 
         private void OnGUI()
         {
+            if (Event.current.type != EventType.Repaint) return;
+
             var enc = BossRoomEncounterController.Instance;
-            var boss = Object.FindFirstObjectByType<BossSecurityRobot>();
-            bool bossDefeated = (enc != null && enc.EncounterCompleted) || (boss != null && boss.IsDead);
+            if (cachedBossRef == null)
+            {
+                cachedBossRef = Object.FindFirstObjectByType<BossSecurityRobot>();
+            }
+            bool bossDefeated = (enc != null && enc.EncounterCompleted) || (cachedBossRef != null && cachedBossRef.IsDead);
             float s = Mathf.Clamp(Screen.height / 1080f, 0.72f, 1.35f);
 
             // 1. East Blast Door Console [E] Prompt (During Blackout before door opens)
@@ -2098,17 +2107,22 @@ namespace CROW.Boss
                 Rect pr = new Rect(Mathf.Round((Screen.width - pw) * 0.5f), Mathf.Round(108f * s), pw, ph);
                 GUI.color = new Color(0.02f, 0.03f, 0.05f, 0.94f);
                 GUI.DrawTexture(pr, GetSolidTex());
-                GUIStyle pst = new GUIStyle(GUI.skin.label)
+                int promptFontSize = Mathf.Max(11, Mathf.RoundToInt(15f * s));
+                if (cachedDoorPromptStyle == null || cachedDoorPromptFontSize != promptFontSize)
                 {
-                    alignment = TextAnchor.MiddleCenter,
-                    fontSize = Mathf.Max(11, Mathf.RoundToInt(15f * s)),
-                    fontStyle = FontStyle.Bold
-                };
-                pst.normal.textColor = near
+                    cachedDoorPromptFontSize = promptFontSize;
+                    cachedDoorPromptStyle = new GUIStyle(GUI.skin.label)
+                    {
+                        alignment = TextAnchor.MiddleCenter,
+                        fontSize = promptFontSize,
+                        fontStyle = FontStyle.Bold
+                    };
+                }
+                cachedDoorPromptStyle.normal.textColor = near
                     ? new Color(0.25f, 1.0f, 0.65f, 1f)
                     : new Color(0.85f, 0.96f, 0.88f, 0.92f);
                 GUI.color = Color.white;
-                GUI.Label(pr, prompt, pst);
+                GUI.Label(pr, prompt, cachedDoorPromptStyle);
             }
 
             // 2A. Active Katana ZERO Dialogue + Player Reply + Choices

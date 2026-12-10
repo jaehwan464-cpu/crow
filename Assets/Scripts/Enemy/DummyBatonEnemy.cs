@@ -385,6 +385,10 @@ namespace CROW.Enemy
                 UpdateTargetMemory(true);
                 FaceTowardsPlayer();
                 attackTimer = Mathf.Min(attackTimer, 0.25f);
+                Vector2 splashOrigin = hitInfo.HitPoint != Vector2.zero
+                    ? hitInfo.HitPoint
+                    : (Vector2)transform.position + Vector2.up * 0.8f;
+                CombatBloodVfx.SpawnWoundSplash(splashOrigin, hitInfo.HitDirection, GetWallLayer(), count: 8, ownerCorpse: transform);
                 Hitbox.SpawnSparkEffect((Vector2)transform.position + Vector2.up * 0.75f, new Color(1f, 0.65f, 0.2f, 1f), 0.7f, 0.16f);
                 CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.ShieldBlock, 0.90f, 0.96f, 1.08f, 0.04f, respectSlowMoPitch: false);
 

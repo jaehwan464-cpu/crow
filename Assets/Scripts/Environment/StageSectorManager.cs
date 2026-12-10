@@ -449,7 +449,7 @@ namespace CROW.Environment
             {
                 EnemyBase e = s.sectorEnemies[i];
                 if (e == null || e.IsDead || !e.gameObject.activeInHierarchy) continue;
-                var opt = e.GetComponent<SlumOptionalEnemyMarker>();
+                var opt = e.CachedOptionalMarker;
                 if (opt != null && !opt.IsCurrentlyRequired) continue;
                 results.Add(e);
             }
@@ -1340,10 +1340,10 @@ namespace CROW.Environment
                 for (int j = 0; j < s.sectorEnemies.Count; j++)
                 {
                     EnemyBase e = s.sectorEnemies[j];
-                    if (e == null || e.IsDead || !e.gameObject.activeInHierarchy || e.IsUsingStairDoor) continue;
+                    if (e == null || e.IsDead || !e.gameObject.activeInHierarchy || e.IsUsingStairDoor || e.IsFloorSleeping) continue;
 
                     Vector3 pos = e.transform.position;
-                    Rigidbody2D erb = e.GetComponent<Rigidbody2D>();
+                    Rigidbody2D erb = e.CachedRigidbody;
                     bool modified = false;
 
                     if (enforceVertical && pos.y < minY)
@@ -1354,7 +1354,7 @@ namespace CROW.Environment
                         float safeY = Mathf.Clamp(safe.y, eMin.y + 0.05f, maxY);
                         pos = new Vector3(safeX, safeY, pos.z);
                         modified = true;
-                        var kb = e.GetComponent<KnockbackReceiver>();
+                        var kb = e.CachedKnockbackReceiver;
                         if (kb != null) kb.ClearKnockback();
                         if (erb != null) erb.linearVelocity = Vector2.zero;
                     }

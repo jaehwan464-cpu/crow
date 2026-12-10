@@ -702,6 +702,10 @@ namespace CROW.UI
 
         private void OnGUI()
         {
+            if (!(isPaused && showingOptions) && Event.current.type != EventType.Repaint)
+            {
+                return;
+            }
             GUI.depth = -100;
             EnsureResources();
             float sw = Screen.width;
