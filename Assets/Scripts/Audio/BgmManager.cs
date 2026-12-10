@@ -154,6 +154,7 @@ namespace CROW.Audio
             src.ignoreListenerPause = true;
             src.priority = 32;
             src.volume = 0f;
+            src.outputAudioMixerGroup = SfxManager.GetMixerGroup("BGM");
             return src;
         }
 

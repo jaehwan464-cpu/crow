@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Audio;
 using CROW.Combat;
 using CROW.Environment;
 using CROW.UI;
@@ -59,14 +60,16 @@ namespace CROW.Audio
     }
 
     /// <summary>
-    /// 전역 전투/스킬 SFX 풀링 재생기. Resources/Audio/SFX 클립을 선로딩하고
-    /// 보이스별 독립 피치·슬로모션(Chronos) 피치 연동·동일 프레임 중복 억제를 처리합니다.
+    /// 전역 전투/스킬 SFX 풀링 재생기. Resources/Audio/SFX 클립과 CROW_MasterMixer를 선로딩하고
+    /// 버스별 리버브/덕킹 라우팅·월드 X좌표 스테레오 패닝·슬로모션(Chronos) 피치/로우패스 연동을 처리합니다.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class SfxManager : MonoBehaviour
     {
         private const string ResourcesSfxRoot = "Audio/SFX/";
-        private const int VoicePoolSize = 14;
+        private const string MasterMixerResourcePath = "Audio/CROW_MasterMixer";
+        private const string MixerParamSfxCutoff = "SFX_LowpassCutoff";
+        private const int VoicePoolSize = 20;
 
         private sealed class Voice
         {
@@ -91,9 +94,12 @@ namespace CROW.Audio
 
         private readonly Dictionary<SfxId, AudioClip> clipMap = new Dictionary<SfxId, AudioClip>(64);
         private readonly Dictionary<SfxId, float> lastPlayTimeMap = new Dictionary<SfxId, float>(64);
+        private readonly Dictionary<string, AudioMixerGroup> mixerGroupCache = new Dictionary<string, AudioMixerGroup>(8);
         private readonly List<Voice> voices = new List<Voice>(VoicePoolSize);
+        private AudioMixer masterMixer;
         private int nextVoiceIndex;
         private float currentSlowMoPitch = 1f;
+        private float currentSfxCutoffHz = 22000f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStaticState()
@@ -141,8 +147,11 @@ namespace CROW.Audio
 
         private void InitializeIfNeeded()
         {
+            EnsureMixerLoaded();
+
             if (voices.Count == 0)
             {
+                AudioMixerGroup defaultCombatGroup = ResolveGroupInternal("SFX_Combat");
                 for (int i = 0; i < VoicePoolSize; i++)
                 {
                     GameObject child = new GameObject($"SfxVoice_{i}");
@@ -154,6 +163,7 @@ namespace CROW.Audio
                     src.dopplerLevel = 0f;
                     src.priority = 64;
                     src.ignoreListenerPause = false;
+                    src.outputAudioMixerGroup = defaultCombatGroup;
                     voices.Add(new Voice { source = src });
                 }
             }
@@ -161,6 +171,89 @@ namespace CROW.Audio
             if (clipMap.Count == 0)
             {
                 PreloadClips();
+            }
+        }
+
+        private void EnsureMixerLoaded()
+        {
+            if (masterMixer != null) return;
+            masterMixer = Resources.Load<AudioMixer>(MasterMixerResourcePath);
+            mixerGroupCache.Clear();
+            if (masterMixer != null)
+            {
+                AudioMixerGroup[] groups = masterMixer.FindMatchingGroups(string.Empty);
+                if (groups != null)
+                {
+                    for (int i = 0; i < groups.Length; i++)
+                    {
+                        if (groups[i] != null && !mixerGroupCache.ContainsKey(groups[i].name))
+                        {
+                            mixerGroupCache[groups[i].name] = groups[i];
+                        }
+                    }
+                }
+                masterMixer.SetFloat(MixerParamSfxCutoff, 22000f);
+            }
+        }
+
+        private AudioMixerGroup ResolveGroupInternal(string groupName)
+        {
+            EnsureMixerLoaded();
+            if (!string.IsNullOrEmpty(groupName) && mixerGroupCache.TryGetValue(groupName, out AudioMixerGroup g) && g != null)
+            {
+                return g;
+            }
+            if (mixerGroupCache.TryGetValue("SFX", out AudioMixerGroup fallback) && fallback != null)
+            {
+                return fallback;
+            }
+            return null;
+        }
+
+        public static AudioMixerGroup GetMixerGroup(string groupName)
+        {
+            if (Application.isPlaying)
+            {
+                SfxManager mgr = Instance;
+                if (mgr != null) return mgr.ResolveGroupInternal(groupName);
+            }
+
+            AudioMixer mixer = Resources.Load<AudioMixer>(MasterMixerResourcePath);
+            if (mixer == null) return null;
+            AudioMixerGroup[] matches = mixer.FindMatchingGroups(groupName);
+            return (matches != null && matches.Length > 0) ? matches[0] : null;
+        }
+
+        private static string ResolveBusName(SfxId id)
+        {
+            switch (id)
+            {
+                case SfxId.UiClick:
+                case SfxId.DlgBlipNpc:
+                case SfxId.DlgBlipRadio:
+                case SfxId.DlgBlipEnemyRadio:
+                case SfxId.DlgBlipOwner:
+                case SfxId.DlgBlipPlayer:
+                case SfxId.DlgInterrupt:
+                case SfxId.DlgChoiceTick:
+                case SfxId.UiDeskThud:
+                case SfxId.UiPaperFlip:
+                case SfxId.UiStampSlam:
+                case SfxId.RadioComms:
+                case SfxId.VisorReboot:
+                    return "SFX_UI";
+
+                case SfxId.BarrelExplode:
+                case SfxId.WoodMetalBreak:
+                case SfxId.GateLockdown:
+                case SfxId.HydraulicSlam:
+                case SfxId.SteamVent:
+                case SfxId.CorePowerDown:
+                case SfxId.BossDeathExplode:
+                    return "SFX_World";
+
+                default:
+                    return "SFX_Combat";
             }
         }
 
@@ -223,10 +316,19 @@ namespace CROW.Audio
 
         private void Update()
         {
-            bool slowMo = (TimeController.Instance != null && TimeController.Instance.IsSlowMotionActive) ||
-                          TutorialGateController.IsBulletFreezeWaiting;
+            bool paused = KatanaGameLoopUI.IsPaused;
+            bool slowMo = !paused && ((TimeController.Instance != null && TimeController.Instance.IsSlowMotionActive) ||
+                                      TutorialGateController.IsBulletFreezeWaiting);
             float targetSlowMo = slowMo ? 0.76f : 1.0f;
             currentSlowMoPitch = Mathf.Lerp(currentSlowMoPitch, targetSlowMo, Mathf.Clamp01(Time.unscaledDeltaTime * 16f));
+
+            float targetCutoff = paused ? 1150f : (slowMo ? 3400f : 22000f);
+            float nextCutoff = Mathf.Lerp(currentSfxCutoffHz, targetCutoff, Mathf.Clamp01(Time.unscaledDeltaTime * 11f));
+            if (masterMixer != null && Mathf.Abs(nextCutoff - currentSfxCutoffHz) > 0.5f)
+            {
+                currentSfxCutoffHz = nextCutoff;
+                masterMixer.SetFloat(MixerParamSfxCutoff, currentSfxCutoffHz);
+            }
 
             for (int i = 0; i < voices.Count; i++)
             {
@@ -246,6 +348,15 @@ namespace CROW.Audio
             return mgr.clipMap.TryGetValue(id, out AudioClip clip) ? clip : null;
         }
 
+        public static float ComputeWorldPan(Vector2 worldPos)
+        {
+            Camera cam = Camera.main;
+            if (cam == null) return 0f;
+            float dx = worldPos.x - cam.transform.position.x;
+            float halfSpan = cam.orthographic ? Mathf.Max(6f, cam.orthographicSize * cam.aspect * 0.95f) : 10f;
+            return Mathf.Clamp(dx / halfSpan, -0.78f, 0.78f);
+        }
+
         public static void Play(
             SfxId id,
             float volumeScale = 1f,
@@ -257,7 +368,7 @@ namespace CROW.Audio
             if (!Application.isPlaying || id == SfxId.None) return;
             SfxManager mgr = Instance;
             if (mgr == null) return;
-            mgr.PlayInternal(id, volumeScale, pitchMin, pitchMax, minInterval, respectSlowMoPitch, stopPreviousSameId: false);
+            mgr.PlayInternal(id, volumeScale, pitchMin, pitchMax, minInterval, respectSlowMoPitch, stopPreviousSameId: false, panStereo: 0f);
         }
 
         public static void PlayAtWorldPos(
@@ -273,16 +384,40 @@ namespace CROW.Audio
             if (!Application.isPlaying || id == SfxId.None) return;
 
             float atten = 1f;
+            float pan = 0f;
             Camera cam = Camera.main;
-            if (cam != null && maxHearDistance > 0.5f)
+            if (cam != null)
             {
-                float dist = Vector2.Distance(cam.transform.position, worldPos);
-                if (dist >= maxHearDistance) return;
-                atten = Mathf.Clamp01(1f - Mathf.Pow(dist / maxHearDistance, 1.35f));
-                if (atten <= 0.02f) return;
+                pan = ComputeWorldPan(worldPos);
+                if (maxHearDistance > 0.5f)
+                {
+                    float dist = Vector2.Distance(cam.transform.position, worldPos);
+                    if (dist >= maxHearDistance) return;
+                    atten = Mathf.Clamp01(1f - Mathf.Pow(dist / maxHearDistance, 1.35f));
+                    if (atten <= 0.02f) return;
+                }
             }
 
-            Play(id, volumeScale * atten, pitchMin, pitchMax, minInterval, respectSlowMoPitch);
+            SfxManager mgr = Instance;
+            if (mgr == null) return;
+            mgr.PlayInternal(id, volumeScale * atten, pitchMin, pitchMax, minInterval, respectSlowMoPitch, stopPreviousSameId: false, panStereo: pan);
+        }
+
+        public static void PlayClip(
+            AudioClip clip,
+            float volumeScale = 1f,
+            float pitchMin = 0.96f,
+            float pitchMax = 1.04f,
+            Vector2? worldPos = null,
+            string busGroup = "SFX_Combat",
+            bool respectSlowMoPitch = false)
+        {
+            if (!Application.isPlaying || clip == null) return;
+            SfxManager mgr = Instance;
+            if (mgr == null) return;
+            mgr.InitializeIfNeeded();
+            float pan = worldPos.HasValue ? ComputeWorldPan(worldPos.Value) : 0f;
+            mgr.PlayClipOnVoice(clip, SfxId.None, busGroup, volumeScale, pitchMin, pitchMax, pan, respectSlowMoPitch, stopPreviousSameId: false);
         }
 
         public static void PlayExclusive(
@@ -296,7 +431,7 @@ namespace CROW.Audio
             if (!Application.isPlaying || id == SfxId.None) return;
             SfxManager mgr = Instance;
             if (mgr == null) return;
-            mgr.PlayInternal(id, volumeScale, pitchMin, pitchMax, minInterval, respectSlowMoPitch, stopPreviousSameId: true);
+            mgr.PlayInternal(id, volumeScale, pitchMin, pitchMax, minInterval, respectSlowMoPitch, stopPreviousSameId: true, panStereo: 0f);
         }
 
         public static void Stop(SfxId id)
@@ -312,7 +447,8 @@ namespace CROW.Audio
             float pitchMax,
             float minInterval,
             bool respectSlowMoPitch,
-            bool stopPreviousSameId)
+            bool stopPreviousSameId,
+            float panStereo)
         {
             InitializeIfNeeded();
 
@@ -328,9 +464,23 @@ namespace CROW.Audio
             }
             lastPlayTimeMap[id] = now;
 
-            if (stopPreviousSameId)
+            PlayClipOnVoice(clip, id, ResolveBusName(id), volumeScale, pitchMin, pitchMax, panStereo, respectSlowMoPitch, stopPreviousSameId);
+        }
+
+        private void PlayClipOnVoice(
+            AudioClip clip,
+            SfxId trackId,
+            string busName,
+            float volumeScale,
+            float pitchMin,
+            float pitchMax,
+            float panStereo,
+            bool respectSlowMoPitch,
+            bool stopPreviousSameId)
+        {
+            if (stopPreviousSameId && trackId != SfxId.None)
             {
-                StopInternal(id);
+                StopInternal(trackId);
             }
 
             Voice voice = AcquireVoice();
@@ -342,10 +492,12 @@ namespace CROW.Audio
                               TutorialGateController.IsBulletFreezeWaiting);
             float effectiveSlowMo = respectSlowMoPitch ? (slowMoNow ? Mathf.Min(currentSlowMoPitch, 0.80f) : 1.0f) : 1.0f;
 
-            voice.activeId = id;
+            voice.activeId = trackId;
             voice.basePitch = basePitch;
             voice.respectSlowMo = respectSlowMoPitch;
             voice.source.Stop();
+            voice.source.outputAudioMixerGroup = ResolveGroupInternal(busName);
+            voice.source.panStereo = Mathf.Clamp(panStereo, -0.85f, 0.85f);
             voice.source.clip = clip;
             voice.source.pitch = Mathf.Clamp(basePitch * effectiveSlowMo, 0.45f, 1.85f);
             voice.source.volume = Mathf.Clamp01(volumeScale) * GameSettingsManager.EffectiveSfxGain;

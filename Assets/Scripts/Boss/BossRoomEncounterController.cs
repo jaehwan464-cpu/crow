@@ -93,6 +93,10 @@ namespace CROW.Boss
                 radioAudioSource.playOnAwake = false;
                 radioAudioSource.spatialBlend = 0f;
             }
+            if (radioAudioSource.outputAudioMixerGroup == null)
+            {
+                radioAudioSource.outputAudioMixerGroup = CROW.Audio.SfxManager.GetMixerGroup("SFX_UI");
+            }
             preBossDialogue.InitializeAudio(radioAudioSource);
 
             BindReferencesIfNeeded();

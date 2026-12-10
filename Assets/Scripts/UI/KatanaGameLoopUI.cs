@@ -1143,6 +1143,7 @@ namespace CROW.UI
             if (uiAudio == null) uiAudio = gameObject.AddComponent<AudioSource>();
             uiAudio.playOnAwake = false;
             uiAudio.spatialBlend = 0f;
+            uiAudio.outputAudioMixerGroup = CROW.Audio.SfxManager.GetMixerGroup("SFX_UI");
 
             clipTick = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.UiClick) ?? BuildTone("LoopTick", 880f, 1120f, 0.032f, 0.16f, 0.08f);
             clipConfirm = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.UiClick) ?? BuildTone("LoopConfirm", 540f, 900f, 0.075f, 0.25f, 0.12f);

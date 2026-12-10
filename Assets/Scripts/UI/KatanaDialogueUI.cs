@@ -159,6 +159,10 @@ namespace CROW.UI
         public void InitializeAudio(AudioSource source)
         {
             audioSource = source;
+            if (audioSource != null && audioSource.outputAudioMixerGroup == null)
+            {
+                audioSource.outputAudioMixerGroup = CROW.Audio.SfxManager.GetMixerGroup("SFX_UI");
+            }
             if (clipNpcBlip == null)
             {
                 clipNpcBlip = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.DlgBlipNpc) ?? BuildToneBlip(310f, 240f, 0.036f, 0.28f);

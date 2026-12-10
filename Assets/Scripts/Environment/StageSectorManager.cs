@@ -83,6 +83,12 @@ namespace CROW.Environment
         [SerializeField] private bool enableFallDeath = false;
         [SerializeField] private float fallDeathY = -8.0f;
 
+        [Header("Last-Standing Straggler Auto-Hunt")]
+        [SerializeField] private bool enableLastStandingAutoHunt = true;
+        [SerializeField] private int autoHuntRemainingThreshold = 2;
+        [SerializeField] private float autoHuntIdleDelay = 4.0f;
+        [SerializeField] private float autoHuntNoKillBypassDelay = 7.0f;
+
         private int activeSectorIndex = 0;
         private bool stageAllCleared = false;
         private bool bossDefeated = false;
@@ -92,6 +98,14 @@ namespace CROW.Environment
         private float stageBannerTimer = 3.2f;
         private float sectorClearBannerTimer = 0f;
         private string activeBannerText = "";
+
+        private int trackedHuntSectorIndex = -1;
+        private float sectorCombatIdleTimer = 0f;
+        private bool anyEnemyDiedInTrackedSector = false;
+        private bool sectorHuntBannerShown = false;
+        private bool cachedTutorialGateChecked = false;
+        private bool isTutorialGateScene = false;
+        private readonly List<EnemyBase> trackableStragglersScratch = new List<EnemyBase>(8);
 
         private PlayerMovement playerMovement;
         private PlayerHealth playerHealth;
@@ -326,6 +340,8 @@ namespace CROW.Environment
 
         private void HandleEnemyDied(EnemyBase deadEnemy)
         {
+            anyEnemyDiedInTrackedSector = true;
+            sectorCombatIdleTimer = 0f;
             CheckAndTriggerActiveSectorAmbush();
             RefreshSectorLocksAndAdvanceIfEmpty();
         }
@@ -379,7 +395,7 @@ namespace CROW.Environment
                 if (e == null) continue;
                 e.gameObject.SetActive(true);
                 e.ResetEnemy();
-                e.ForceAlertPlayer(30f, persistent: true);
+                e.ForceAlertPlayer(30f, persistent: true, unlimitedRange: true);
                 spawned++;
                 if (Application.isPlaying)
                 {
@@ -391,6 +407,140 @@ namespace CROW.Environment
             {
                 activeBannerText = $"⚠ [{s.sectorName}] 매복 적 {spawned}명 출현!";
                 sectorClearBannerTimer = 2.2f;
+            }
+        }
+
+        private bool ShouldRunLastStandingTracking()
+        {
+            if (isBossStage || stageAllCleared || sectors == null || activeSectorIndex < 0 || activeSectorIndex >= sectors.Count)
+            {
+                return false;
+            }
+
+            if (!cachedTutorialGateChecked)
+            {
+                cachedTutorialGateChecked = true;
+                isTutorialGateScene = SceneManager.GetActiveScene().name == "00_Tutorial_Gate" ||
+                                      UnityEngine.Object.FindFirstObjectByType<TutorialGateController>() != null;
+            }
+
+            if (isTutorialGateScene) return false;
+            if (TutorialGateController.IsInCinematicCutscene) return false;
+            if (StageEntryCommsController.IsAnyCommsActive) return false;
+
+            var s = sectors[activeSectorIndex];
+            return s != null && !s.isCleared;
+        }
+
+        private void ResetAutoHuntTracking()
+        {
+            trackedHuntSectorIndex = activeSectorIndex;
+            sectorCombatIdleTimer = 0f;
+            anyEnemyDiedInTrackedSector = false;
+            sectorHuntBannerShown = false;
+        }
+
+        private static void CollectActiveRequiredEnemiesInSector(StageSectorDefinition s, List<EnemyBase> results)
+        {
+            results.Clear();
+            if (s == null || s.sectorEnemies == null) return;
+
+            for (int i = 0; i < s.sectorEnemies.Count; i++)
+            {
+                EnemyBase e = s.sectorEnemies[i];
+                if (e == null || e.IsDead || !e.gameObject.activeInHierarchy) continue;
+                var opt = e.GetComponent<SlumOptionalEnemyMarker>();
+                if (opt != null && !opt.IsCurrentlyRequired) continue;
+                results.Add(e);
+            }
+        }
+
+        private void UpdateLastStandingAutoHunt(float dt)
+        {
+            if (!enableLastStandingAutoHunt || !ShouldRunLastStandingTracking())
+            {
+                return;
+            }
+
+            if (trackedHuntSectorIndex != activeSectorIndex)
+            {
+                ResetAutoHuntTracking();
+            }
+
+            var s = sectors[activeSectorIndex];
+            CollectActiveRequiredEnemiesInSector(s, trackableStragglersScratch);
+            int remaining = trackableStragglersScratch.Count;
+            if (remaining <= 0 || remaining > Mathf.Max(1, autoHuntRemainingThreshold))
+            {
+                sectorCombatIdleTimer = 0f;
+                return;
+            }
+
+            if (playerMovement == null)
+            {
+                playerMovement = UnityEngine.Object.FindFirstObjectByType<PlayerMovement>();
+            }
+
+            sectorCombatIdleTimer += Mathf.Max(0f, dt);
+
+            float requiredDelay = autoHuntIdleDelay;
+            if (!anyEnemyDiedInTrackedSector)
+            {
+                bool playerReachedRightEdge = playerMovement != null &&
+                                              playerMovement.transform.position.x >= Mathf.Lerp(s.boundsMin.x, s.boundsMax.x, 0.72f);
+                requiredDelay = playerReachedRightEdge ? Mathf.Min(autoHuntIdleDelay, 3.5f) : autoHuntNoKillBypassDelay;
+            }
+
+            if (sectorCombatIdleTimer < requiredDelay)
+            {
+                return;
+            }
+
+            bool triggeredAny = false;
+            for (int i = 0; i < remaining; i++)
+            {
+                EnemyBase e = trackableStragglersScratch[i];
+                if (e != null && !e.HasUnlimitedHuntRange)
+                {
+                    e.ForceAlertPlayer(30f, persistent: true, unlimitedRange: true);
+                    triggeredAny = true;
+                }
+            }
+
+            if (triggeredAny && !sectorHuntBannerShown)
+            {
+                sectorHuntBannerShown = true;
+                if (sectorClearBannerTimer <= 0.1f)
+                {
+                    activeBannerText = $"잔여 적 {remaining}명 위치 포착 — 자동 추적 시작";
+                    sectorClearBannerTimer = 2.4f;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 현재 활성 구역에 소수(autoHuntRemainingThreshold 이하)의 필수 적이 남아 있을 때 HUD 엣지 마커용 대상 목록을 채웁니다.
+        /// </summary>
+        public void FillRemainingTrackableEnemies(List<EnemyBase> dest, out bool isAutoHuntActive, out float idleSeconds)
+        {
+            dest.Clear();
+            isAutoHuntActive = false;
+            idleSeconds = sectorCombatIdleTimer;
+
+            if (!ShouldRunLastStandingTracking()) return;
+            if (trackedHuntSectorIndex != activeSectorIndex) return;
+
+            var s = sectors[activeSectorIndex];
+            CollectActiveRequiredEnemiesInSector(s, trackableStragglersScratch);
+            int remaining = trackableStragglersScratch.Count;
+            if (remaining <= 0 || remaining > Mathf.Max(1, autoHuntRemainingThreshold)) return;
+
+            for (int i = 0; i < remaining; i++)
+            {
+                EnemyBase e = trackableStragglersScratch[i];
+                if (e == null) continue;
+                dest.Add(e);
+                if (e.HasUnlimitedHuntRange) isAutoHuntActive = true;
             }
         }
 
@@ -833,6 +983,7 @@ namespace CROW.Environment
             }
 
             LockdownDoor.BumpUnlockVersion();
+            ResetAutoHuntTracking();
         }
 
         public void NotifyLowerZoneActivated(SlumLowerZoneController ctrl)
@@ -1301,6 +1452,7 @@ namespace CROW.Environment
             }
 
             CheckAndTriggerActiveSectorAmbush();
+            UpdateLastStandingAutoHunt(Time.deltaTime);
             CheckPlayerFallOutDeath();
 
 #if UNITY_EDITOR

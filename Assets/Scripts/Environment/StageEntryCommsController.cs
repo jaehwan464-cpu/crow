@@ -69,6 +69,7 @@ namespace CROW.Environment
             radioAudio = gameObject.AddComponent<AudioSource>();
             radioAudio.playOnAwake = false;
             radioAudio.spatialBlend = 0f;
+            radioAudio.outputAudioMixerGroup = CROW.Audio.SfxManager.GetMixerGroup("SFX_UI");
             dialogueSession.InitializeAudio(radioAudio);
         }
 

@@ -7,7 +7,7 @@ namespace CROW.Environment
     /// <summary>
     /// 2D 카메라 이동에 따라 원경·중경 배경 레이어를 시차(Parallax) 이동시키는 컴포넌트.
     /// </summary>
-    [DefaultExecutionOrder(30)]
+    [DefaultExecutionOrder(50)]
     public class ParallaxLayer : MonoBehaviour
     {
         [SerializeField] private Vector2 parallaxFactor = new Vector2(0.85f, 0.90f);

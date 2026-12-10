@@ -998,18 +998,23 @@ namespace CROW.Player
 
             if (killCount > 0)
             {
-                // Kill Success: 0s Post-Delay + stronger multi-kill punch!
-                float extraStop = Mathf.Min(0.045f, (killCount - 1) * 0.02f);
-                float extraShake = Mathf.Min(0.12f, (killCount - 1) * 0.04f);
-                if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.085f + extraStop, 0.02f);
-                if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.28f + extraShake, 0.15f);
+                // Kill Success: 0s Post-Delay + crisp freeze then explosive 1.0x snap!
+                float extraStop = Mathf.Min(0.045f, (killCount - 1) * 0.018f);
+                float extraShake = Mathf.Min(0.22f, (killCount - 1) * 0.06f);
+                if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.075f + extraStop, 0.01f, 0f);
+                if (CameraFollow.Instance != null)
+                {
+                    CameraFollow.Instance.Shake(0.72f + extraShake, 0.23f);
+                    CameraFollow.Instance.DirectionalKick(aimDir, 0.45f, 0.18f, 2.2f);
+                    CameraFollow.Instance.MicroZoomPunch(-0.26f, 0.21f);
+                }
                 EndPostDelay();
             }
             else
             {
                 // Failed to Kill (Missed Air OR Guard Blocked/Survived): 1.0s Post-Delay!
-                if (hitCount > 0 && TimeController.Instance != null) TimeController.Instance.DoHitStop(0.04f);
-                if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(hitCount > 0 ? 0.14f : 0.08f, 0.08f);
+                if (hitCount > 0 && TimeController.Instance != null) TimeController.Instance.DoHitStop(0.045f, 0.015f, 0f);
+                if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(hitCount > 0 ? 0.40f : 0.18f, hitCount > 0 ? 0.15f : 0.10f);
                 StartPostDelay(stunMissDuration);
             }
         }

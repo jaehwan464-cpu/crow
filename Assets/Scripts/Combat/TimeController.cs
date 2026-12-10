@@ -12,6 +12,7 @@ namespace CROW.Combat
         private float currentSlowMotionScale = 1.0f;
 
         public bool IsSlowMotionActive => slowMotionRoutine != null;
+        public bool IsHitStopActive => hitStopRoutine != null;
 
         private void Awake()
         {
@@ -61,12 +62,20 @@ namespace CROW.Combat
             }
         }
 
-        public void DoHitStop(float duration, float scale = 0.02f)
+        /// <summary>
+        /// 타격 순간 짧은 정지(HitStop) 후 순간 슬로우모션 감속 꼬리(slowTail)를 거쳐 정상 속도로 복귀시킵니다.
+        /// </summary>
+        public void DoHitStop(float duration, float scale = 0.02f, float slowTailDuration = -1f, float slowTailScale = 0.30f)
         {
             if (duration <= 0f || !isActiveAndEnabled)
             {
                 return;
             }
+
+            float effectiveTailDur = slowTailDuration < 0f
+                ? Mathf.Clamp(duration * 1.55f, 0.07f, 0.16f)
+                : slowTailDuration;
+            float effectiveTailScale = Mathf.Clamp(slowTailScale, 0.05f, 0.95f);
 
             // 중복 호출 시 이전 코루틴이 조기에 Time.timeScale을 원복하지 않도록 캐싱된 코루틴 중단
             if (hitStopRoutine != null)
@@ -75,7 +84,7 @@ namespace CROW.Combat
                 hitStopRoutine = null;
             }
 
-            hitStopRoutine = StartCoroutine(HitStopRoutine(duration, Mathf.Clamp(scale, 0.0f, 1.0f)));
+            hitStopRoutine = StartCoroutine(HitStopRoutine(duration, Mathf.Clamp(scale, 0.0f, 1.0f), effectiveTailDur, effectiveTailScale));
         }
 
         public void StartSlowMotion(float scale, float maxDuration, System.Action onTimeout = null)
@@ -125,12 +134,50 @@ namespace CROW.Combat
             Time.timeScale = 1.0f;
         }
 
-        private IEnumerator HitStopRoutine(float duration, float scale)
+        private IEnumerator HitStopRoutine(float duration, float scale, float slowTailDuration, float slowTailScale)
         {
-            Time.timeScale = scale;
-            yield return new WaitForSecondsRealtime(duration);
+            // Phase 1: 짧은 역경직 정지(Impact Freeze)
+            float freezeElapsed = 0f;
+            while (freezeElapsed < duration)
+            {
+                if (!CROW.UI.KatanaGameLoopUI.IsBlockingGameplayInput &&
+                    !CROW.Environment.TutorialGateController.IsBulletFreezeWaiting)
+                {
+                    Time.timeScale = scale;
+                    freezeElapsed += Time.unscaledDeltaTime;
+                }
+                yield return null;
+            }
+
+            // Phase 2: 타격 직후 찰나 슬로우모션 감속 복귀 (Katana ZERO 스타일 타격감)
+            if (slowTailDuration > 0.005f && slowMotionRoutine == null)
+            {
+                float tailElapsed = 0f;
+                float startScale = Mathf.Max(scale, slowTailScale);
+                while (tailElapsed < slowTailDuration)
+                {
+                    if (slowMotionRoutine != null)
+                    {
+                        break;
+                    }
+                    if (!CROW.UI.KatanaGameLoopUI.IsBlockingGameplayInput &&
+                        !CROW.Environment.TutorialGateController.IsBulletFreezeWaiting)
+                    {
+                        tailElapsed += Time.unscaledDeltaTime;
+                        float u = Mathf.Clamp01(tailElapsed / slowTailDuration);
+                        float eased = u * u * (3f - 2f * u);
+                        Time.timeScale = Mathf.Lerp(startScale, 1.0f, eased);
+                    }
+                    yield return null;
+                }
+            }
+
             hitStopRoutine = null;
-            Time.timeScale = slowMotionRoutine != null ? currentSlowMotionScale : 1.0f;
+            if (!CROW.UI.KatanaGameLoopUI.IsBlockingGameplayInput &&
+                !CROW.Environment.TutorialGateController.IsBulletFreezeWaiting)
+            {
+                Time.timeScale = slowMotionRoutine != null ? currentSlowMotionScale : 1.0f;
+            }
         }
 
         private IEnumerator SlowMotionRoutine(float scale, float maxDuration, System.Action onTimeout)

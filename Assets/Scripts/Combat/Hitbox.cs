@@ -264,8 +264,13 @@ namespace CROW.Combat
                         : new Color(0.2f, 1f, 1f, 1f);
                     SpawnSparkEffect(proj.transform.position, sparkColor, overloaded ? 0.78f : 0.62f, 0.16f, SparkKind.Skill);
 
-                    if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.05f, 0.05f);
-                    if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.18f, 0.1f);
+                    if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.065f, 0.015f, 0.08f, 0.34f);
+                    if (CameraFollow.Instance != null)
+                    {
+                        CameraFollow.Instance.Shake(0.55f, 0.19f);
+                        CameraFollow.Instance.DirectionalKick(reflectedDir, 0.36f, 0.15f, 1.6f);
+                        CameraFollow.Instance.MicroZoomPunch(-0.16f, 0.16f);
+                    }
 
                     Debug.Log("[Combat] DEFLECT! 적 탄환을 반사했습니다.");
                     return true;
@@ -311,8 +316,12 @@ namespace CROW.Combat
             SpawnSparkEffect(clashPoint, new Color(1f, 0.92f, 0.2f, 1f), 0.75f);
             CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.CombatClash, 0.98f, 0.94f, 1.05f, 0.04f, respectSlowMoPitch: false);
 
-            if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.08f, 0.02f);
-            if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.3f, 0.14f);
+            if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.085f, 0.015f, 0.11f, 0.30f);
+            if (CameraFollow.Instance != null)
+            {
+                CameraFollow.Instance.Shake(0.65f, 0.21f);
+                CameraFollow.Instance.MicroZoomPunch(-0.22f, 0.19f);
+            }
 
             Debug.Log("[Combat] CLASH! 근접 공격 상쇄 발생 (상호 넉백 + 적 큰 그로기 / 플레이어 소경직)");
 

@@ -179,11 +179,13 @@ namespace CROW.Enemy
         [SerializeField] protected bool alwaysAwareOfPlayer = false;
         protected bool hasAwakenedFromWork = false;
         private bool persistentPlayerAwareness = false;
+        private bool unlimitedHuntRange = false;
         private float workSparkTimer = 0.25f;
 
         public EnemyOutfitVariant OutfitVariant => outfitVariant;
         public bool WorkUntilPlayerDetected => workUntilPlayerDetected;
         public bool AlwaysAwareOfPlayer => alwaysAwareOfPlayer || persistentPlayerAwareness;
+        public bool HasUnlimitedHuntRange => unlimitedHuntRange;
         public bool IsWorkingIdle => workUntilPlayerDetected && !hasAwakenedFromWork && !IsDead;
 
         public static void InvalidateSceneNavCaches()
@@ -469,10 +471,15 @@ namespace CROW.Enemy
             }
         }
 
-        public void ForceAlertPlayer(float duration = 18.0f, bool persistent = false)
+        public void ForceAlertPlayer(float duration = 18.0f, bool persistent = false, bool unlimitedRange = false)
         {
             if (IsDead) return;
             respawnAggroGraceTimer = 0f;
+            if (unlimitedRange)
+            {
+                unlimitedHuntRange = true;
+                persistent = true;
+            }
             if (persistent)
             {
                 persistentPlayerAwareness = true;
@@ -2936,6 +2943,7 @@ namespace CROW.Enemy
             FindPlayerIfNeeded();
             if (playerTransform == null) return false;
             if (!IsFloorUnlockedCached()) return false;
+            if (unlimitedHuntRange) return true;
 
             if (!AlwaysAwareOfPlayer)
             {
@@ -3073,6 +3081,7 @@ namespace CROW.Enemy
             lastPlayerNodeId = -1;
             targetMemoryTimer = 0f;
             persistentPlayerAwareness = false;
+            unlimitedHuntRange = false;
             lastKnownPlayerPosition = safePos;
             hasAwakenedFromWork = false;
             workSparkTimer = 0.25f;

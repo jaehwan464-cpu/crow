@@ -95,6 +95,7 @@ namespace CROW.Combat
                 sfxSource.playOnAwake = false;
                 sfxSource.spatialBlend = 0f;
                 sfxSource.volume = 0.62f;
+                sfxSource.outputAudioMixerGroup = CROW.Audio.SfxManager.GetMixerGroup("SFX_Combat");
             }
             if (s_HitSliceClip == null) s_HitSliceClip = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.HitSlice) ?? CreateCombatClip("HitSlice", 980f, 240f, 0.068f, 0.34f, 0.25f, 11);
             if (s_KillCleaveClip == null) s_KillCleaveClip = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.KillCleave) ?? CreateCombatClip("KillCleave", 1420f, 46f, 0.19f, 0.56f, 0.46f, 37);
@@ -128,9 +129,14 @@ namespace CROW.Combat
             return clip;
         }
 
-        private void PlaySfx(AudioClip clip, float pitchMin, float pitchMax, float volumeScale = 1f)
+        private void PlaySfx(AudioClip clip, float pitchMin, float pitchMax, float volumeScale = 1f, Vector2? worldPos = null)
         {
             if (!Application.isPlaying || clip == null) return;
+            if (CROW.Audio.SfxManager.Instance != null)
+            {
+                CROW.Audio.SfxManager.PlayClip(clip, volumeScale, pitchMin, pitchMax, worldPos, "SFX_Combat", respectSlowMoPitch: false);
+                return;
+            }
             EnsureAudio();
             sfxSource.pitch = Random.Range(pitchMin, pitchMax);
             sfxSource.PlayOneShot(clip, volumeScale * CROW.UI.GameSettingsManager.EffectiveSfxGain);
@@ -156,9 +162,13 @@ namespace CROW.Combat
                 if (fb.lastHitFrame != Time.frameCount)
                 {
                     fb.lastHitFrame = Time.frameCount;
-                    if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.05f, 0.04f);
-                    if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.16f, 0.09f);
-                    fb.PlaySfx(s_HitSliceClip, 0.94f, 1.08f, 0.85f);
+                    if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.048f, 0.015f, 0f);
+                    if (CameraFollow.Instance != null)
+                    {
+                        CameraFollow.Instance.Shake(0.42f, 0.14f);
+                        CameraFollow.Instance.DirectionalKick(dir, 0.28f, 0.13f, 1.2f);
+                    }
+                    fb.PlaySfx(s_HitSliceClip, 0.94f, 1.08f, 0.85f, hitPoint);
                 }
             }
         }
@@ -167,28 +177,33 @@ namespace CROW.Combat
         {
             // Spawn crisp per-enemy visual bursts even during multi-kill Dash Slashes
             Color sparkCol = Color.Lerp(accentColor, Color.white, 0.30f);
-            Hitbox.SpawnSparkEffect(hitPoint, sparkCol, 1.05f, 0.18f);
-            SpawnSlashStreak(hitPoint, dir, Color.white, 2.35f, 0.125f, 0.13f);
-            SpawnSlashStreak(hitPoint, dir, accentColor, 2.75f, 0.065f, 0.16f);
-            SpawnShockRing(hitPoint, Color.Lerp(accentColor, Color.white, 0.4f), 1.45f, 0.17f);
+            Hitbox.SpawnSparkEffect(hitPoint, sparkCol, 1.15f, 0.18f);
+            SpawnSlashStreak(hitPoint, dir, Color.white, 2.55f, 0.125f, 0.12f);
+            SpawnSlashStreak(hitPoint, dir, accentColor, 3.05f, 0.075f, 0.15f);
+            // Iconic Katana ZERO long razor cut line slicing through the body
+            SpawnSlashStreak(hitPoint, dir, new Color(0.95f, 0.99f, 1f, 0.96f), 4.95f, 0.045f, 0.14f);
+            SpawnShockRing(hitPoint, Color.Lerp(accentColor, Color.white, 0.4f), 1.55f, 0.16f);
 
             // Gate global time/camera/sound once per frame
             if (lastKillFrame != Time.frameCount)
             {
                 lastKillFrame = Time.frameCount;
-                killFlashColor = Color.Lerp(accentColor, Color.white, 0.55f);
-                killFlashDuration = 0.065f;
+                killFlashColor = Color.Lerp(accentColor, Color.white, 0.65f);
+                killFlashDuration = 0.072f;
                 killFlashTimer = killFlashDuration;
 
                 if (TimeController.Instance != null)
                 {
-                    TimeController.Instance.DoHitStop(0.085f, 0.02f);
+                    // Crisp HitStop freeze -> instant explosive 1.0x snap so corpse & blood fly fast
+                    TimeController.Instance.DoHitStop(0.070f, 0.01f, 0f);
                 }
                 if (CameraFollow.Instance != null)
                 {
-                    CameraFollow.Instance.Shake(0.28f, 0.14f);
+                    CameraFollow.Instance.Shake(0.65f, 0.21f);
+                    CameraFollow.Instance.DirectionalKick(dir, 0.42f, 0.16f, 2.0f);
+                    CameraFollow.Instance.MicroZoomPunch(-0.22f, 0.19f);
                 }
-                PlaySfx(s_KillCleaveClip, 0.92f, 1.06f, 1.0f);
+                PlaySfx(s_KillCleaveClip, 0.92f, 1.06f, 1.0f, hitPoint);
             }
         }
 
@@ -225,13 +240,14 @@ namespace CROW.Combat
                 fb.lastHurtFrame = Time.frameCount;
                 if (TimeController.Instance != null)
                 {
-                    TimeController.Instance.DoHitStop(isLethal ? 0.16f : 0.09f, 0.02f);
+                    TimeController.Instance.DoHitStop(isLethal ? 0.14f : 0.09f, 0.02f, isLethal ? 0.22f : 0.14f, 0.22f);
                 }
                 if (CameraFollow.Instance != null)
                 {
-                    CameraFollow.Instance.Shake(isLethal ? 0.45f : 0.34f, isLethal ? 0.24f : 0.18f);
+                    CameraFollow.Instance.Shake(isLethal ? 0.78f : 0.56f, isLethal ? 0.30f : 0.22f);
+                    CameraFollow.Instance.DirectionalKick(dir, isLethal ? 0.48f : 0.34f, 0.18f, isLethal ? 2.4f : 1.6f);
                 }
-                fb.PlaySfx(isLethal ? s_PlayerLethalClip : s_PlayerHurtClip, isLethal ? 0.80f : 0.94f, isLethal ? 0.88f : 1.05f, isLethal ? 1.05f : 0.95f);
+                fb.PlaySfx(isLethal ? s_PlayerLethalClip : s_PlayerHurtClip, isLethal ? 0.80f : 0.94f, isLethal ? 0.88f : 1.05f, isLethal ? 1.05f : 0.95f, hitOrigin);
             }
         }
 
@@ -334,12 +350,22 @@ namespace CROW.Combat
 
         private void OnGUI()
         {
-            // 1. Brief electric flash on enemy kill
+            // 1. High-contrast impact flash on enemy kill (1-frame bright hit -> brief dark contrast drop)
             if (killFlashTimer > 0f)
             {
                 float ratio = Mathf.Clamp01(killFlashTimer / Mathf.Max(0.01f, killFlashDuration));
-                GUI.color = new Color(killFlashColor.r, killFlashColor.g, killFlashColor.b, 0.17f * ratio);
-                GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), GetSolidTex());
+                if (ratio > 0.62f)
+                {
+                    float pop = (ratio - 0.62f) / 0.38f;
+                    GUI.color = new Color(killFlashColor.r, killFlashColor.g, killFlashColor.b, 0.30f * pop);
+                    GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), GetSolidTex());
+                }
+                else
+                {
+                    float dimRatio = ratio / 0.62f;
+                    GUI.color = new Color(0.02f, 0.02f, 0.04f, 0.24f * dimRatio);
+                    GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), GetSolidTex());
+                }
             }
 
             // 2. Crimson edge vignette + critical low-HP pulse on player damage

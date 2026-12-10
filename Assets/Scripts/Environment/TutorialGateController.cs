@@ -1313,6 +1313,7 @@ namespace CROW.Environment
             sfxAudio.playOnAwake = false;
             sfxAudio.spatialBlend = 0f;
             sfxAudio.ignoreListenerPause = true;
+            sfxAudio.outputAudioMixerGroup = CROW.Audio.SfxManager.GetMixerGroup("SFX_Combat");
 
             clipFreezeBass = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.TimeFreeze) ?? BuildSweepClip(340f, 65f, 0.28f, 0.55f);
             clipParryClang = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.CombatDeflect) ?? BuildMetallicClangClip();

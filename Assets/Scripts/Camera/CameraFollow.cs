@@ -3,6 +3,7 @@ using CROW.Player;
 
 namespace CROW.CameraSystem
 {
+    [DefaultExecutionOrder(40)]
     public class CameraFollow : MonoBehaviour
     {
         private static CameraFollow instance;
@@ -43,6 +44,17 @@ namespace CROW.CameraSystem
         private float currentIntensity;
         private float shakeDuration;
         private float shakeTimer;
+        private float shakeAngleRad;
+        private Vector2 kickVector;
+        private float kickDuration;
+        private float kickTimer;
+        private float rollStartDeg;
+        private float rollDuration;
+        private float rollTimer;
+        private float baseOrthoSize = 5.0f;
+        private float zoomPunchDelta;
+        private float zoomPunchDuration;
+        private float zoomPunchTimer;
         private float targetOrthoSize = 5.0f;
         private int activeZoomZoneCount = 0;
         private bool introFocusActive;
@@ -71,6 +83,7 @@ namespace CROW.CameraSystem
             {
                 defaultOrthoSize = targetCamera.orthographicSize;
                 targetOrthoSize = defaultOrthoSize;
+                baseOrthoSize = defaultOrthoSize;
             }
 
             FindTargetIfNeeded();
@@ -110,13 +123,25 @@ namespace CROW.CameraSystem
             if (targetCamera != null && targetCamera.orthographic)
             {
                 float desiredOrtho = activeZoomZoneCount > 0 ? targetOrthoSize : defaultOrthoSize;
-                if (!Mathf.Approximately(targetCamera.orthographicSize, desiredOrtho))
+                if (baseOrthoSize <= 0.1f) baseOrthoSize = defaultOrthoSize;
+                if (!Mathf.Approximately(baseOrthoSize, desiredOrtho))
                 {
-                    targetCamera.orthographicSize = Mathf.MoveTowards(
-                        targetCamera.orthographicSize,
+                    baseOrthoSize = Mathf.MoveTowards(
+                        baseOrthoSize,
                         desiredOrtho,
                         zoomSmoothSpeed * Time.unscaledDeltaTime);
                 }
+
+                float punchOffset = 0f;
+                if (zoomPunchTimer > 0f)
+                {
+                    zoomPunchTimer = Mathf.Max(0f, zoomPunchTimer - Time.unscaledDeltaTime);
+                    float u = zoomPunchDuration > 0.0001f ? 1f - Mathf.Clamp01(zoomPunchTimer / zoomPunchDuration) : 1f;
+                    float ease = (1f - u) * (1f - u);
+                    punchOffset = zoomPunchDelta * ease;
+                }
+
+                targetCamera.orthographicSize = Mathf.Max(2.2f, baseOrthoSize + punchOffset);
             }
 
             Vector3 focusPoint = introFocusActive ? introFocusWorldPos : target.position;
@@ -154,8 +179,10 @@ namespace CROW.CameraSystem
                 if (shakeTimer > 0f)
                 {
                     float remainingRatio = shakeDuration > 0.0001f ? Mathf.Clamp01(shakeTimer / shakeDuration) : 0f;
-                    currentIntensity = shakeStartIntensity * remainingRatio;
-                    shakeOffset = Random.insideUnitCircle * currentIntensity;
+                    currentIntensity = shakeStartIntensity * Mathf.Pow(remainingRatio, 0.72f);
+                    float rimRadius = Random.Range(0.86f, 1.0f);
+                    shakeOffset = new Vector2(Mathf.Cos(shakeAngleRad), Mathf.Sin(shakeAngleRad)) * (rimRadius * currentIntensity);
+                    shakeAngleRad += Random.Range(2.35f, 3.93f);
                 }
                 else
                 {
@@ -164,7 +191,26 @@ namespace CROW.CameraSystem
                 }
             }
 
-            transform.position = smoothedPosition + new Vector3(shakeOffset.x, shakeOffset.y, 0f);
+            Vector2 kickOffset = Vector2.zero;
+            if (kickTimer > 0f)
+            {
+                kickTimer = Mathf.Max(0f, kickTimer - Time.unscaledDeltaTime);
+                float u = kickDuration > 0.0001f ? 1f - Mathf.Clamp01(kickTimer / kickDuration) : 1f;
+                float kickEnv = (1f - u) * (1f - u);
+                kickOffset = kickVector * kickEnv;
+            }
+
+            float rollZ = 0f;
+            if (rollTimer > 0f)
+            {
+                rollTimer = Mathf.Max(0f, rollTimer - Time.unscaledDeltaTime);
+                float u = rollDuration > 0.0001f ? 1f - Mathf.Clamp01(rollTimer / rollDuration) : 1f;
+                float rollEnv = (1f - u) * (1f - u);
+                rollZ = rollStartDeg * rollEnv;
+            }
+
+            transform.position = smoothedPosition + new Vector3(shakeOffset.x + kickOffset.x, shakeOffset.y + kickOffset.y, 0f);
+            transform.rotation = Mathf.Abs(rollZ) > 0.01f ? Quaternion.Euler(0f, 0f, rollZ) : Quaternion.identity;
         }
 
         private Vector3 ClampTargetToBounds(Vector3 pos)
@@ -235,6 +281,9 @@ namespace CROW.CameraSystem
         {
             activeZoomZoneCount = 0;
             targetOrthoSize = defaultOrthoSize;
+            baseOrthoSize = defaultOrthoSize;
+            zoomPunchTimer = 0f;
+            zoomPunchDelta = 0f;
             if (targetCamera != null && targetCamera.orthographic)
             {
                 targetCamera.orthographicSize = defaultOrthoSize;
@@ -261,6 +310,58 @@ namespace CROW.CameraSystem
             currentIntensity = intensity;
             shakeDuration = duration;
             shakeTimer = duration;
+            shakeAngleRad = kickTimer > 0f && kickVector.sqrMagnitude > 0.0001f
+                ? Mathf.Atan2(kickVector.y, kickVector.x) + Random.Range(-0.45f, 0.45f)
+                : Random.Range(0f, Mathf.PI * 2f);
+        }
+
+        public void DirectionalKick(Vector2 direction, float magnitude, float duration = 0.14f, float tiltDegrees = 0f)
+        {
+            float scale = CROW.UI.GameSettingsManager.ScreenShakeScale;
+            magnitude *= scale;
+            if (magnitude <= 0f || duration <= 0f || direction.sqrMagnitude < 0.0001f)
+            {
+                return;
+            }
+
+            Vector2 norm = direction.normalized;
+            kickVector = norm * magnitude;
+            kickDuration = duration;
+            kickTimer = duration;
+
+            if (shakeTimer > 0f)
+            {
+                shakeAngleRad = Mathf.Atan2(norm.y, norm.x) + Random.Range(-0.45f, 0.45f);
+            }
+
+            float scaledTilt = tiltDegrees * scale;
+            if (Mathf.Abs(scaledTilt) > 0.01f)
+            {
+                float dirSign = Mathf.Abs(norm.x) > 0.08f ? -Mathf.Sign(norm.x) : (Random.value > 0.5f ? 1f : -1f);
+                rollStartDeg = dirSign * Mathf.Abs(scaledTilt);
+                rollDuration = duration;
+                rollTimer = duration;
+            }
+        }
+
+        public void MicroZoomPunch(float orthoDelta, float duration = 0.18f)
+        {
+            orthoDelta *= CROW.UI.GameSettingsManager.ScreenShakeScale;
+            if (Mathf.Abs(orthoDelta) <= 0.001f || duration <= 0f)
+            {
+                return;
+            }
+
+            if (zoomPunchTimer > 0f && Mathf.Abs(zoomPunchDelta) > Mathf.Abs(orthoDelta))
+            {
+                zoomPunchTimer = Mathf.Max(zoomPunchTimer, duration);
+                zoomPunchDuration = Mathf.Max(zoomPunchDuration, zoomPunchTimer);
+                return;
+            }
+
+            zoomPunchDelta = orthoDelta;
+            zoomPunchDuration = duration;
+            zoomPunchTimer = duration;
         }
 
         public void SnapToTarget()
@@ -271,6 +372,13 @@ namespace CROW.CameraSystem
             currentIntensity = 0f;
             shakeDuration = 0f;
             shakeTimer = 0f;
+            kickTimer = 0f;
+            kickVector = Vector2.zero;
+            rollTimer = 0f;
+            rollStartDeg = 0f;
+            zoomPunchTimer = 0f;
+            zoomPunchDelta = 0f;
+            transform.rotation = Quaternion.identity;
 
             if (target != null)
             {

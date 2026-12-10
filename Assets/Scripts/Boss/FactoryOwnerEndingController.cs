@@ -457,6 +457,7 @@ namespace CROW.Boss
                 uiAudioSource.playOnAwake = false;
                 uiAudioSource.spatialBlend = 0f;
                 uiAudioSource.volume = 1f;
+                uiAudioSource.outputAudioMixerGroup = CROW.Audio.SfxManager.GetMixerGroup("SFX_UI");
             }
             if (s_OwnerBlipClip == null) s_OwnerBlipClip = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.DlgBlipOwner) ?? CreateToneClip("KZ_OwnerBlip", 365f, 320f, 0.032f, 0.22f, false);
             if (s_PlayerBlipClip == null) s_PlayerBlipClip = CROW.Audio.SfxManager.GetClip(CROW.Audio.SfxId.DlgBlipPlayer) ?? CreateToneClip("KZ_PlayerBlip", 175f, 150f, 0.038f, 0.28f, false);

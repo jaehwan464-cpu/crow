@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using CROW.Boss;
@@ -34,6 +35,7 @@ namespace CROW.UI
         private GUIStyle timerMonoStyle;
         private GUIStyle bannerStyle;
         private int cachedScaleKey = -1;
+        private readonly List<EnemyBase> offscreenEnemyScratch = new List<EnemyBase>(4);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void EnsureBootstrapped()
@@ -147,6 +149,7 @@ namespace CROW.UI
             DrawCenterThreatBridge(sw, s);
             DrawRightChronoWing(sw, 14f * s, s);
             DrawTransientBanners(sw, s);
+            DrawOffscreenEnemyEdgeMarkers(sw, sh, s);
         }
 
         /// <summary>
@@ -500,6 +503,86 @@ namespace CROW.UI
             GUI.Label(new Rect(tr.x + 2f, tr.y, tr.width, tr.height), txt, bannerStyle);
             bannerStyle.normal.textColor = new Color(0.98f, 0.99f, 1f, alpha);
             GUI.Label(tr, txt, bannerStyle);
+        }
+
+        private void DrawOffscreenEnemyEdgeMarkers(float sw, float sh, float s)
+        {
+            var mgr = StageSectorManager.Instance;
+            if (mgr == null) return;
+
+            mgr.FillRemainingTrackableEnemies(offscreenEnemyScratch, out bool huntActive, out float idleSeconds);
+            if (offscreenEnemyScratch.Count == 0 || (!huntActive && idleSeconds < 1.5f)) return;
+
+            Camera cam = Camera.main;
+            if (cam == null) return;
+
+            float pulse = 0.68f + 0.32f * Mathf.Sin(Time.unscaledTime * 5.5f);
+            float boxW = Mathf.Round(116f * s);
+            float boxH = Mathf.Round(26f * s);
+            float edgeMarginX = Mathf.Round(16f * s);
+            float minY = Mathf.Round(68f * s);
+            float maxY = Mathf.Round(sh - 24f * s - boxH);
+
+            Vector2 refOrigin = cachedHealth != null
+                ? (Vector2)cachedHealth.transform.position
+                : (Vector2)cam.transform.position;
+
+            int leftSlot = 0;
+            int rightSlot = 0;
+            Color prev = GUI.color;
+
+            for (int i = 0; i < offscreenEnemyScratch.Count; i++)
+            {
+                EnemyBase e = offscreenEnemyScratch[i];
+                if (e == null || e.IsDead || !e.gameObject.activeInHierarchy) continue;
+
+                Vector3 worldPos = e.transform.position + new Vector3(0f, 0.9f, 0f);
+                Vector3 vp = cam.WorldToViewportPoint(worldPos);
+                if (vp.z > 0f && vp.x >= 0.03f && vp.x <= 0.97f && vp.y >= 0.03f && vp.y <= 0.97f)
+                {
+                    continue;
+                }
+
+                bool offLeft = vp.x < 0.03f;
+                bool offRight = vp.x > 0.97f;
+                bool offTop = vp.y > 0.97f;
+                bool offBottom = vp.y < 0.03f;
+
+                float gx = Mathf.Clamp(vp.x * sw - boxW * 0.5f, edgeMarginX, sw - edgeMarginX - boxW);
+                float gy = Mathf.Clamp((1f - vp.y) * sh - boxH * 0.5f, minY, maxY);
+
+                if (offLeft && !offRight)
+                {
+                    gy = Mathf.Clamp(gy + leftSlot * (boxH + 6f * s), minY, maxY);
+                    leftSlot++;
+                }
+                else if (offRight && !offLeft)
+                {
+                    gy = Mathf.Clamp(gy + rightSlot * (boxH + 6f * s), minY, maxY);
+                    rightSlot++;
+                }
+
+                float distMeters = Vector2.Distance(refOrigin, (Vector2)e.transform.position);
+                string label;
+                if (offLeft) label = $"◀ 잔여적 {distMeters:0}m";
+                else if (offRight) label = $"잔여적 {distMeters:0}m ▶";
+                else if (offTop) label = $"▲ 잔여적 {distMeters:0}m";
+                else label = $"▼ 잔여적 {distMeters:0}m";
+
+                Rect r = new Rect(Mathf.Round(gx), Mathf.Round(gy), boxW, boxH);
+                Color accent = new Color(1.00f, 0.24f, 0.34f, pulse);
+                CrowHudFontsAndArt.DrawTacticalBevelPlate(
+                    r,
+                    Mathf.Round(6f * s),
+                    new Color(0.06f, 0.02f, 0.035f, 0.90f),
+                    new Color(1.00f, 0.24f, 0.34f, 0.65f * pulse),
+                    accent,
+                    flushTopEdge: false);
+
+                CrowHudFontsAndArt.DrawShadowedText(r, label, sectorHeaderStyle, new Color(1.00f, 0.86f, 0.88f, 0.96f));
+            }
+
+            GUI.color = prev;
         }
 
         private static void DrawMetallicSeparator(float x, float panelH, float s)
