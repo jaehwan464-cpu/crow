@@ -770,8 +770,8 @@ namespace CROW.UI
             else if (showControls)
             {
                 float px = btnX + btnW + 28f * s;
-                float pw = Mathf.Min(500f * s, sw - px - 24f * s);
-                float ph = 242f * s;
+                float pw = Mathf.Min(560f * s, sw - px - 24f * s);
+                float ph = 278f * s;
                 float py = Mathf.Clamp(btnY, 32f * s, Mathf.Max(32f * s, sh - ph - 52f * s));
                 GUI.color = new Color(0.03f, 0.04f, 0.08f, 0.88f);
                 GUI.DrawTexture(new Rect(px, py, pw, ph), whiteTex);
@@ -785,7 +785,8 @@ namespace CROW.UI
                     "S + A/D        회피 대시   |   단독 S : 웅크리기/하강\n" +
                     "좌클릭         근접 베기 · 적 탄환 반사 · 기믹 파괴\n" +
                     "우클릭         일섬 (Dash Slash 조준 슬로우 & 돌진)\n" +
-                    "Q              오버로드 (체력 1 소모, 가드/탄 무시 폭주)",
+                    "SHIFT          오버로드 (처치·패링 충전, 미완충 시 체력·회복 페널티)\n" +
+                    "E / R / ESC    상호작용(E)  |  빠른 재시작(R)  |  메뉴(ESC)",
                     panelBodyStyle);
             }
             else if (showOptions)

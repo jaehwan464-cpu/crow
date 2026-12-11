@@ -342,6 +342,7 @@ namespace CROW.Enemy
         public override void TakeDamage(HitInfo hitInfo)
         {
             if (IsDead) return;
+            NotifyValidPlayerHit(hitInfo);
 
             groggyTimer = 0f;
             isAttacking = false;

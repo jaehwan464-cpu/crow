@@ -14,6 +14,9 @@ namespace CROW.UI
         private static Font s_MonoPixelFont;
 
         private static Texture2D s_WhiteTex;
+        private static Texture2D s_SoftGlowTex;
+        private static Texture2D s_ScanlineTex;
+        private static Texture2D s_HazardStripeTex;
         private static Texture2D s_FeatherFullTex;
         private static Texture2D s_FeatherBrokenTex;
         private static Texture2D s_SlashIconTex;
@@ -98,6 +101,10 @@ namespace CROW.UI
                 return s_WhiteTex;
             }
         }
+
+        public static Texture2D SoftGlowTex => s_SoftGlowTex != null ? s_SoftGlowTex : (s_SoftGlowTex = BuildSoftGlowTex());
+        public static Texture2D ScanlineTex => s_ScanlineTex != null ? s_ScanlineTex : (s_ScanlineTex = BuildScanlineTex());
+        public static Texture2D HazardStripeTex => s_HazardStripeTex != null ? s_HazardStripeTex : (s_HazardStripeTex = BuildHazardStripeTex());
 
         public static Texture2D FeatherFullTex
         {
@@ -200,27 +207,45 @@ namespace CROW.UI
                     GUI.DrawTexture(new Rect(x + inset, rowY, w - inset * 2f, rowH), tex);
                 }
 
-                // Subtle upper brushed metal header sheen
-                GUI.color = new Color(bevelLight.r, bevelLight.g, bevelLight.b, 0.14f);
-                GUI.DrawTexture(new Rect(x + 2f, y + 2f, w - 4f, 6f), tex);
+                // Tiled visor scanlines + upper metallic gradient sheen + lower neon bloom
+                GUI.color = new Color(0.55f, 0.85f, 1f, 0.08f);
+                GUI.DrawTextureWithTexCoords(
+                    new Rect(x + 2f, y + 2f, Mathf.Max(4f, w - 4f), Mathf.Max(4f, h - c - 2f)),
+                    ScanlineTex,
+                    new Rect(0f, 0f, Mathf.Max(1f, w / 4f), Mathf.Max(1f, (h - c) / 4f)));
 
-                // Side metallic rim strokes
+                GUI.color = new Color(bevelLight.r, bevelLight.g, bevelLight.b, 0.22f);
+                GUI.DrawTexture(new Rect(x + 2f, y + 2f, w - 4f, 6f), tex);
+                GUI.color = new Color(bevelLight.r, bevelLight.g, bevelLight.b, 0.08f);
+                GUI.DrawTexture(new Rect(x + 2f, y + 8f, w - 4f, 8f), tex);
+
+                // Inner hairline cyber frame & top corner bracket ticks
+                GUI.color = new Color(bevelLight.r, bevelLight.g, bevelLight.b, 0.26f);
+                GUI.DrawTexture(new Rect(x + 5f, y + 5f, Mathf.Min(18f, w * 0.14f), 1.5f), tex);
+                GUI.DrawTexture(new Rect(x + w - 5f - Mathf.Min(18f, w * 0.14f), y + 5f, Mathf.Min(18f, w * 0.14f), 1.5f), tex);
+
+                // Side metallic rim strokes + upper bright edge caps
                 GUI.color = bevelLight;
                 GUI.DrawTexture(new Rect(x, y, 2f, h - c), tex);
                 GUI.DrawTexture(new Rect(x + w - 2f, y, 2f, h - c), tex);
+                GUI.color = glowEdge;
+                GUI.DrawTexture(new Rect(x, y, 3f, Mathf.Min(12f, (h - c) * 0.35f)), tex);
+                GUI.DrawTexture(new Rect(x + w - 3f, y, 3f, Mathf.Min(12f, (h - c) * 0.35f)), tex);
 
-                // Bottom neon edge rail
-                GUI.color = new Color(glowEdge.r, glowEdge.g, glowEdge.b, 0.30f);
+                // Bottom neon edge rail + inner upward bloom
+                GUI.color = new Color(glowEdge.r, glowEdge.g, glowEdge.b, 0.14f);
+                GUI.DrawTexture(new Rect(x + c, y + h - 8f, Mathf.Max(4f, w - c * 2f), 5f), tex);
+                GUI.color = new Color(glowEdge.r, glowEdge.g, glowEdge.b, 0.36f);
                 GUI.DrawTexture(new Rect(x + c - 2f, y + h - 4f, w - (c - 2f) * 2f, 2f), tex);
                 GUI.color = glowEdge;
                 GUI.DrawTexture(new Rect(x + c, y + h - 2f, w - c * 2f, 2f), tex);
 
-                // Corner bevel caps
+                // Corner bevel caps + bright end-nodes
                 for (int i = 0; i < steps; i++)
                 {
                     float inset = i * stepH;
                     float rowY = Mathf.Round(y + h - c + i * stepH);
-                    GUI.color = bevelLight;
+                    GUI.color = i >= steps - 2 ? glowEdge : bevelLight;
                     GUI.DrawTexture(new Rect(x + inset, rowY, 2f, Mathf.Max(2f, stepH)), tex);
                     GUI.DrawTexture(new Rect(x + w - inset - 2f, rowY, 2f, Mathf.Max(2f, stepH)), tex);
                 }
@@ -247,14 +272,49 @@ namespace CROW.UI
                     GUI.DrawTexture(new Rect(x, y + h - c + i * stepH, w - insetRight, stepH + 1f), tex);
                 }
 
+                GUI.color = new Color(0.55f, 0.85f, 1f, 0.08f);
+                GUI.DrawTextureWithTexCoords(
+                    new Rect(x + c, y + 2f, Mathf.Max(4f, w - c * 2f), Mathf.Max(4f, h - 4f)),
+                    ScanlineTex,
+                    new Rect(0f, 0f, Mathf.Max(1f, w / 4f), Mathf.Max(1f, h / 4f)));
+
                 GUI.color = bevelLight;
-                GUI.DrawTexture(new Rect(x + c, y, w - c, 1.5f), tex);
-                GUI.DrawTexture(new Rect(x + w - 1.5f, y, 1.5f, Mathf.Max(4f, h - c)), tex);
+                GUI.DrawTexture(new Rect(x + c, y, w - c, 2f), tex);
+                GUI.DrawTexture(new Rect(x + w - 2f, y, 2f, Mathf.Max(4f, h - c)), tex);
+                GUI.color = new Color(glowEdge.r, glowEdge.g, glowEdge.b, 0.34f);
+                GUI.DrawTexture(new Rect(x + 2f, y + h - 4f, Mathf.Max(4f, w - c - 2f), 2f), tex);
                 GUI.color = glowEdge;
                 GUI.DrawTexture(new Rect(x, y + h - 2f, w - c, 2f), tex);
                 GUI.DrawTexture(new Rect(x, y + c, 2.5f, Mathf.Max(4f, h - c)), tex);
             }
 
+            GUI.color = prev;
+        }
+
+        public static void DrawSoftGlow(Rect r, Color glowColor, float expand = 4f)
+        {
+            Color prev = GUI.color;
+            GUI.color = glowColor;
+            GUI.DrawTexture(new Rect(r.x - expand, r.y - expand, r.width + expand * 2f, r.height + expand * 2f), SoftGlowTex);
+            GUI.color = prev;
+        }
+
+        public static void DrawAnimatedSweep(Rect r, Color sweepColor, float speed, float widthRatio = 0.24f)
+        {
+            if (r.width <= 4f || r.height <= 2f) return;
+            float phase = Mathf.Repeat(Time.unscaledTime * speed, 1.45f) - 0.22f;
+            float sw = Mathf.Max(6f, r.width * widthRatio);
+            float sx = r.x + r.width * phase;
+            float x0 = Mathf.Max(r.x, sx);
+            float x1 = Mathf.Min(r.xMax, sx + sw);
+            if (x1 <= x0) return;
+
+            Color prev = GUI.color;
+            GUI.color = sweepColor;
+            GUI.DrawTexture(new Rect(x0, r.y, x1 - x0, r.height), WhiteTex);
+            float coreW = (x1 - x0) * 0.4f;
+            GUI.color = new Color(1f, 1f, 1f, sweepColor.a * 0.85f);
+            GUI.DrawTexture(new Rect(x0 + ((x1 - x0) - coreW) * 0.5f, r.y, coreW, r.height), WhiteTex);
             GUI.color = prev;
         }
 
@@ -336,7 +396,7 @@ namespace CROW.UI
         }
 
         /// <summary>
-        /// 오버로드 [Q] 코어 번개/바이저 아이콘 (14x16 픽셀 아트)
+        /// 오버로드 [SHIFT] 코어 번개/바이저 아이콘 (14x16 픽셀 아트)
         /// </summary>
         private static Texture2D BuildOverloadIconTex()
         {
@@ -545,6 +605,73 @@ namespace CROW.UI
                 hideFlags = HideFlags.HideAndDontSave
             };
             tex.SetPixels(new Color[w * h]);
+            return tex;
+        }
+
+        private static Texture2D BuildSoftGlowTex()
+        {
+            const int sz = 32;
+            Texture2D tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            float half = (sz - 1) * 0.5f;
+            for (int y = 0; y < sz; y++)
+            {
+                for (int x = 0; x < sz; x++)
+                {
+                    float dx = (x - half) / half;
+                    float dy = (y - half) / half;
+                    float d = Mathf.Clamp01(Mathf.Sqrt(dx * dx + dy * dy));
+                    float a = Mathf.Pow(1f - d, 2.2f);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+            tex.Apply();
+            return tex;
+        }
+
+        private static Texture2D BuildScanlineTex()
+        {
+            Texture2D tex = new Texture2D(4, 4, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Repeat,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            for (int y = 0; y < 4; y++)
+            {
+                float a = (y % 2 == 0) ? 0.55f : 0f;
+                for (int x = 0; x < 4; x++)
+                {
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+            tex.Apply();
+            return tex;
+        }
+
+        private static Texture2D BuildHazardStripeTex()
+        {
+            const int sz = 16;
+            Texture2D tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Repeat,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            for (int y = 0; y < sz; y++)
+            {
+                for (int x = 0; x < sz; x++)
+                {
+                    int diag = (x + y) % 8;
+                    float a = diag < 4 ? 0.38f : 0.04f;
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+            tex.Apply();
             return tex;
         }
     }

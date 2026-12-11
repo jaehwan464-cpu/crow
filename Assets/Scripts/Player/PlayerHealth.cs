@@ -253,12 +253,23 @@ namespace CROW.Player
         {
             if (isDead) return;
 
-            currentHealth = Mathf.Clamp(remainingHealth, 1, maxHealth);
-            currentRecoveryDelay = postOverloadRecoveryDelay >= 0f ? postOverloadRecoveryDelay : autoRecoveryDelay;
-            timeSinceLastDamage = 0f;
-            recoveryIntervalTimer = 0f;
-            OnHealthChanged?.Invoke(currentHealth, maxHealth);
-            CombatImpactFeedback.UpdatePlayerCriticalHealth(currentHealth, isDead);
+            int prevHealth = currentHealth;
+            int clampedHp = Mathf.Clamp(remainingHealth, 1, maxHealth);
+            currentHealth = clampedHp;
+
+            if (postOverloadRecoveryDelay >= 0f)
+            {
+                float effectiveExistingRemaining = Mathf.Max(0f, EffectiveRecoveryDelay - timeSinceLastDamage);
+                currentRecoveryDelay = Mathf.Max(postOverloadRecoveryDelay, effectiveExistingRemaining);
+                timeSinceLastDamage = 0f;
+                recoveryIntervalTimer = 0f;
+            }
+
+            if (clampedHp != prevHealth)
+            {
+                OnHealthChanged?.Invoke(currentHealth, maxHealth);
+                CombatImpactFeedback.UpdatePlayerCriticalHealth(currentHealth, isDead);
+            }
         }
 
         public void Heal(int amount)

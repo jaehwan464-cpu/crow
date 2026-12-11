@@ -380,6 +380,7 @@ namespace CROW.Enemy
             if (!hitInfo.IgnoresGuard && groggyTimer <= 0f && currentGuardCount > 0)
             {
                 currentGuardCount--;
+                NotifyValidPlayerHit(hitInfo);
                 NotifyArmorState(currentGuardCount > 0);
                 WakeFromWorkIfNeeded();
                 UpdateTargetMemory(true);
@@ -410,6 +411,7 @@ namespace CROW.Enemy
                 Debug.Log($"[Enemy] {gameObject.name} 과부하 가드 파괴! 1타 즉사 적용.");
             }
 
+            NotifyValidPlayerHit(hitInfo);
             groggyTimer = 0f;
             isAttacking = false;
 

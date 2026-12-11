@@ -242,7 +242,7 @@ namespace CROW.Environment
                 return true;
             }
             if (Keyboard.current != null &&
-                (Keyboard.current.leftShiftKey.wasPressedThisFrame || Keyboard.current.qKey.wasPressedThisFrame))
+                (Keyboard.current.leftShiftKey.wasPressedThisFrame || Keyboard.current.rightShiftKey.wasPressedThisFrame))
             {
                 return true;
             }

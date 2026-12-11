@@ -757,6 +757,7 @@ namespace CROW.Enemy
         private void Die(HitInfo hitInfo)
         {
             if (IsDead) return;
+            NotifyValidPlayerHit(hitInfo);
 
             if (activeBashRoutine != null)
             {

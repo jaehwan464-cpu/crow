@@ -2235,19 +2235,26 @@ namespace CROW.Boss
                 }
             }
 
-            // 3. 유효 타격 적용: Hit-Count 1 감소
-            currentHP = Mathf.Max(1, currentHP - 1);
+            // 3. 유효 타격 적용: 일반 공격 1 감소, 과부하 상태 공격 2 감소
+            int hpLoss = hitInfo.IsOverload ? 2 : 1;
+            currentHP = Mathf.Max(1, currentHP - hpLoss);
+            if (hitInfo.Attacker == OwnerType.Player) Hitbox.NotifyPlayerHitEnemy();
             ApplyPhaseVisuals();
-            Hitbox.SpawnSparkEffect(hitInfo.HitPoint != Vector2.zero ? hitInfo.HitPoint : GetCenterPosition(), new Color(1f, 0.25f, 0.25f, 1f), 0.85f, 0.16f);
+            Hitbox.SpawnSparkEffect(hitInfo.HitPoint != Vector2.zero ? hitInfo.HitPoint : GetCenterPosition(), new Color(1f, 0.25f, 0.25f, 1f), hitInfo.IsOverload ? 1.1f : 0.85f, 0.16f);
             if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.05f, 0.03f);
             if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.18f, 0.1f);
 
-            Debug.Log($"[BossSecurityRobot] 유효 타격 적중! 잔여 체력(Hit-Count): {currentHP}/{maxHP}");
+            Debug.Log($"[BossSecurityRobot] 유효 타격 적중! (-{hpLoss}{(hitInfo.IsOverload ? " OVERLOAD" : "")}) 잔여 체력(Hit-Count): {currentHP}/{maxHP}");
 
             // 4. 체력 1 도달 순간: 모든 코루틴 중단 후 현재 태세에 맞춰 BerserkRoutine() 강제 진입
             if (currentHP <= 1)
             {
                 currentHP = 1;
+                if (!isShieldBroken)
+                {
+                    isShieldBroken = true;
+                    OnBossShieldBrokenGlobal?.Invoke();
+                }
                 StopAllCoroutines();
                 CleanupActionStates();
                 StartCoroutine(BerserkRoutine());
@@ -3075,6 +3082,7 @@ namespace CROW.Boss
             isBerserk = false;
             isGroggy = false;
             currentHP = 0;
+            if (hitInfo.Attacker == OwnerType.Player) Hitbox.NotifyPlayerHitEnemy();
 
             StopAllCoroutines();
             CleanupActionStates();

@@ -50,6 +50,14 @@ namespace CROW.Enemy
             OnEnemyDiedGlobal?.Invoke(this);
         }
 
+        protected static void NotifyValidPlayerHit(HitInfo hitInfo)
+        {
+            if (hitInfo.Attacker == OwnerType.Player)
+            {
+                Hitbox.NotifyPlayerHitEnemy();
+            }
+        }
+
         protected Rigidbody2D rb;
         protected BoxCollider2D bodyCollider;
         protected KnockbackReceiver knockbackReceiver;

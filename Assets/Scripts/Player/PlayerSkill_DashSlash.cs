@@ -767,6 +767,7 @@ namespace CROW.Player
                 IDamageable damageable = col.GetComponentInParent<IDamageable>();
                 if (damageable != null && !damageable.IsDead && StageSectorManager.IsPositionUnlocked(col.bounds.center) && s_DamagedEntities.Add(damageable))
                 {
+                    bool isOverloadHit = playerOverload != null && playerOverload.IsOverloaded;
                     HitInfo hit = new HitInfo
                     {
                         Attacker = OwnerType.Player,
@@ -774,7 +775,8 @@ namespace CROW.Player
                         HitDirection = aimDir,
                         KnockbackForce = 6.0f,
                         HitPoint = col.bounds.center,
-                        IgnoresGuard = playerOverload != null && playerOverload.IsOverloaded
+                        IgnoresGuard = isOverloadHit,
+                        IsOverload = isOverloadHit
                     };
                     damageable.TakeDamage(hit);
                     hitCount++;

@@ -928,7 +928,7 @@ namespace CROW.UI
             osdStyle.alignment = TextAnchor.MiddleCenter;
             GUI.color = new Color(0.68f, 0.76f, 0.84f, 0.85f * openEase);
             GUI.Label(new Rect(cardRect.x, cardRect.yMax - 42f * s, cardRect.width, 28f * s),
-                "[ ↑↓ / 마우스 ] 선택   |   [ ENTER / 클릭 ] 실행   |   [ ESC ] 돌아가기", osdStyle);
+                "[ ↑↓ / 마우스 ] 선택   |   [ ENTER / SPACE / 클릭 ] 실행   |   [ ESC ] 돌아가기", osdStyle);
             osdStyle.alignment = TextAnchor.MiddleLeft;
             osdStyle.fontSize = prevOsdSize;
             GUI.color = prev;

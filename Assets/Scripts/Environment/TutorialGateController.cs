@@ -1188,8 +1188,8 @@ namespace CROW.Environment
 
         private void DrawCombatMiniHints(float sh, float s)
         {
-            float w = Mathf.Round(442f * s);
-            float h = Mathf.Round(128f * s);
+            float w = Mathf.Round(476f * s);
+            float h = Mathf.Round(132f * s);
             float x = Mathf.Round(18f * s);
             float y = Mathf.Round(sh - h - 18f * s);
 
@@ -1201,23 +1201,23 @@ namespace CROW.Environment
                 new Color(0.14f, 0.90f, 1.00f, 0.85f * combatHintsAlpha),
                 flushTopEdge: false);
 
-            DrawHintRow(x + 14f * s, y + 10f * s, "[ A / D ]  이동   ·   [ SPACE ]  점프", "기본 기동", combatHintsAlpha, s);
-            DrawHintRow(x + 14f * s, y + 36f * s, "[ 좌클릭 ]  베기   ·   [ SHIFT ]  구르기", "공격 · 회피", combatHintsAlpha, s);
-            DrawHintRow(x + 14f * s, y + 62f * s, "[ 우클릭 RMB ]  대시 일섬", "고속 관통 돌진", combatHintsAlpha, s);
+            DrawHintRow(x + 14f * s, y + 10f * s, "[ A / D ]  이동   ·   [ W / SPACE ]  점프", "기본 기동", combatHintsAlpha, s);
+            DrawHintRow(x + 14f * s, y + 36f * s, "[ 좌클릭 ]  베기   ·   [ S + A/D ]  회피", "공격 · 회피", combatHintsAlpha, s);
+            DrawHintRow(x + 14f * s, y + 62f * s, "[ 우클릭 ]  일섬   ·   [ SHIFT ]  오버로드", "일섬 · 과부하", combatHintsAlpha, s);
 
             CrowHudFontsAndArt.DrawShadowedText(
                 new Rect(x + 14f * s, y + 92f * s, w - 28f * s, 26f * s),
-                "TIP  진압봉 적은 1회 방어!  연속 공격 · 일섬으로 격파",
+                "TIP  진압봉 적은 1회 방어!  연속 공격 · 일섬·과부하로 격파",
                 hintDescStyle, new Color(1.00f, 0.78f, 0.34f, combatHintsAlpha));
         }
 
         private void DrawHintRow(float x, float y, string keyText, string desc, float alpha, float s)
         {
             CrowHudFontsAndArt.DrawShadowedText(
-                new Rect(x, y, 296f * s, 24f * s),
+                new Rect(x, y, 312f * s, 24f * s),
                 keyText, hintKeyStyle, new Color(0.32f, 0.95f, 1.00f, alpha));
             CrowHudFontsAndArt.DrawShadowedText(
-                new Rect(x + 300f * s, y, 126f * s, 24f * s),
+                new Rect(x + 318f * s, y, 130f * s, 24f * s),
                 desc, hintDescStyle, new Color(0.84f, 0.90f, 0.96f, alpha));
         }
 

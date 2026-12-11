@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using CROW.CameraSystem;
 using CROW.Combat;
+using CROW.Enemy;
 
 namespace CROW.Player
 {
@@ -12,10 +13,17 @@ namespace CROW.Player
 
         [Header("Overload Settings")]
         [SerializeField] private float overloadDuration = 5.0f;
-        [SerializeField] private int remainingHealthAfterOverload = 1;
-        [SerializeField] private float basePostOverloadDelay = 8.5f;
-        [SerializeField] private float delayReductionPerSacrificedHp = 2.5f;
+        [SerializeField] private float baseAutoRecoveryDelay = 3.5f;
+        [SerializeField] private float unpaidHpPenaltyPerPoint = 2.5f;
         [SerializeField] private float triggerHitStopDuration = 0.06f;
+
+        [Header("Overload Gauge & Cooldown Settings")]
+        [SerializeField] private float maxGauge = 100f;
+        [SerializeField] private float gaugePerHit = 10f;
+        [SerializeField] private float gaugePerParry = 12f;
+        [SerializeField] private int maxConsecutiveUses = 2;
+        [SerializeField] private float consecutiveStreakResetDelay = 14.0f;
+        [SerializeField] private float overheatCooldownDuration = 16.0f;
 
         [Header("Overload Effect Settings")]
         [SerializeField] private float minGhostInterval = 0.065f;
@@ -28,6 +36,12 @@ namespace CROW.Player
         public float RemainingTime { get; private set; }
         public float CooldownRemaining { get; private set; }
         public float LastPenaltyDuration { get; private set; }
+        public float CurrentGauge { get; private set; }
+        public int ConsecutiveUses { get; private set; }
+        public int MaxConsecutiveUses => maxConsecutiveUses;
+        public float MaxGauge => maxGauge;
+        public float GaugeNormalized => maxGauge > 0f ? Mathf.Clamp01(CurrentGauge / maxGauge) : 0f;
+        public bool IsFreeActivationReady => CurrentGauge >= maxGauge - 0.001f;
         public float OverloadDuration => overloadDuration;
         public float NormalizedRemaining => overloadDuration > 0f ? Mathf.Clamp01(RemainingTime / overloadDuration) : 0f;
 
@@ -42,7 +56,7 @@ namespace CROW.Player
 
         private float ghostTimer;
         private float sparkTimer;
-        private float pendingPostOverloadDelay;
+        private float streakResetTimer;
         private bool wasCoolingDown;
 
         public static bool IsOverloadActiveOn(Transform root)
@@ -66,6 +80,11 @@ namespace CROW.Player
             controls.Newactionmap.Overload.performed -= OnOverloadPerformed;
             controls.Newactionmap.Overload.performed += OnOverloadPerformed;
 
+            Hitbox.OnPlayerHitEnemyGlobal -= HandlePlayerHitEnemyGlobal;
+            Hitbox.OnPlayerHitEnemyGlobal += HandlePlayerHitEnemyGlobal;
+            Hitbox.OnPlayerParryGlobal -= HandlePlayerParryGlobal;
+            Hitbox.OnPlayerParryGlobal += HandlePlayerParryGlobal;
+
             if (!IsOverloaded && playerVisualFeedback != null)
             {
                 bool isCooling = CooldownRemaining > 0f;
@@ -77,6 +96,9 @@ namespace CROW.Player
 
         private void OnDisable()
         {
+            Hitbox.OnPlayerHitEnemyGlobal -= HandlePlayerHitEnemyGlobal;
+            Hitbox.OnPlayerParryGlobal -= HandlePlayerParryGlobal;
+
             if (controls != null)
             {
                 controls.Newactionmap.Overload.performed -= OnOverloadPerformed;
@@ -110,6 +132,29 @@ namespace CROW.Player
             }
         }
 
+        private void HandlePlayerHitEnemyGlobal()
+        {
+            AddGauge(gaugePerHit);
+        }
+
+        private void HandlePlayerParryGlobal()
+        {
+            AddGauge(gaugePerParry);
+        }
+
+        public void AddGauge(float amount)
+        {
+            if (!isActiveAndEnabled || IsOverloaded || amount <= 0f) return;
+            if (playerHealth != null && playerHealth.IsDead) return;
+            CurrentGauge = Mathf.Clamp(CurrentGauge + amount, 0f, maxGauge);
+        }
+
+        public int GetPlannedHealthCost()
+        {
+            if (CurrentGauge >= maxGauge - 0.001f) return 0;
+            return CurrentGauge >= maxGauge * 0.5f ? 1 : 2;
+        }
+
         private Color GetCurrentVisorAccent()
         {
             return playerVisualFeedback != null
@@ -126,6 +171,7 @@ namespace CROW.Player
         {
             EnsureReferences();
             if (IsOverloaded || CooldownRemaining > 0f) return false;
+            if (ConsecutiveUses >= maxConsecutiveUses) return false;
             if (playerHealth == null || playerHealth.IsDead) return false;
             if (playerMovement != null && (playerMovement.IsInputBlocked || playerMovement.IsStunned || !playerMovement.CanMove))
             {
@@ -141,11 +187,45 @@ namespace CROW.Player
                 return false;
             }
 
+            float gaugeAtActivation = CurrentGauge;
+            bool isFree = gaugeAtActivation >= maxGauge - 0.001f;
             int hpBefore = playerHealth.CurrentHealth;
-            int targetHp = Mathf.Clamp(remainingHealthAfterOverload, 1, playerHealth.MaxHealth);
-            int sacrificedHp = Mathf.Max(0, hpBefore - targetHp);
-            pendingPostOverloadDelay = Mathf.Max(0f, basePostOverloadDelay - (sacrificedHp * delayReductionPerSacrificedHp));
-            LastPenaltyDuration = pendingPostOverloadDelay;
+            int desiredHpCost = 0;
+            int targetHp = hpBefore;
+            int actualPaidHp = 0;
+            int unpaidHp = 0;
+            float postRecoveryDelay = -1f;
+
+            if (!isFree)
+            {
+                float halfGauge = maxGauge * 0.5f;
+                if (gaugeAtActivation >= halfGauge)
+                {
+                    desiredHpCost = 1;
+                    targetHp = Mathf.Max(1, hpBefore - 1);
+                    actualPaidHp = Mathf.Max(0, hpBefore - targetHp);
+                    unpaidHp = Mathf.Max(0, desiredHpCost - actualPaidHp);
+
+                    // 50% ~ 99.9%: 부족 비율에 따라 세밀하게 회복 지연 (기본 3.5s + 2.0~4.5s + 미지불 1당 2.5s)
+                    float deficitRatio = Mathf.Clamp01((maxGauge - gaugeAtActivation) / Mathf.Max(1f, halfGauge));
+                    postRecoveryDelay = baseAutoRecoveryDelay + Mathf.Lerp(2.0f, 4.5f, deficitRatio) + (unpaidHp * unpaidHpPenaltyPerPoint);
+                }
+                else
+                {
+                    desiredHpCost = 2;
+                    targetHp = Mathf.Max(1, hpBefore - 2);
+                    actualPaidHp = Mathf.Max(0, hpBefore - targetHp);
+                    unpaidHp = Mathf.Max(0, desiredHpCost - actualPaidHp);
+
+                    // 0% ~ 49.9%: 부족 비율에 따라 세밀하게 회복 지연 (기본 3.5s + 5.0~8.5s + 미지불 1당 2.5s)
+                    float deficitRatio = Mathf.Clamp01((halfGauge - gaugeAtActivation) / Mathf.Max(1f, halfGauge));
+                    postRecoveryDelay = baseAutoRecoveryDelay + Mathf.Lerp(5.0f, 8.5f, deficitRatio) + (unpaidHp * unpaidHpPenaltyPerPoint);
+                }
+            }
+
+            CurrentGauge = 0f;
+            ConsecutiveUses = Mathf.Min(maxConsecutiveUses, ConsecutiveUses + 1);
+            streakResetTimer = 0f;
 
             IsOverloaded = true;
             RemainingTime = overloadDuration;
@@ -153,8 +233,8 @@ namespace CROW.Player
             sparkTimer = 0f;
             CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.OverloadActivate, 0.96f, 0.97f, 1.03f, 0.1f, respectSlowMoPitch: false);
 
-            // 체력 1칸만 남기고 과부하 돌입 (차감된 체력에 비례해 종료 후 회복 대기/재사용 쿨타임 결정)
-            playerHealth.ConsumeHealthForOverload(remainingHealthAfterOverload, pendingPostOverloadDelay);
+            // 완충(100%) 시 체력·회복 페널티 없음 / 미완충 시 부족분만큼 체력 소모 및 세분화된 회복 지연 부여 (최소 체력 1 유지 A안)
+            playerHealth.ConsumeHealthForOverload(targetHp, postRecoveryDelay);
 
             if (TimeController.Instance != null)
             {
@@ -176,7 +256,7 @@ namespace CROW.Player
                 playerVisualFeedback.SetOverloadVisualProgress(true, 1f, RemainingTime);
             }
 
-            Debug.Log($"[PlayerSkill_Overload] 과부하 발동 ({overloadDuration:F1}초 / 소모 체력: {sacrificedHp} / 종료 후 회복대기·쿨타임: {pendingPostOverloadDelay:F1}초)");
+            Debug.Log($"[PlayerSkill_Overload] 과부하 발동 ({ConsecutiveUses}/{maxConsecutiveUses}연속 | 게이지: {gaugeAtActivation:F0}% | 소모체력: {actualPaidHp}/{desiredHpCost} | 회복대기: {(postRecoveryDelay >= 0f ? $"{postRecoveryDelay:F1}s" : "기본")})");
             return true;
         }
 
@@ -202,6 +282,15 @@ namespace CROW.Player
                 }
                 else
                 {
+                    if (ConsecutiveUses > 0 && streakResetTimer > 0f)
+                    {
+                        streakResetTimer = Mathf.Max(0f, streakResetTimer - Time.deltaTime);
+                        if (streakResetTimer <= 0f)
+                        {
+                            ConsecutiveUses = 0;
+                        }
+                    }
+
                     if (wasCoolingDown)
                     {
                         OnOverloadCooldownComplete();
@@ -277,10 +366,24 @@ namespace CROW.Player
 
             IsOverloaded = false;
             RemainingTime = 0f;
-            CooldownRemaining = pendingPostOverloadDelay;
-            wasCoolingDown = CooldownRemaining > 0f;
             ghostTimer = 0f;
             sparkTimer = 0f;
+
+            if (ConsecutiveUses >= maxConsecutiveUses)
+            {
+                CooldownRemaining = overheatCooldownDuration;
+                LastPenaltyDuration = overheatCooldownDuration;
+                ConsecutiveUses = 0;
+                streakResetTimer = 0f;
+                wasCoolingDown = CooldownRemaining > 0f;
+            }
+            else
+            {
+                CooldownRemaining = 0f;
+                LastPenaltyDuration = 0f;
+                streakResetTimer = ConsecutiveUses > 0 ? consecutiveStreakResetDelay : 0f;
+                wasCoolingDown = false;
+            }
 
             if (playerVisualFeedback != null)
             {
@@ -295,12 +398,16 @@ namespace CROW.Player
                 }
             }
 
-            Debug.Log($"[PlayerSkill_Overload] 과부하 지속시간 종료 (회복 대기·재사용 쿨타임 {CooldownRemaining:F1}초 시작).");
+            Debug.Log(wasCoolingDown
+                ? $"[PlayerSkill_Overload] 2연속 과부하 종료 — 과열 쿨다운 {CooldownRemaining:F1}초 진입!"
+                : $"[PlayerSkill_Overload] 과부하 종료 (연속 {ConsecutiveUses}/{maxConsecutiveUses}회 — 1회 추가 강제 발동 가능).");
         }
 
         private void OnOverloadCooldownComplete()
         {
             wasCoolingDown = false;
+            ConsecutiveUses = 0;
+            streakResetTimer = 0f;
             Color accent = GetCurrentVisorAccent();
             Vector2 centerPos = (Vector2)transform.position + Vector2.up * PlayerCenterOffsetY;
 
@@ -314,7 +421,7 @@ namespace CROW.Player
                 playerVisualFeedback.TriggerOverloadReadyBurst();
             }
 
-            Debug.Log("[PlayerSkill_Overload] 과부하 쿨타임 완료 — 다시 사용 가능!");
+            Debug.Log("[PlayerSkill_Overload] 과열 쿨다운 완료 — 과부하 다시 사용 가능!");
         }
 
         public void ResetSkillState()
@@ -323,7 +430,9 @@ namespace CROW.Player
             RemainingTime = 0f;
             CooldownRemaining = 0f;
             LastPenaltyDuration = 0f;
-            pendingPostOverloadDelay = 0f;
+            CurrentGauge = 0f;
+            ConsecutiveUses = 0;
+            streakResetTimer = 0f;
             wasCoolingDown = false;
             ghostTimer = 0f;
             sparkTimer = 0f;

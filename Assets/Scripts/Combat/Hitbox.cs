@@ -14,6 +14,14 @@ namespace CROW.Combat
         [SerializeField] private float knockbackForce = 10f;
         [SerializeField] private Transform ownerRoot;
 
+        public static event Action OnPlayerParryGlobal;
+        public static event Action OnPlayerHitEnemyGlobal;
+
+        public static void NotifyPlayerHitEnemy()
+        {
+            OnPlayerHitEnemyGlobal?.Invoke();
+        }
+
         public event Action<Hitbox, Vector2> OnClash;
         public event Action<Hurtbox> OnHitConfirmed;
 
@@ -42,6 +50,11 @@ namespace CROW.Combat
                 cachedOwnerOverload = OwnerRoot.GetComponent<CROW.Player.PlayerSkill_Overload>();
             }
             return cachedOwnerOverload != null && cachedOwnerOverload.IsOverloaded;
+        }
+
+        private bool IsOverloadAttack()
+        {
+            return IsOwnerOverloaded() || (attachedProjectile != null && attachedProjectile.IgnoresGuard);
         }
 
         private Color GetOwnerAccentColor(Color fallback)
@@ -258,6 +271,7 @@ namespace CROW.Combat
 
                     bool overloaded = IsOwnerOverloaded();
                     proj.Deflect(reflectedDir, overloaded);
+                    OnPlayerParryGlobal?.Invoke();
                     CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.CombatDeflect, 0.96f, 0.95f, 1.07f, 0.03f, respectSlowMoPitch: false);
                     Color sparkColor = overloaded
                         ? Color.Lerp(GetOwnerAccentColor(new Color(0.2f, 1f, 1f, 1f)), Color.white, 0.3f)
@@ -327,6 +341,10 @@ namespace CROW.Combat
 
             OnClash?.Invoke(otherHitbox, clashPoint);
             otherHitbox.NotifyClashFromPeer(this, clashPoint);
+            if (ownerType == OwnerType.Player || (otherHitbox != null && otherHitbox.ownerType == OwnerType.Player))
+            {
+                OnPlayerParryGlobal?.Invoke();
+            }
         }
 
         private void NotifyClashFromPeer(Hitbox peer, Vector2 clashPoint)
@@ -355,6 +373,7 @@ namespace CROW.Combat
                     Vector2 envHitDir = attachedProjectile != null && attachedProjectile.Direction.sqrMagnitude > 0.001f
                         ? attachedProjectile.Direction.normalized
                         : (envDelta.sqrMagnitude >= 0.01f ? envDelta.normalized : Vector2.right);
+                    bool envOverload = IsOverloadAttack();
                     hitTargets.Add(envDamageable);
                     envDamageable.TakeDamage(new HitInfo
                     {
@@ -363,7 +382,8 @@ namespace CROW.Combat
                         HitDirection = envHitDir,
                         KnockbackForce = knockbackForce,
                         HitPoint = other.ClosestPoint(transform.position),
-                        IgnoresGuard = IsOwnerOverloaded() || (attachedProjectile != null && attachedProjectile.IgnoresGuard)
+                        IgnoresGuard = envOverload,
+                        IsOverload = envOverload
                     });
                 }
                 return;
@@ -395,6 +415,7 @@ namespace CROW.Combat
                 hitDir = new Vector2(Mathf.Sign(delta.x), 0.2f).normalized;
             }
 
+            bool isOverloadHit = IsOverloadAttack();
             HitInfo info = new HitInfo
             {
                 Attacker = ownerType,
@@ -402,7 +423,8 @@ namespace CROW.Combat
                 HitDirection = hitDir,
                 KnockbackForce = knockbackForce,
                 HitPoint = other.ClosestPoint(transform.position),
-                IgnoresGuard = IsOwnerOverloaded() || (attachedProjectile != null && attachedProjectile.IgnoresGuard)
+                IgnoresGuard = isOverloadHit,
+                IsOverload = isOverloadHit
             };
 
             if (hurtbox.Damageable != null)

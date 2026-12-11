@@ -22,6 +22,7 @@ namespace CROW.Combat
         public float KnockbackForce;
         public Vector2 HitPoint;
         public bool IgnoresGuard;
+        public bool IsOverload;
     }
 
     public interface IDamageable
