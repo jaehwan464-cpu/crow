@@ -152,7 +152,11 @@ namespace CROW.Environment
             if (!enableFallDeath && gameObject.scene.name == "02_Slum_Late")
             {
                 enableFallDeath = true;
-                fallDeathY = -5.5f;
+                fallDeathY = -14.5f;
+            }
+            else if (gameObject.scene.name == "02_Slum_Late" && fallDeathY > -14.5f)
+            {
+                fallDeathY = -14.5f;
             }
             EnemyBase.InvalidateSceneNavCaches();
         }
@@ -629,6 +633,8 @@ namespace CROW.Environment
                         if (playerMovement != null)
                         {
                             playerMovement.SetSpawnPosition(sectors[activeSectorIndex].checkpointSpawnPosition);
+                            var overload = playerMovement.GetComponent<PlayerSkill_Overload>();
+                            if (overload != null) overload.CaptureCheckpointGauge();
                         }
                         activeBannerText = $"[{s.sectorName}] 클리어! → 다음 구역 개방 & 체크포인트 갱신";
                         sectorClearBannerTimer = 2.6f;
@@ -992,6 +998,8 @@ namespace CROW.Environment
             if (playerMovement != null)
             {
                 playerMovement.SetSpawnPosition(ctrl.LowerCheckpointPosition);
+                var overload = playerMovement.GetComponent<PlayerSkill_Overload>();
+                if (overload != null) overload.CaptureCheckpointGauge();
             }
             activeBannerText = "⚠ [하부 구역 진입 - 제 11구역 활성화] 하부 적을 모두 처치해야 상부 복귀 통로가 열립니다!";
             sectorClearBannerTimer = 3.2f;
@@ -1005,6 +1013,8 @@ namespace CROW.Environment
             if (playerMovement != null && activeSectorIndex >= 0 && activeSectorIndex < sectors.Count)
             {
                 playerMovement.SetSpawnPosition(sectors[activeSectorIndex].checkpointSpawnPosition);
+                var overload = playerMovement.GetComponent<PlayerSkill_Overload>();
+                if (overload != null) overload.CaptureCheckpointGauge();
             }
             activeBannerText = "★ [하부 구역 클리어] 상부 벽점프 복귀 통로 개방! ★";
             sectorClearBannerTimer = 2.8f;
@@ -1651,6 +1661,14 @@ namespace CROW.Environment
             }
             else
             {
+                if (CROW.UI.GameProgressManager.IsCampaignAdvanceTransition(SceneManager.GetActiveScene().name, targetScene))
+                {
+                    PlayerSkill_Overload.PrepareSceneCarryOverForNextStage();
+                }
+                else
+                {
+                    PlayerSkill_Overload.ClearSceneCarryOver();
+                }
                 SceneManager.LoadScene(targetScene);
             }
         }

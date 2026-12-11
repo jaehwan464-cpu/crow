@@ -369,6 +369,7 @@ namespace CROW.Boss
         private void StartEncounterInternal(bool playDropIntro)
         {
             if (encounterStarted) return;
+            bool isFirstArenaEntry = !hasPlayedIntroOnce;
             encounterStarted = true;
             encounterCompleted = false;
             hasPlayedIntroOnce = true;
@@ -387,6 +388,11 @@ namespace CROW.Boss
             if (pm != null)
             {
                 pm.SetSpawnPosition(retryArenaStartPos);
+                if (isFirstArenaEntry)
+                {
+                    var overload = pm.GetComponent<PlayerSkill_Overload>();
+                    if (overload != null) overload.CaptureCheckpointGauge();
+                }
             }
             if (StageSectorManager.Instance != null && StageSectorManager.Instance.Sectors != null && StageSectorManager.Instance.Sectors.Count > 0)
             {

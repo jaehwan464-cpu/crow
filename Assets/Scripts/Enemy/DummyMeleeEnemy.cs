@@ -172,7 +172,7 @@ namespace CROW.Enemy
                     }
 
                     SetState(EnemyState.Chase);
-                    if ((IsMidVerticalTraversal || differentFloor || HasGroundAhead(moveDir)) && !HasWallAhead(moveDir))
+                    if (CanAdvanceHorizontallyInChase(moveDir))
                     {
                         targetVelocityX = moveDir * chaseSpeed;
                     }

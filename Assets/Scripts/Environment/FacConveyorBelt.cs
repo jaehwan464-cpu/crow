@@ -14,12 +14,13 @@ namespace CROW.Environment
         [SerializeField] private float beltSpeed = 2.4f;
         [SerializeField] private float halfWidth = 3.8f;
         [SerializeField] private float deckOffsetY = 1.16f;
+        [SerializeField] private bool enableBeltCarry = false;
 
         private CROW.Player.PlayerMovement playerMovement;
         private Rigidbody2D playerRb;
         private float sparkTimer;
 
-        public float BeltSpeed => beltSpeed;
+        public float BeltSpeed => enableBeltCarry ? beltSpeed : 0f;
 
         public void Configure(float speed, float halfW = 3.8f, float deckY = 1.16f)
         {
@@ -30,7 +31,7 @@ namespace CROW.Environment
 
         private void FixedUpdate()
         {
-            if (Mathf.Abs(beltSpeed) < 0.01f) return;
+            if (!enableBeltCarry || Mathf.Abs(beltSpeed) < 0.01f) return;
 
             if (playerMovement == null)
             {

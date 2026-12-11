@@ -47,8 +47,11 @@ namespace CROW.Boss
         [Header("Vertical Pursuit Settings")]
         [SerializeField] private float verticalLeapMinHeight = 1.4f;
         [SerializeField] private float verticalPursuitCooldown = 0.65f;
+        private const float MeleeVerticalMinOffset = -1.15f;
+        private const float MeleeVerticalMaxOffset = 2.35f;
         private float verticalPursuitTimer = 0f;
         private float verticalDisparityTimer = 0f;
+        private readonly HashSet<Collider2D> temporaryIgnoredPlatforms = new HashSet<Collider2D>();
 
         [Header("Encounter Activation State")]
         [SerializeField] private bool isBossActive = false;
@@ -695,10 +698,14 @@ namespace CROW.Boss
                 }
 
                 float verticalDist = playerTransform.position.y - transform.position.y;
-                if (Mathf.Abs(verticalDist) > verticalLeapMinHeight)
+                bool outOfMeleeHeight = currentStance == Stance.MeleeBaton && !IsPlayerAtMeleeVerticalReach(verticalDist);
+                bool elevatedAboveFloor = transform.position.y > spawnPosition.y + 0.8f || IsStandingOnOneWayPlatform();
+
+                if (Mathf.Abs(verticalDist) > verticalLeapMinHeight || (outOfMeleeHeight && (verticalDist > 0f || elevatedAboveFloor)))
                 {
                     verticalDisparityTimer += Time.deltaTime;
-                    if (verticalDisparityTimer > 0.08f && verticalPursuitTimer <= 0f)
+                    float requiredDelay = outOfMeleeHeight ? (verticalDist < 0f ? 0.02f : 0.05f) : 0.08f;
+                    if (verticalDisparityTimer >= requiredDelay && verticalPursuitTimer <= 0f)
                     {
                         verticalDisparityTimer = 0f;
                         verticalPursuitTimer = verticalPursuitCooldown;
@@ -710,7 +717,7 @@ namespace CROW.Boss
                             patternsExecutedInCurrentStance = Mathf.Max(0, patternsExecutedInCurrentStance - 1);
                             return;
                         }
-                        else if (transform.position.y > spawnPosition.y + 0.8f)
+                        else if (elevatedAboveFloor)
                         {
                             // 보스가 발판 위에 있고 플레이어가 아래층에 있음 -> 하향 낙하/급강하(Downward Slam)
                             StartAction(DownwardSlamRoutine());
@@ -726,7 +733,7 @@ namespace CROW.Boss
 
                 if (currentStance == Stance.MeleeBaton)
                 {
-                    UpdateMeleeStanceAI(horizontalDist);
+                    UpdateMeleeStanceAI(horizontalDist, verticalDist);
                 }
                 else
                 {
@@ -758,6 +765,7 @@ namespace CROW.Boss
                 isIntroSequence = false;
                 SetSuspensionCablesActive(false);
                 SetBerserkPlatformsIgnored(false);
+            RestoreTemporaryIgnoredPlatforms();
                 transform.position = spawnPosition;
                 if (rb != null)
                 {
@@ -1040,6 +1048,7 @@ namespace CROW.Boss
                 rb.linearVelocity = Vector2.zero;
             }
             SetBerserkPlatformsIgnored(false);
+            RestoreTemporaryIgnoredPlatforms();
 
             if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.42f, 0.26f);
 
@@ -1321,7 +1330,7 @@ namespace CROW.Boss
             Hitbox.SpawnSparkEffect(feetPos, new Color(1f, 0.45f, 0.2f, 1f), 1.0f, 0.16f);
             yield return WaitCache.ForSeconds(0.08f);
 
-            DropThroughCurrentPlatform(0.5f);
+            DropThroughCurrentPlatform(0.5f, playerTransform != null ? playerTransform.position.y + 0.35f : float.NegativeInfinity);
 
             float targetX = playerTransform != null ? playerTransform.position.x : transform.position.x;
             targetX = ClampJumpTargetX(targetX);
@@ -1340,6 +1349,11 @@ namespace CROW.Boss
             {
                 slamTimeout -= Time.deltaTime;
                 ClampAirborneWallVelocity();
+                if (playerTransform != null && rb != null && rb.linearVelocity.y < -1.0f &&
+                    playerTransform.position.y < transform.position.y + MeleeVerticalMinOffset)
+                {
+                    DropThroughCurrentPlatform(0.35f, playerTransform.position.y + 0.35f);
+                }
                 if (rb != null && rb.linearVelocity.y >= -0.5f && IsGrounded())
                 {
                     break;
@@ -1404,7 +1418,12 @@ namespace CROW.Boss
             return false;
         }
 
-        private void DropThroughCurrentPlatform(float duration = 0.45f)
+        private static bool IsPlayerAtMeleeVerticalReach(float verticalDist)
+        {
+            return verticalDist >= MeleeVerticalMinOffset && verticalDist <= MeleeVerticalMaxOffset;
+        }
+
+        private bool IsStandingOnOneWayPlatform()
         {
             EnsureGroundLayerMask();
             Vector2 origin = (Vector2)transform.position + Vector2.up * 0.2f;
@@ -1414,21 +1433,52 @@ namespace CROW.Boss
                 Collider2D col = s_BossHitBuffer[i].collider;
                 if (col != null && col.usedByEffector)
                 {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void DropThroughCurrentPlatform(float duration = 0.45f, float minPlatformTopY = float.NegativeInfinity)
+        {
+            EnsureGroundLayerMask();
+            Vector2 origin = (Vector2)transform.position + Vector2.up * 0.2f;
+            int hitCount = Physics2D.BoxCast(origin, new Vector2(GetFootCheckWidth(), 0.12f), 0f, Vector2.down, CreateLayerFilter(groundLayerMask), s_BossHitBuffer, 0.85f);
+            for (int i = 0; i < hitCount; i++)
+            {
+                Collider2D col = s_BossHitBuffer[i].collider;
+                if (col != null && col.usedByEffector && col.bounds.max.y >= minPlatformTopY && !temporaryIgnoredPlatforms.Contains(col))
+                {
                     StartCoroutine(TemporaryIgnorePlatformRoutine(col, duration));
                 }
             }
+        }
+
+        private void RestoreTemporaryIgnoredPlatforms()
+        {
+            if (temporaryIgnoredPlatforms.Count == 0) return;
+            foreach (Collider2D col in temporaryIgnoredPlatforms)
+            {
+                if (bodyCollider != null && col != null)
+                {
+                    Physics2D.IgnoreCollision(bodyCollider, col, false);
+                }
+            }
+            temporaryIgnoredPlatforms.Clear();
         }
 
         private IEnumerator TemporaryIgnorePlatformRoutine(Collider2D platformCol, float duration)
         {
             if (bodyCollider != null && platformCol != null)
             {
+                temporaryIgnoredPlatforms.Add(platformCol);
                 Physics2D.IgnoreCollision(bodyCollider, platformCol, true);
                 yield return WaitCache.ForSeconds(duration);
                 if (bodyCollider != null && platformCol != null)
                 {
                     Physics2D.IgnoreCollision(bodyCollider, platformCol, false);
                 }
+                temporaryIgnoredPlatforms.Remove(platformCol);
             }
         }
 
@@ -1585,8 +1635,25 @@ namespace CROW.Boss
         // =====================================================================
         // 근접 태세 (MeleeBaton) AI 및 세부 패턴
         // =====================================================================
-        private void UpdateMeleeStanceAI(float horizontalDist)
+        private void UpdateMeleeStanceAI(float horizontalDist, float verticalDist)
         {
+            // 상하 고저차 범위 밖(플레이어가 위/아래층에 있음)이면 허공에 근접 패턴을 시전하지 않고 수평 위치만 정렬하며 도약/하강을 대기
+            if (!IsPlayerAtMeleeVerticalReach(verticalDist))
+            {
+                closeRangeTimer = 0f;
+                if (horizontalDist > 0.8f)
+                {
+                    float baseSpeed = GetEffectiveMoveSpeed();
+                    float currentSpeed = horizontalDist > 5.0f ? baseSpeed * 1.25f : baseSpeed;
+                    MoveHorizontal(facingDirection * currentSpeed);
+                }
+                else
+                {
+                    MoveHorizontal(0f);
+                }
+                return;
+            }
+
             // [HP 6~5: 방패 장착 상태]
             if (!isShieldBroken)
             {
@@ -2220,18 +2287,30 @@ namespace CROW.Boss
             FindPlayerIfNeeded();
 
             // 2. [HP 6~5 근접 태세] 정면 방패 가드 판정 (과부하 상태 공격이면 방패는 유지한 채 가드를 뚫고 대미지 적용)
-            if (IsFrontShieldActive && hitInfo.AttackType == AttackType.Melee && !hitInfo.IgnoresGuard)
+            if (IsFrontShieldActive && !hitInfo.IgnoresGuard)
             {
-                Vector2 attackOrigin = hitInfo.HitPoint;
-                if (playerTransform != null)
+                if (hitInfo.AttackType == AttackType.Melee)
                 {
-                    attackOrigin = (Vector2)playerTransform.position + Vector2.up * 0.65f;
-                }
+                    Vector2 attackOrigin = hitInfo.HitPoint;
+                    if (playerTransform != null)
+                    {
+                        attackOrigin = (Vector2)playerTransform.position + Vector2.up * 0.65f;
+                    }
 
-                if (IsAttackInFrontShieldArc(attackOrigin, hitInfo.HitDirection))
+                    if (IsAttackInFrontShieldArc(attackOrigin, hitInfo.HitDirection))
+                    {
+                        HandleFrontShieldMeleeBlocked();
+                        return;
+                    }
+                }
+                else if (hitInfo.AttackType == AttackType.Projectile && hitInfo.Attacker == OwnerType.Player)
                 {
-                    HandleFrontShieldMeleeBlocked();
-                    return;
+                    // 플레이어가 튕겨낸(반사) 탄환: 기관총 태세에서 반사한 탄이 도달하기 전에 근접 태세(방패)로 전환했다면 방패가 막아냄
+                    if (IsProjectileBlockedByFrontShield(hitInfo))
+                    {
+                        HandleFrontShieldProjectileBlocked(hitInfo);
+                        return;
+                    }
                 }
             }
 
@@ -2304,6 +2383,47 @@ namespace CROW.Boss
             }
 
             Debug.Log("[BossSecurityRobot] 정면 방패 가드(Clash) 성공! 평타 무효화.");
+        }
+
+        /// <summary>
+        /// 반사탄이 정면 방패 아크(전방 ±45도)로 진입했는지 판정합니다.
+        /// 탄환의 진행 방향 역방향(발사 측)과 실제 접촉 지점 중 하나라도 방패 아크 안이면 방어로 인정합니다.
+        /// </summary>
+        private bool IsProjectileBlockedByFrontShield(HitInfo hitInfo)
+        {
+            if (!IsFrontShieldActive) return false;
+
+            Vector2 center = GetCenterPosition();
+            Vector2 dir = hitInfo.HitDirection;
+            if (dir.sqrMagnitude > 0.0001f)
+            {
+                Vector2 fromSource = center - dir.normalized;
+                if (IsAttackInFrontShieldArc(fromSource, dir)) return true;
+            }
+
+            if (hitInfo.HitPoint != Vector2.zero && IsAttackInFrontShieldArc(hitInfo.HitPoint, dir))
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        private void HandleFrontShieldProjectileBlocked(HitInfo hitInfo)
+        {
+            Vector2 shieldPos = frontShieldVisual != null
+                ? (Vector2)frontShieldVisual.transform.position
+                : GetCenterPosition() + new Vector2(facingDirection * 0.75f, 0f);
+            Vector2 sparkPos = hitInfo.HitPoint != Vector2.zero ? Vector2.Lerp(hitInfo.HitPoint, shieldPos, 0.5f) : shieldPos;
+
+            Hitbox.SpawnSparkEffect(sparkPos, new Color(1f, 0.92f, 0.2f, 1f), 0.75f, 0.15f);
+            Hitbox.SpawnSparkEffect(sparkPos, new Color(0.3f, 0.85f, 1f, 1f), 0.5f, 0.12f);
+            CROW.Audio.SfxManager.Play(CROW.Audio.SfxId.ShieldBlock, 0.90f, 0.96f, 1.08f, 0.04f, respectSlowMoPitch: false);
+
+            if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.04f, 0.02f);
+            if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.16f, 0.10f);
+
+            Debug.Log("[BossSecurityRobot] 정면 방패 가드 성공! 플레이어가 반사한 탄환 무효화.");
         }
 
         /// <summary>
@@ -2449,6 +2569,7 @@ namespace CROW.Boss
             isActing = false;
             SetLaserSightActive(false);
             SetBerserkPlatformsIgnored(false);
+            RestoreTemporaryIgnoredPlatforms();
             if (rb != null) rb.gravityScale = DefaultBossGravityScale;
             MoveHorizontal(0f);
             transform.rotation = Quaternion.identity;
@@ -2619,6 +2740,7 @@ namespace CROW.Boss
                 }
 
                 SetBerserkPlatformsIgnored(false);
+            RestoreTemporaryIgnoredPlatforms();
                 if (rb != null) rb.linearVelocity = Vector2.zero;
                 if (batonVisual != null) batonVisual.transform.localRotation = Quaternion.identity;
 
@@ -3169,6 +3291,7 @@ namespace CROW.Boss
             transform.rotation = Quaternion.identity;
             if (rb != null) rb.gravityScale = DefaultBossGravityScale;
             SetBerserkPlatformsIgnored(false);
+            RestoreTemporaryIgnoredPlatforms();
             if (activeThrownBaton != null)
             {
                 Destroy(activeThrownBaton);
@@ -3417,6 +3540,7 @@ namespace CROW.Boss
         public void ResetBoss()
         {
             StopAllCoroutines();
+            RestoreTemporaryIgnoredPlatforms();
             activeActionRoutine = null;
             invulnerabilityRoutine = null;
             isSuspendedDormant = false;

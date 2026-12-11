@@ -195,7 +195,7 @@ namespace CROW.Combat
                 var dashSkill = playerMovement != null ? playerMovement.GetComponent<PlayerSkill_DashSlash>() : null;
                 if (dashSkill != null) dashSkill.ResetSkillState();
                 var overloadSkill = playerMovement != null ? playerMovement.GetComponent<PlayerSkill_Overload>() : null;
-                if (overloadSkill != null) overloadSkill.ResetSkillState();
+                if (overloadSkill != null) overloadSkill.ResetSkillState(resetGaugeToZero: true);
 
                 if (playerMovement != null)
                 {

@@ -498,6 +498,7 @@ namespace CROW.UI
             }
             string target = string.IsNullOrEmpty(pendingTargetScene) ? firstStageSceneName : pendingTargetScene;
             Cursor.visible = true;
+            CROW.Player.PlayerSkill_Overload.ClearSceneCarryOver();
             if (KatanaGameLoopUI.Instance != null)
             {
                 KatanaGameLoopUI.Instance.TransitionToScene(target);

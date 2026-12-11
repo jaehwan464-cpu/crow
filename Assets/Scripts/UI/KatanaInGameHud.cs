@@ -46,9 +46,6 @@ namespace CROW.UI
         private string cachedTimerText = "00:00.0";
         private int cachedTargetAlive = -1;
         private string cachedTargetText = "TARGET 00";
-        private string cachedHeaderStageTitle = string.Empty;
-        private string cachedHeaderSectorLabel = string.Empty;
-        private string cachedHeaderLine = string.Empty;
         private int cachedOverloadCdTenths = -1;
         private string cachedOverloadCdText = "OVERHEAT 0.0s";
         private int cachedOverloadActiveTenths = -1;
@@ -727,15 +724,10 @@ namespace CROW.UI
             bool bossDefeated = mgr.IsBossDefeated;
             int totalInSector = 0;
             int aliveInSector = 0;
-            string sectorLabel = isBoss ? "BOSS HANGAR" : $"SECTOR {mgr.ActiveSectorIndex + 1:00}";
 
             if (!isBoss && mgr.Sectors != null && mgr.ActiveSectorIndex >= 0 && mgr.ActiveSectorIndex < mgr.Sectors.Count)
             {
                 var sec = mgr.Sectors[mgr.ActiveSectorIndex];
-                if (!string.IsNullOrEmpty(sec.sectorName))
-                {
-                    sectorLabel = sec.sectorName.ToUpperInvariant();
-                }
                 for (int i = 0; i < sec.sectorEnemies.Count; i++)
                 {
                     EnemyBase e = sec.sectorEnemies[i];
@@ -755,8 +747,8 @@ namespace CROW.UI
                 cachedBoss = FindFirstObjectByType<BossSecurityRobot>();
             }
 
-            float panelW = Mathf.Round(428f * s);
-            float panelH = Mathf.Round(52f * s);
+            float panelW = Mathf.Round(isBoss ? 412f * s : 372f * s);
+            float panelH = Mathf.Round(42f * s);
             float panelX = Mathf.Round((sw - panelW) * 0.5f);
 
             Color bridgeAccent = (stageCleared || bossDefeated)
@@ -770,7 +762,7 @@ namespace CROW.UI
 
             CrowHudFontsAndArt.DrawTacticalBevelPlate(
                 new Rect(panelX, 0f, panelW, panelH),
-                Mathf.Round(12f * s),
+                Mathf.Round(11f * s),
                 new Color(0.032f, 0.042f, 0.078f, 0.96f),
                 new Color(0.28f, 0.38f, 0.54f, 0.90f),
                 bridgeAccent,
@@ -779,30 +771,11 @@ namespace CROW.UI
             Color prev = GUI.color;
             Texture2D tex = CrowHudFontsAndArt.WhiteTex;
 
-            // Flanking header neon bracket pips
+            // Flanking subtle neon bracket pips centered vertically
+            float midY = Mathf.Round(panelH * 0.5f - 1f);
             GUI.color = new Color(bridgeAccent.r, bridgeAccent.g, bridgeAccent.b, 0.72f);
-            GUI.DrawTexture(new Rect(panelX + 14f * s, Mathf.Round(11f * s), Mathf.Round(10f * s), 2f), tex);
-            GUI.DrawTexture(new Rect(panelX + panelW - 24f * s, Mathf.Round(11f * s), Mathf.Round(10f * s), 2f), tex);
-
-            // Top crisp header line (cached to avoid per-frame string allocations)
-            if (isBoss)
-            {
-                if (cachedHeaderStageTitle != mgr.StageDisplayTitle || cachedHeaderSectorLabel != null)
-                {
-                    cachedHeaderStageTitle = mgr.StageDisplayTitle;
-                    cachedHeaderSectorLabel = null;
-                    cachedHeaderLine = cachedHeaderStageTitle ?? string.Empty;
-                }
-            }
-            else if (cachedHeaderStageTitle != mgr.StageDisplayTitle || cachedHeaderSectorLabel != sectorLabel)
-            {
-                cachedHeaderStageTitle = mgr.StageDisplayTitle;
-                cachedHeaderSectorLabel = sectorLabel;
-                cachedHeaderLine = $"{cachedHeaderStageTitle}   //   {cachedHeaderSectorLabel}";
-            }
-            CrowHudFontsAndArt.DrawShadowedText(
-                new Rect(panelX + 26f * s, Mathf.Round(4f * s), panelW - 52f * s, Mathf.Round(18f * s)),
-                cachedHeaderLine, sectorHeaderStyle, new Color(0.88f, 0.96f, 1.00f, 0.98f));
+            GUI.DrawTexture(new Rect(panelX + 14f * s, midY, Mathf.Round(8f * s), 2f), tex);
+            GUI.DrawTexture(new Rect(panelX + panelW - 22f * s, midY, Mathf.Round(8f * s), 2f), tex);
 
             if (isBoss)
             {
@@ -810,7 +783,7 @@ namespace CROW.UI
                 {
                     float pulse = 0.78f + 0.22f * Mathf.Sin(Time.unscaledTime * 5.2f);
                     CrowHudFontsAndArt.DrawShadowedText(
-                        new Rect(panelX + 18f * s, Mathf.Round(24f * s), panelW - 36f * s, Mathf.Round(22f * s)),
+                        new Rect(panelX + 22f * s, Mathf.Round(9f * s), panelW - 44f * s, Mathf.Round(22f * s)),
                         "▶  POWER OUTAGE — 본부 오피스 진입", statusValueStyle, new Color(0.28f, 1.0f, 0.62f, pulse));
                 }
                 else if (cachedBoss != null)
@@ -821,9 +794,9 @@ namespace CROW.UI
                     bool bLow = bCur <= 1;
                     float bossPulse = bLow ? (0.72f + 0.28f * Mathf.Sin(Time.unscaledTime * 11f)) : 1f;
 
-                    float rowY = Mathf.Round(26f * s);
-                    float labelX = panelX + 20f * s;
-                    float labelW = Mathf.Round(86f * s);
+                    float rowY = Mathf.Round(11f * s);
+                    float labelX = panelX + 26f * s;
+                    float labelW = Mathf.Round(82f * s);
                     CrowHudFontsAndArt.DrawShadowedText(
                         new Rect(labelX, rowY - 1f * s, labelW, Mathf.Round(18f * s)),
                         bLow ? "CRITICAL" : "BOSS MECH",
@@ -831,8 +804,8 @@ namespace CROW.UI
                         bLow ? new Color(1.00f, 0.32f, 0.42f, bossPulse) : new Color(1.00f, 0.56f, 0.66f, 0.98f));
 
                     float barX = labelX + labelW + 4f * s;
-                    float valW = Mathf.Round(38f * s);
-                    float barW = panelW - 40f * s - labelW - valW - 8f * s;
+                    float valW = Mathf.Round(36f * s);
+                    float barW = panelW - 52f * s - labelW - valW - 8f * s;
                     float barH = Mathf.Round(14f * s);
                     Rect bRect = new Rect(barX, rowY + 1f * s, barW, barH);
 
@@ -877,7 +850,7 @@ namespace CROW.UI
                 else
                 {
                     CrowHudFontsAndArt.DrawShadowedText(
-                        new Rect(panelX + 18f * s, Mathf.Round(24f * s), panelW - 36f * s, Mathf.Round(22f * s)),
+                        new Rect(panelX + 22f * s, Mathf.Round(9f * s), panelW - 44f * s, Mathf.Round(22f * s)),
                         "THREAT // MK-IV SECURITY MECH", statusValueStyle, new Color(1.0f, 0.38f, 0.48f, 1f));
                 }
                 GUI.color = prev;
@@ -887,12 +860,12 @@ namespace CROW.UI
             if (stageCleared)
             {
                 float pulse = 0.76f + 0.24f * Mathf.Sin(Time.unscaledTime * 5.2f);
-                Rect exitSpan = new Rect(panelX + 26f * s, Mathf.Round(25f * s), panelW - 52f * s, Mathf.Round(18f * s));
+                Rect exitSpan = new Rect(panelX + 26f * s, Mathf.Round(10f * s), panelW - 52f * s, Mathf.Round(20f * s));
                 GUI.color = new Color(0.18f, 0.95f, 0.54f, 0.16f * pulse);
                 GUI.DrawTextureWithTexCoords(exitSpan, CrowHudFontsAndArt.HazardStripeTex,
                     new Rect(-Time.unscaledTime * 0.9f, 0f, Mathf.Max(1f, exitSpan.width / 16f), 1f));
                 CrowHudFontsAndArt.DrawShadowedText(
-                    new Rect(panelX + 18f * s, Mathf.Round(23f * s), panelW - 36f * s, Mathf.Round(22f * s)),
+                    new Rect(panelX + 22f * s, Mathf.Round(9f * s), panelW - 44f * s, Mathf.Round(22f * s)),
                     "▶▶  EXIT OPEN   //   다음 구역으로 이동",
                     statusValueStyle, new Color(0.32f, 1.0f, 0.66f, pulse));
                 GUI.color = prev;
@@ -914,11 +887,11 @@ namespace CROW.UI
                 cachedTargetText = $"TARGET {aliveInSector:00}";
             }
             CrowHudFontsAndArt.DrawShadowedText(
-                new Rect(startX, Mathf.Round(24f * s), labelW2, Mathf.Round(20f * s)),
+                new Rect(startX, Mathf.Round(9f * s), labelW2, Mathf.Round(22f * s)),
                 cachedTargetText, statusValueStyle, new Color(1.00f, 0.46f, 0.58f, 1f));
 
             float pipBaseX = startX + labelW2 + Mathf.Round(4f * s);
-            float pipY = Mathf.Round(27f * s);
+            float pipY = Mathf.Round(13f * s);
             int aliveShown = Mathf.Min(aliveInSector, displayCount);
             for (int i = 0; i < displayCount; i++)
             {

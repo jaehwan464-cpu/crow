@@ -219,7 +219,7 @@ namespace CROW.Enemy
                     turnDelayTimer = 0f;
                     SetFacing(chaseMoveDir);
                     SetState(EnemyState.Chase);
-                    if ((IsMidVerticalTraversal || differentFloor || HasGroundAhead(chaseMoveDir)) && !HasWallAhead(chaseMoveDir))
+                    if (CanAdvanceHorizontallyInChase(chaseMoveDir))
                     {
                         targetVelocityX = chaseMoveDir * chaseSpeed;
                     }

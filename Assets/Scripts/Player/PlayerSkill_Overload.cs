@@ -58,6 +58,28 @@ namespace CROW.Player
         private float sparkTimer;
         private float streakResetTimer;
         private bool wasCoolingDown;
+        private float checkpointGauge;
+
+        private static bool hasPendingSceneCarryOver;
+        private static float pendingCarryOverGauge;
+
+        public static void PrepareSceneCarryOverForNextStage()
+        {
+            var skill = Object.FindFirstObjectByType<PlayerSkill_Overload>();
+            pendingCarryOverGauge = skill != null ? Mathf.Clamp(skill.CurrentGauge, 0f, skill.maxGauge) : 0f;
+            hasPendingSceneCarryOver = true;
+        }
+
+        public static void ClearSceneCarryOver()
+        {
+            hasPendingSceneCarryOver = false;
+            pendingCarryOverGauge = 0f;
+        }
+
+        public void CaptureCheckpointGauge()
+        {
+            checkpointGauge = Mathf.Clamp(CurrentGauge, 0f, maxGauge);
+        }
 
         public static bool IsOverloadActiveOn(Transform root)
         {
@@ -70,6 +92,19 @@ namespace CROW.Player
         {
             EnsureReferences();
             controls = new CROW_Controls();
+
+            if (hasPendingSceneCarryOver)
+            {
+                CurrentGauge = Mathf.Clamp(pendingCarryOverGauge, 0f, maxGauge);
+                checkpointGauge = CurrentGauge;
+                hasPendingSceneCarryOver = false;
+                pendingCarryOverGauge = 0f;
+            }
+            else
+            {
+                CurrentGauge = 0f;
+                checkpointGauge = 0f;
+            }
         }
 
         private void OnEnable()
@@ -424,13 +459,21 @@ namespace CROW.Player
             Debug.Log("[PlayerSkill_Overload] 과열 쿨다운 완료 — 과부하 다시 사용 가능!");
         }
 
-        public void ResetSkillState()
+        public void ResetSkillState(bool resetGaugeToZero = false)
         {
             IsOverloaded = false;
             RemainingTime = 0f;
             CooldownRemaining = 0f;
             LastPenaltyDuration = 0f;
-            CurrentGauge = 0f;
+            if (resetGaugeToZero)
+            {
+                checkpointGauge = 0f;
+                CurrentGauge = 0f;
+            }
+            else
+            {
+                CurrentGauge = Mathf.Clamp(checkpointGauge, 0f, maxGauge);
+            }
             ConsecutiveUses = 0;
             streakResetTimer = 0f;
             wasCoolingDown = false;
@@ -440,7 +483,7 @@ namespace CROW.Player
             if (playerVisualFeedback != null)
             {
                 playerVisualFeedback.SetOverloadVisualProgress(false, 0f, 0f);
-                playerVisualFeedback.SetOverloadCooldownAndReady(false, 1f, true);
+                playerVisualFeedback.SetOverloadCooldownAndReady(false, 1f, CanActivateOverload());
             }
         }
     }

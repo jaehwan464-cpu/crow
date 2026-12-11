@@ -204,7 +204,7 @@ namespace CROW.Enemy
                     float advanceDir = GetChaseMoveDirectionX(dirToPlayer);
                     SetFacing(advanceDir);
                     SetState(EnemyState.Chase);
-                    if (IsMidVerticalTraversal || differentFloor || (HasGroundAhead(advanceDir) && !HasWallAhead(advanceDir)))
+                    if (CanAdvanceHorizontallyInChase(advanceDir))
                     {
                         targetVelocityX = advanceDir * advanceSpeed;
                     }

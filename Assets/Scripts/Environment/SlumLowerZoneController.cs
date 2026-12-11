@@ -13,6 +13,7 @@ namespace CROW.Environment
         [SerializeField] private Vector3 lowerCheckpointPosition;
         [SerializeField] private BoxCollider2D topExitBlockerCollider;
         [SerializeField] private float lockedCameraMaxY = 1.5f;
+        [SerializeField] private bool lockCameraCeiling = false;
 
         private bool hasEnteredLowerZone;
         private bool isLowerCleared;
@@ -24,9 +25,11 @@ namespace CROW.Environment
         public bool HasEnemies => hasEnemies;
         public bool HasEnteredLowerZone => hasEnteredLowerZone;
         public bool IsLowerCleared => isLowerCleared;
-        public bool IsCameraCeilingLocked => isCameraCeilingLocked && hasEnemies && hasEnteredLowerZone && !isLowerCleared;
+        public bool IsCameraCeilingLocked => lockCameraCeiling && isCameraCeilingLocked && hasEnemies && hasEnteredLowerZone && !isLowerCleared;
         public float LockedCameraMaxY => lockedCameraMaxY;
         public Vector3 LowerCheckpointPosition => lowerCheckpointPosition;
+        public Vector2 EntryZoneMin => entryZoneMin;
+        public Vector2 EntryZoneMax => entryZoneMax;
 
         public void Configure(
             int sectorIdx,
@@ -96,12 +99,13 @@ namespace CROW.Environment
             if (hasEnemies && hasEnteredLowerZone && !isLowerCleared)
             {
                 bool allDead = true;
+                float fallKillY = entryZoneMin.y - 3.5f;
                 for (int i = 0; i < lowerEnemies.Count; i++)
                 {
                     var e = lowerEnemies[i];
                     if (e != null && e.gameObject.activeInHierarchy && !e.IsDead)
                     {
-                        if (e.transform.position.y <= -5.5f)
+                        if (e.transform.position.y <= fallKillY)
                         {
                             e.TakeDamage(new CROW.Combat.HitInfo
                             {

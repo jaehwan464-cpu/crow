@@ -1001,6 +1001,7 @@ namespace CROW.Environment
                 }
                 else
                 {
+                    CROW.Player.PlayerSkill_Overload.PrepareSceneCarryOverForNextStage();
                     UnityEngine.SceneManagement.SceneManager.LoadScene(nextStageSceneName);
                 }
             }

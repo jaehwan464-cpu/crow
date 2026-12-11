@@ -104,6 +104,8 @@ namespace CROW.Enemy
             public float surfaceY;
             public float minX;
             public float maxX;
+            public bool hasSolidSurface;
+            public bool hasOneWaySurface;
         }
 
         private struct OneWaySpan
@@ -129,8 +131,16 @@ namespace CROW.Enemy
             public CROW.Environment.EnemyStairDoor stairDoor;
         }
 
+        private struct HazardZoneRect
+        {
+            public float minX;
+            public float maxX;
+            public float topY;
+        }
+
         private static NavSurfaceNode[] s_NavNodes;
         private static NavLink[] s_NavLinks;
+        private static HazardZoneRect[] s_HazardDropZones;
         private static bool s_NavMeshBuilt = false;
         private static float[] s_DijkstraDist = new float[128];
         private static float[] s_DijkstraPosX = new float[128];
@@ -149,6 +159,7 @@ namespace CROW.Enemy
         protected bool isJumping = false;
         protected float jumpCooldownTimer = 0f;
         protected bool hasJumpTarget = false;
+        protected bool hasDropLedgeTarget = false;
         protected Vector2 currentJumpTarget;
         protected float currentJumpHeightDelta;
         protected Collider2D currentTargetJumpPlatform;
@@ -217,7 +228,31 @@ namespace CROW.Enemy
             s_NavMeshBuilt = false;
             s_NavNodes = null;
             s_NavLinks = null;
+            s_HazardDropZones = null;
             s_AllSceneOneWays = null;
+        }
+
+        private static bool IsHazardCrumbleOrBreakableCollider(Collider2D col)
+        {
+            if (col == null) return false;
+            return col.GetComponent<CROW.Environment.SlumCrumblingBridge>() != null
+                || col.GetComponent<CROW.Environment.SlumBreakableFloor>() != null
+                || col.GetComponentInParent<CROW.Environment.SlumCrumblingBridge>() != null
+                || col.GetComponentInParent<CROW.Environment.SlumBreakableFloor>() != null;
+        }
+
+        private static bool IsPointAboveHazardPitZone(float x, float y)
+        {
+            if (s_HazardDropZones == null) return false;
+            for (int i = 0; i < s_HazardDropZones.Length; i++)
+            {
+                var hz = s_HazardDropZones[i];
+                if (x >= hz.minX && x <= hz.maxX && y >= hz.topY - 1.0f)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         public void ConfigureStageRole(EnemyOutfitVariant variant, bool workingMode, float facingDir = -1f)
@@ -619,7 +654,7 @@ namespace CROW.Enemy
             var allCols = UnityEngine.Object.FindObjectsByType<Collider2D>(FindObjectsSortMode.None);
             int gMask = GetGroundLayer().value;
 
-            var rawSurfaces = new List<(float minX, float maxX, float topY)>(64);
+            var rawSurfaces = new List<(float minX, float maxX, float topY, bool isOneWay)>(64);
             var rawOneWays = new List<(float minX, float maxX, float topY, Collider2D col)>(32);
 
             for (int i = 0; i < allCols.Length; i++)
@@ -628,6 +663,7 @@ namespace CROW.Enemy
                 if (c == null || !c.enabled || !c.gameObject.activeInHierarchy || c.isTrigger) continue;
                 if (((1 << c.gameObject.layer) & gMask) == 0) continue;
                 if (CROW.Environment.StairPlatform.IsStairCollider(c) || c.GetComponent<CROW.Environment.StairPlatform>() != null) continue;
+                if (IsHazardCrumbleOrBreakableCollider(c)) continue;
 
                 // LDtk/Unity Tilemap solid terrain: extract every exposed horizontal plateau segment rather than 1 overall Bounds
                 var tm = c.GetComponent<Tilemap>();
@@ -659,7 +695,7 @@ namespace CROW.Enemy
                                 float maxX = Mathf.Max(sx, ex);
                                 if (maxX - minX >= 0.4f)
                                 {
-                                    rawSurfaces.Add((minX, maxX, ty));
+                                    rawSurfaces.Add((minX, maxX, ty, false));
                                 }
                                 spanStart = int.MinValue;
                             }
@@ -697,7 +733,7 @@ namespace CROW.Enemy
                             var hit = s_GroundHitBuffer[h];
                             if (hit.collider == polyCol && hit.normal.y > 0.45f)
                             {
-                                rawSurfaces.Add((sMinX, sMaxX, hit.point.y));
+                                rawSurfaces.Add((sMinX, sMaxX, hit.point.y, false));
                                 break;
                             }
                         }
@@ -720,7 +756,7 @@ namespace CROW.Enemy
                     if (nodeMaxX <= nodeMinX + 0.4f) continue;
                 }
 
-                rawSurfaces.Add((nodeMinX, nodeMaxX, b.max.y));
+                rawSurfaces.Add((nodeMinX, nodeMaxX, b.max.y, c.usedByEffector));
                 // 섹터 간 계단 통로 덮개(SectorLanding)는 방폭문 뒤 계단실 직상방이므로 적 하강(DropOneWay) 대상에서 제외
                 if (c.usedByEffector && !c.gameObject.name.Contains("SectorLanding"))
                 {
@@ -749,6 +785,8 @@ namespace CROW.Enemy
                     {
                         node.minX = Mathf.Min(node.minX, cur.minX);
                         node.maxX = Mathf.Max(node.maxX, cur.maxX);
+                        node.hasSolidSurface |= !cur.isOneWay;
+                        node.hasOneWaySurface |= cur.isOneWay;
                         mergedNodes[j] = node;
                         merged = true;
                         break;
@@ -767,7 +805,9 @@ namespace CROW.Enemy
                         floorIndex = fIdx,
                         surfaceY = cur.topY,
                         minX = cur.minX,
-                        maxX = cur.maxX
+                        maxX = cur.maxX,
+                        hasSolidSurface = !cur.isOneWay,
+                        hasOneWaySurface = cur.isOneWay
                     });
                 }
             }
@@ -882,7 +922,7 @@ namespace CROW.Enemy
                     var lowerNode = s_NavNodes[n];
                     if (lowerNode.floorIndex != upperNode.floorIndex) continue;
                     float dy = ow.topY - lowerNode.surfaceY;
-                    if (dy <= 0.5f) continue;
+                    if (dy <= 0.35f) continue;
 
                     float overlapMin = Mathf.Max(safeMinX, lowerNode.minX + 0.35f);
                     float overlapMax = Mathf.Min(safeMaxX, lowerNode.maxX - 0.35f);
@@ -982,7 +1022,37 @@ namespace CROW.Enemy
                 }
             }
 
-            // 3-C. 단차/절벽 낙하(DropLedge) 링크
+            // 3-C. 단차/절벽 낙하(DropLedge) 링크 (추락 위험/무너지는 발판 구역 및 복귀 불가 고낙차 제외)
+            var hazardList = new List<HazardZoneRect>(16);
+            var bridges = UnityEngine.Object.FindObjectsByType<CROW.Environment.SlumCrumblingBridge>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < bridges.Length; i++)
+            {
+                if (bridges[i] == null) continue;
+                var bCol = bridges[i].GetComponent<Collider2D>();
+                Bounds hb = bCol != null ? bCol.bounds : new Bounds(bridges[i].transform.position, new Vector3(4f, 0.5f, 0f));
+                hazardList.Add(new HazardZoneRect { minX = hb.min.x - 10f, maxX = hb.max.x + 10f, topY = hb.max.y - 0.5f });
+            }
+            var breakables = UnityEngine.Object.FindObjectsByType<CROW.Environment.SlumBreakableFloor>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < breakables.Length; i++)
+            {
+                if (breakables[i] == null) continue;
+                var bCol = breakables[i].GetComponent<Collider2D>();
+                Bounds hb = bCol != null ? bCol.bounds : new Bounds(breakables[i].transform.position, new Vector3(4f, 0.5f, 0f));
+                hazardList.Add(new HazardZoneRect { minX = hb.min.x - 6f, maxX = hb.max.x + 6f, topY = hb.max.y - 0.5f });
+            }
+            var lowerZones = UnityEngine.Object.FindObjectsByType<CROW.Environment.SlumLowerZoneController>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < lowerZones.Length; i++)
+            {
+                if (lowerZones[i] == null) continue;
+                hazardList.Add(new HazardZoneRect
+                {
+                    minX = lowerZones[i].EntryZoneMin.x - 2f,
+                    maxX = lowerZones[i].EntryZoneMax.x + 2f,
+                    topY = lowerZones[i].EntryZoneMax.y + 0.5f
+                });
+            }
+            s_HazardDropZones = hazardList.ToArray();
+
             for (int u = 0; u < s_NavNodes.Length; u++)
             {
                 var upper = s_NavNodes[u];
@@ -994,16 +1064,19 @@ namespace CROW.Enemy
                 if (leftLower >= 0 && leftLower != u && s_NavNodes[leftLower].floorIndex == upper.floorIndex && !HasStairAtEdge(upper.minX, upper.surfaceY))
                 {
                     float dy = upper.surfaceY - s_NavNodes[leftLower].surfaceY;
-                    links.Add(new NavLink
+                    if (dy <= maxJumpHeight && !IsPointAboveHazardPitZone(leftDropX, upper.surfaceY))
                     {
-                        type = NavLinkType.DropLedge,
-                        fromNode = u,
-                        toNode = leftLower,
-                        entryMinX = upper.minX + 0.2f,
-                        entryMaxX = upper.minX + 0.2f,
-                        exitX = leftDropX,
-                        cost = dy * 0.9f + 0.5f
-                    });
+                        links.Add(new NavLink
+                        {
+                            type = NavLinkType.DropLedge,
+                            fromNode = u,
+                            toNode = leftLower,
+                            entryMinX = upper.minX + 0.2f,
+                            entryMaxX = upper.minX + 0.2f,
+                            exitX = leftDropX,
+                            cost = dy * 0.9f + 0.5f
+                        });
+                    }
                 }
 
                 // 우측 끝단 낙하
@@ -1012,16 +1085,19 @@ namespace CROW.Enemy
                 if (rightLower >= 0 && rightLower != u && s_NavNodes[rightLower].floorIndex == upper.floorIndex && !HasStairAtEdge(upper.maxX, upper.surfaceY))
                 {
                     float dy = upper.surfaceY - s_NavNodes[rightLower].surfaceY;
-                    links.Add(new NavLink
+                    if (dy <= maxJumpHeight && !IsPointAboveHazardPitZone(rightDropX, upper.surfaceY))
                     {
-                        type = NavLinkType.DropLedge,
-                        fromNode = u,
-                        toNode = rightLower,
-                        entryMinX = upper.maxX - 0.2f,
-                        entryMaxX = upper.maxX - 0.2f,
-                        exitX = rightDropX,
-                        cost = dy * 0.9f + 0.5f
-                    });
+                        links.Add(new NavLink
+                        {
+                            type = NavLinkType.DropLedge,
+                            fromNode = u,
+                            toNode = rightLower,
+                            entryMinX = upper.maxX - 0.2f,
+                            entryMaxX = upper.maxX - 0.2f,
+                            exitX = rightDropX,
+                            cost = dy * 0.9f + 0.5f
+                        });
+                    }
                 }
             }
 
@@ -1085,8 +1161,12 @@ namespace CROW.Enemy
                     float dy = Mathf.Abs(nodeA.surfaceY - nodeB.surfaceY);
                     if (dy > 1.25f) continue;
 
+                    // 고저차가 있는 원웨이 발판은 평지 보행으로 오인 연결하지 않고 점프/하강 링크(3-B)만 사용
+                    if ((!nodeA.hasSolidSurface || !nodeB.hasSolidSurface) && dy > 0.35f) continue;
+
                     float overlapMin = Mathf.Max(nodeA.minX, nodeB.minX);
                     float overlapMax = Mathf.Min(nodeA.maxX, nodeB.maxX);
+                    if (overlapMin < overlapMax - 0.15f && dy > 0.25f) continue;
                     float gapX = overlapMin <= overlapMax ? 0f : (overlapMin - overlapMax);
                     if (gapX > 1.65f) continue;
 
@@ -1851,6 +1931,7 @@ namespace CROW.Enemy
             desiredStairDoor = null;
             desiredStairDoorStaleTicks = 0;
             hasJumpTarget = false;
+            hasDropLedgeTarget = false;
             currentTargetJumpPlatform = null;
         }
 
@@ -2472,12 +2553,42 @@ namespace CROW.Enemy
                         }
                     }
 
-                    if (Mathf.Abs(targetVx) > 0.2f && !HasGroundAhead(dir, 0.4f, 0.8f))
+                    if (Mathf.Abs(targetVx) > 0.2f && !HasGroundAhead(dir, 0.4f, 0.8f) && CanSafelyLeapAcrossGap(dir))
                     {
                         TryJump(1.2f, targetVx);
                     }
                 }
             }
+        }
+
+        private bool CanSafelyLeapAcrossGap(float dirX)
+        {
+            float dir = dirX >= 0f ? 1f : -1f;
+            Vector2 feet = transform.position;
+            if (IsPointAboveHazardPitZone(feet.x, feet.y))
+            {
+                return false;
+            }
+
+            LayerMask gMask = GetGroundLayer();
+            for (int probe = 0; probe < 2; probe++)
+            {
+                float distX = probe == 0 ? 1.35f : 2.05f;
+                Vector2 origin = new Vector2(feet.x + dir * distX, feet.y + 1.10f);
+                int hits = Physics2D.RaycastNonAlloc(origin, Vector2.down, s_GroundHitBuffer, 2.50f, gMask);
+                for (int i = 0; i < hits; i++)
+                {
+                    var h = s_GroundHitBuffer[i];
+                    if (h.collider == null || h.collider.isTrigger || h.collider == bodyCollider) continue;
+                    if (IsHazardCrumbleOrBreakableCollider(h.collider)) continue;
+                    if (h.normal.y > 0.45f)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         public float GetChaseMoveDirectionX(float defaultDirToPlayer)
@@ -2597,6 +2708,7 @@ namespace CROW.Enemy
                 desiredStair = null;
                 desiredStairDoor = null;
                 hasJumpTarget = false;
+                hasDropLedgeTarget = false;
                 currentTargetJumpPlatform = null;
                 return Mathf.Abs(dx) > 0.05f ? Mathf.Sign(dx) : defaultDirToPlayer;
             }
@@ -2611,12 +2723,14 @@ namespace CROW.Enemy
             desiredStair = null;
             desiredStairDoor = null;
             hasJumpTarget = false;
+            hasDropLedgeTarget = false;
             currentTargetJumpPlatform = null;
             return defaultDirToPlayer;
         }
 
         private float ExecuteNavLink(NavLink link, Vector2 enemyPos, float finalTargetX, float defaultDirToPlayer)
         {
+            hasDropLedgeTarget = false;
             switch (link.type)
             {
                 case NavLinkType.AscendStair:
@@ -2687,6 +2801,7 @@ namespace CROW.Enemy
                     desiredStair = null;
                     desiredStairDoor = null;
                     hasJumpTarget = false;
+                    hasDropLedgeTarget = true;
                     currentTargetJumpPlatform = null;
                     return Mathf.Sign(link.exitX - enemyPos.x);
 
@@ -2802,6 +2917,7 @@ namespace CROW.Enemy
                 var hit = s_GroundHitBuffer[i];
                 if (hit.collider == null || hit.collider.isTrigger) continue;
                 if (bodyCollider != null && hit.collider == bodyCollider) continue;
+                if (IsHazardCrumbleOrBreakableCollider(hit.collider)) continue;
 
                 // 계단 경사면 콜라이더는 IgnoreCollision 여부와 무관하게 유효 발판으로 인정 (계단 상단 진입 시 낭떠러지 오인 방지)
                 if (CROW.Environment.StairPlatform.IsStairCollider(hit.collider))
@@ -2880,6 +2996,16 @@ namespace CROW.Enemy
 
         public bool IsMidVerticalTraversal => isClimbingStairs || isUsingStairDoor || (isJumping && hasJumpTarget) || dropThroughTimer > 0f;
         public bool IsMidAirOrDoorTraversal => isUsingStairDoor || dropThroughTimer > 0f || (isJumping && hasJumpTarget && !CheckIsGrounded());
+
+        public bool CanAdvanceHorizontallyInChase(float dirX)
+        {
+            if (HasWallAhead(dirX)) return false;
+            if (IsMidVerticalTraversal || hasJumpTarget || hasDropLedgeTarget || desiredStair != null || desiredStairDoor != null)
+            {
+                return true;
+            }
+            return HasGroundAhead(dirX);
+        }
 
         /// <summary>
         /// 현재 지형(평지, 계단, 소단차)에서 근접 공격/밀치기 사거리 안에 플레이어가 도달했는지 판정합니다.
@@ -3112,6 +3238,7 @@ namespace CROW.Enemy
             isJumping = false;
             jumpCooldownTimer = 0f;
             hasJumpTarget = false;
+            hasDropLedgeTarget = false;
             hasAirborneJumpDestinationX = false;
             currentTargetJumpPlatform = null;
             RestoreDroppedPlatforms();

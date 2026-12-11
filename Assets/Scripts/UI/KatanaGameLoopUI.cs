@@ -642,6 +642,11 @@ namespace CROW.UI
             if (GameProgressManager.IsCampaignAdvanceTransition(currentScene, targetScene))
             {
                 GameProgressManager.RecordStageCleared(currentScene, stageElapsedTimer, stageDeathCount);
+                PlayerSkill_Overload.PrepareSceneCarryOverForNextStage();
+            }
+            else
+            {
+                PlayerSkill_Overload.ClearSceneCarryOver();
             }
 
             if (isPaused)
