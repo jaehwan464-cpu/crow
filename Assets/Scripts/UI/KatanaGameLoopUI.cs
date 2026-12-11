@@ -760,19 +760,34 @@ namespace CROW.UI
             GUI.color = new Color(0.96f, 0.16f, 0.34f, 0.55f * enterEase);
             GUI.DrawTexture(new Rect(0f, sh - barH - 1.5f, sw, 1.5f), whiteTex);
 
-            // Center tactical Mission Briefing plate
+            // Center tactical Mission Briefing plate with neon glow & hazard accent strips
             float cardW = Mathf.Min(sw - 64f * s, Mathf.Round(740f * s));
             float cardH = Mathf.Round(256f * s);
             float slideY = (1f - enterEase) * 20f * s;
             Rect cardRect = new Rect(Mathf.Round((sw - cardW) * 0.5f), Mathf.Round((sh - cardH) * 0.5f + slideY), cardW, cardH);
 
+            CrowHudFontsAndArt.DrawSoftGlow(cardRect, new Color(0.96f, 0.16f, 0.38f, 0.20f * enterEase), 10f * s);
             CrowHudFontsAndArt.DrawTacticalBevelPlate(
                 cardRect,
                 Mathf.Round(12f * s),
                 new Color(0.025f, 0.032f, 0.06f, 0.94f * enterEase),
-                new Color(0.18f, 0.94f, 1f, 0.60f * enterEase),
+                new Color(0.18f, 0.94f, 1f, 0.65f * enterEase),
                 new Color(0.96f, 0.16f, 0.34f, 0.96f * enterEase),
                 flushTopEdge: false);
+
+            GUI.color = new Color(0.96f, 0.18f, 0.38f, 0.22f * enterEase);
+            GUI.DrawTextureWithTexCoords(
+                new Rect(cardRect.x + 14f * s, cardRect.y + 18f * s, 10f * s, cardRect.height - 36f * s),
+                CrowHudFontsAndArt.HazardStripeTex,
+                new Rect(0f, -t * 1.1f, 1f, Mathf.Max(1f, cardRect.height / 16f)));
+            GUI.color = new Color(0.18f, 0.94f, 1f, 0.22f * enterEase);
+            GUI.DrawTextureWithTexCoords(
+                new Rect(cardRect.xMax - 24f * s, cardRect.y + 18f * s, 10f * s, cardRect.height - 36f * s),
+                CrowHudFontsAndArt.HazardStripeTex,
+                new Rect(0f, t * 1.1f, 1f, Mathf.Max(1f, cardRect.height / 16f)));
+            CrowHudFontsAndArt.DrawAnimatedSweep(new Rect(cardRect.x + 14f * s, cardRect.y + 2f, cardRect.width - 28f * s, cardRect.height - 4f),
+                new Color(0.24f, 0.94f, 1f, 0.14f * enterEase), 0.72f, 0.15f);
+            GUI.color = prev;
 
             // Micro header tag: MISSION BRIEFING // STAGE TAG
             int prevOsdSize = osdStyle.fontSize;
@@ -872,28 +887,37 @@ namespace CROW.UI
                 return;
             }
 
-            // Center Pause Card with neon cyan/magenta slice accents
+            // Center Pause Card with cyber-noir bevel plate, glow & animated sweep
             float cardW = Mathf.Min(sw - 48f * s, 620f * s);
-            float cardH = Mathf.Min(424f * s, sh - 104f * s);
+            float cardH = Mathf.Min(428f * s, sh - 104f * s);
             float slideOffset = (1f - openEase) * 28f * s;
             Rect cardRect = new Rect((sw - cardW) * 0.5f, (sh - cardH) * 0.5f + slideOffset, cardW, cardH);
 
-            GUI.color = new Color(0.03f, 0.04f, 0.08f, 0.92f * openEase);
-            GUI.DrawTexture(cardRect, whiteTex);
-            GUI.color = new Color(0.18f, 0.96f, 1.0f, 0.95f * openEase);
-            GUI.DrawTexture(new Rect(cardRect.x, cardRect.y, cardRect.width, 3f), whiteTex);
-            GUI.color = new Color(0.95f, 0.16f, 0.48f, 0.90f * openEase);
-            GUI.DrawTexture(new Rect(cardRect.x, cardRect.y, 4f, cardRect.height), whiteTex);
+            CrowHudFontsAndArt.DrawSoftGlow(cardRect, new Color(0.18f, 0.92f, 1.0f, 0.18f * openEase), 10f * s);
+            CrowHudFontsAndArt.DrawTacticalBevelPlate(
+                cardRect,
+                Mathf.Round(12f * s),
+                new Color(0.028f, 0.038f, 0.075f, 0.94f * openEase),
+                new Color(0.24f, 0.42f, 0.64f, 0.90f * openEase),
+                new Color(0.18f, 0.96f, 1.00f, 0.96f * openEase),
+                flushTopEdge: false);
+
+            // Chromatic title accent + animated sweep line
+            Rect titleRect = new Rect(cardRect.x + 28f * s, cardRect.y + 20f * s, cardRect.width - 56f * s, 42f * s);
+            pauseTitleStyle.normal.textColor = new Color(0.16f, 0.92f, 1f, 0.42f * openEase);
+            GUI.Label(new Rect(titleRect.x - 1.5f * s, titleRect.y, titleRect.width, titleRect.height), "PAUSE MENU  //  작전 중지", pauseTitleStyle);
+            pauseTitleStyle.normal.textColor = new Color(0.96f, 0.16f, 0.46f, 0.42f * openEase);
+            GUI.Label(new Rect(titleRect.x + 1.5f * s, titleRect.y, titleRect.width, titleRect.height), "PAUSE MENU  //  작전 중지", pauseTitleStyle);
+            pauseTitleStyle.normal.textColor = new Color(0.96f, 0.99f, 1f, openEase);
+            GUI.Label(titleRect, "PAUSE MENU  //  작전 중지", pauseTitleStyle);
+
+            Rect divRect = new Rect(cardRect.x + 28f * s, cardRect.y + 68f * s, cardRect.width - 56f * s, 2f);
+            GUI.color = new Color(0.18f, 0.96f, 1.0f, 0.35f * openEase);
+            GUI.DrawTexture(divRect, whiteTex);
+            CrowHudFontsAndArt.DrawAnimatedSweep(divRect, new Color(0.65f, 0.98f, 1f, 0.75f * openEase), 0.7f, 0.18f);
             GUI.color = prev;
 
-            GUI.Label(new Rect(cardRect.x + 28f * s, cardRect.y + 22f * s, cardRect.width - 56f * s, 42f * s),
-                "PAUSE MENU", pauseTitleStyle);
-
-            GUI.color = new Color(0.18f, 0.96f, 1.0f, 0.25f);
-            GUI.DrawTexture(new Rect(cardRect.x + 28f * s, cardRect.y + 68f * s, cardRect.width - 56f * s, 1.5f), whiteTex);
-            GUI.color = prev;
-
-            float rowY = cardRect.y + 92f * s;
+            float rowY = cardRect.y + 88f * s;
             float rowH = 54f * s;
             float gap = 10f * s;
 
@@ -905,21 +929,35 @@ namespace CROW.UI
 
                 if (active)
                 {
-                    GUI.color = new Color(0.95f, 0.14f, 0.46f, 0.24f);
+                    CrowHudFontsAndArt.DrawSoftGlow(r, new Color(0.95f, 0.18f, 0.50f, 0.24f * openEase), 4f * s);
+                    GUI.color = new Color(0.32f, 0.06f, 0.18f, 0.72f * openEase);
                     GUI.DrawTexture(r, whiteTex);
-                    GUI.color = new Color(0.18f, 0.96f, 1.0f, 0.95f);
+                    GUI.color = new Color(0.98f, 0.26f, 0.56f, 0.26f * openEase);
+                    GUI.DrawTextureWithTexCoords(
+                        new Rect(r.x + 2f, r.y + 2f, 12f * s, r.height - 4f),
+                        CrowHudFontsAndArt.HazardStripeTex,
+                        new Rect(0f, -t * 1.4f, 1f, 3f));
+                    CrowHudFontsAndArt.DrawAnimatedSweep(r, new Color(0.24f, 0.96f, 1f, 0.18f * openEase), 0.95f, 0.20f);
+                    GUI.color = new Color(0.18f, 0.96f, 1.0f, 0.96f * openEase);
                     GUI.DrawTexture(new Rect(r.x, r.yMax - 2.5f, r.width, 2.5f), whiteTex);
+                    GUI.color = new Color(0.96f, 0.22f, 0.52f, 0.92f * openEase);
+                    GUI.DrawTexture(new Rect(r.x, r.y, 3f, r.height), whiteTex);
                     GUI.color = prev;
                 }
                 else
                 {
-                    GUI.color = new Color(0.07f, 0.09f, 0.14f, 0.65f);
+                    GUI.color = new Color(0.055f, 0.078f, 0.132f, 0.78f * openEase);
                     GUI.DrawTexture(r, whiteTex);
+                    GUI.color = new Color(0.22f, 0.36f, 0.54f, 0.50f * openEase);
+                    GUI.DrawTexture(new Rect(r.x, r.y, r.width, 1f), whiteTex);
+                    GUI.DrawTexture(new Rect(r.x, r.yMax - 1f, r.width, 1f), whiteTex);
+                    GUI.DrawTexture(new Rect(r.x, r.y, 1f, r.height), whiteTex);
+                    GUI.DrawTexture(new Rect(r.xMax - 1f, r.y, 1f, r.height), whiteTex);
                     GUI.color = prev;
                 }
 
                 string txt = active ? $"▶  {PauseMenuLabels[i]}" : $"    {PauseMenuLabels[i]}";
-                GUI.Label(new Rect(r.x + 14f * s, r.y, r.width - 20f * s, r.height), txt, active ? pauseItemHoverStyle : pauseItemStyle);
+                GUI.Label(new Rect(r.x + 18f * s, r.y, r.width - 24f * s, r.height), txt, active ? pauseItemHoverStyle : pauseItemStyle);
             }
 
             // Bottom subtle keybind footer (single line, clean breathing room)

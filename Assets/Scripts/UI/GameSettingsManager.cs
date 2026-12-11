@@ -169,21 +169,25 @@ namespace CROW.UI
             Color prev = GUI.color;
             Texture2D tex = s_SolidTex;
 
-            // Background plate & neon top/left borders
-            GUI.color = new Color(0.03f, 0.04f, 0.08f, 0.94f);
-            GUI.DrawTexture(panelRect, tex);
-            GUI.color = new Color(0.18f, 0.96f, 1.0f, 0.92f);
-            GUI.DrawTexture(new Rect(panelRect.x, panelRect.y, panelRect.width, 3f), tex);
-            GUI.color = new Color(0.95f, 0.16f, 0.48f, 0.85f);
-            GUI.DrawTexture(new Rect(panelRect.x, panelRect.y, 3f, panelRect.height), tex);
-            GUI.color = prev;
+            // Background bevel plate with neon glow & top divider sweep
+            CrowHudFontsAndArt.DrawSoftGlow(panelRect, new Color(0.18f, 0.92f, 1.0f, 0.16f), 8f * uiScale);
+            CrowHudFontsAndArt.DrawTacticalBevelPlate(
+                panelRect,
+                Mathf.Round(10f * uiScale),
+                new Color(0.030f, 0.042f, 0.080f, 0.95f),
+                new Color(0.24f, 0.42f, 0.64f, 0.90f),
+                new Color(0.18f, 0.96f, 1.00f, 0.96f),
+                flushTopEdge: false);
 
             float pad = 20f * uiScale;
-            GUI.Label(new Rect(panelRect.x + pad, panelRect.y + 10f * uiScale, panelRect.width - pad * 2f, 32f * uiScale),
-                "SYSTEM OPTIONS  //  환경 설정", s_HeaderStyle);
+            CrowHudFontsAndArt.DrawShadowedText(
+                new Rect(panelRect.x + pad, panelRect.y + 10f * uiScale, panelRect.width - pad * 2f, 32f * uiScale),
+                "SYSTEM OPTIONS  //  환경 설정", s_HeaderStyle, new Color(0.32f, 0.96f, 1.00f, 1f));
 
-            GUI.color = new Color(0.18f, 0.96f, 1.0f, 0.28f);
-            GUI.DrawTexture(new Rect(panelRect.x + pad, panelRect.y + 44f * uiScale, panelRect.width - pad * 2f, 1.5f), tex);
+            Rect divRect = new Rect(panelRect.x + pad, panelRect.y + 44f * uiScale, panelRect.width - pad * 2f, 2f);
+            GUI.color = new Color(0.18f, 0.96f, 1.0f, 0.34f);
+            GUI.DrawTexture(divRect, tex);
+            CrowHudFontsAndArt.DrawAnimatedSweep(divRect, new Color(0.65f, 0.98f, 1f, 0.70f), 0.65f, 0.18f);
             GUI.color = prev;
 
             float rowY = panelRect.y + 58f * uiScale;

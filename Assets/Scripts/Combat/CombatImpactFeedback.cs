@@ -173,6 +173,46 @@ namespace CROW.Combat
             }
         }
 
+        public static void PlayBossOverloadHitImpact(Vector2 hitPoint, Vector2 hitDir)
+        {
+            if (!Application.isPlaying) return;
+            var fb = Instance;
+            if (fb == null) return;
+
+            Vector2 dir = hitDir.sqrMagnitude > 0.001f ? hitDir.normalized : Vector2.right;
+            Vector2 crossDir = new Vector2(-dir.y, dir.x);
+            Color ovlMagenta = new Color(1.00f, 0.22f, 0.66f, 1f);
+            Color ovlCyan = new Color(0.24f, 0.96f, 1.00f, 1f);
+
+            Hitbox.SpawnSparkEffect(hitPoint, ovlMagenta, 1.28f, 0.20f, SparkKind.Skill);
+            Hitbox.SpawnSparkEffect(hitPoint + dir * 0.14f, Color.Lerp(ovlCyan, Color.white, 0.45f), 0.95f, 0.16f);
+            SpawnSlashStreak(hitPoint, dir, Color.white, 3.60f, 0.12f, 0.14f);
+            SpawnSlashStreak(hitPoint, dir, ovlMagenta, 4.10f, 0.07f, 0.17f);
+            SpawnSlashStreak(hitPoint, crossDir, ovlCyan, 2.35f, 0.06f, 0.13f);
+            SpawnShockRing(hitPoint, Color.Lerp(ovlMagenta, ovlCyan, 0.35f), 1.85f, 0.20f);
+
+            if (fb.lastHitFrame != Time.frameCount)
+            {
+                fb.lastHitFrame = Time.frameCount;
+                fb.lastKillFrame = Time.frameCount;
+                fb.killFlashColor = new Color(1.00f, 0.36f, 0.76f, 1f);
+                fb.killFlashDuration = 0.055f;
+                fb.killFlashTimer = fb.killFlashDuration;
+
+                if (TimeController.Instance != null)
+                {
+                    TimeController.Instance.DoHitStop(0.088f, 0.01f, 0f);
+                }
+                if (CameraFollow.Instance != null)
+                {
+                    CameraFollow.Instance.Shake(0.48f, 0.20f);
+                    CameraFollow.Instance.DirectionalKick(dir, 0.40f, 0.15f, 1.8f);
+                    CameraFollow.Instance.MicroZoomPunch(-0.19f, 0.18f);
+                }
+                fb.PlaySfx(s_KillCleaveClip, 0.96f, 1.06f, 1.0f, hitPoint);
+            }
+        }
+
         private void TriggerEnemyKillVfxAndPunch(Vector2 hitPoint, Vector2 dir, Color accentColor)
         {
             // Spawn crisp per-enemy visual bursts even during multi-kill Dash Slashes

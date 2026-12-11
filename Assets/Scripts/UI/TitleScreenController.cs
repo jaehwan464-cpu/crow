@@ -21,6 +21,18 @@ namespace CROW.UI
             LoadingStage = 6
         }
 
+        private static readonly (string key, string desc)[] ControlGuideRows =
+        {
+            ("A / D", "좌우 이동"),
+            ("W / SPACE", "점프 · 벽 연속 점프"),
+            ("S + A/D", "회피 대시   |   단독 S : 웅크리기 / 하강"),
+            ("좌클릭", "근접 베기 · 적 탄환 반사 · 기믹 파괴"),
+            ("우클릭", "일섬 (Dash Slash 조준 슬로우 & 돌진)"),
+            ("SHIFT", "오버로드 — 타격·패링 충전 (100% 무소모 / 미완충 시 HP·지연)"),
+            ("", "가드 관통 · 보스 2칸 피해 · 2연속 사용 후 과열 쿨다운(16초)"),
+            ("E / R / ESC", "상호작용(E)   |   빠른 재시작(R)   |   일시정지(ESC)")
+        };
+
         [Header("Scene Routing")]
         [SerializeField] private string firstStageSceneName = "00_Tutorial_Gate";
         [SerializeField] private string[] stageSceneNames = new[]
@@ -639,19 +651,25 @@ namespace CROW.UI
             // Compact floating modal card when Stage Select / Controls / Options open
             if (showStageSelect)
             {
-                float px = btnX + btnW + 28f * s;
-                float pw = Mathf.Min(540f * s, sw - px - 24f * s);
+                float px = btnX + btnW + 32f * s;
+                float pw = Mathf.Min(560f * s, sw - px - 24f * s);
                 float rowH = 40f * s;
                 float resetBtnH = 30f * s;
-                float ph = 84f * s + stageSceneNames.Length * (rowH + 6f * s);
+                float ph = 88f * s + stageSceneNames.Length * (rowH + 6f * s);
                 float py = Mathf.Clamp(btnY, 32f * s, Mathf.Max(32f * s, sh - ph - 52f * s));
-                GUI.color = new Color(0.03f, 0.04f, 0.08f, 0.90f);
-                GUI.DrawTexture(new Rect(px, py, pw, ph), whiteTex);
-                GUI.color = new Color(0.95f, 0.14f, 0.48f, 0.85f);
-                GUI.DrawTexture(new Rect(px, py, pw, 2f), whiteTex);
-                GUI.color = prev;
+                Rect modalRect = new Rect(px, py, pw, ph);
+                CrowHudFontsAndArt.DrawSoftGlow(modalRect, new Color(0.95f, 0.18f, 0.50f, 0.18f), 7f * s);
+                CrowHudFontsAndArt.DrawTacticalBevelPlate(
+                    modalRect,
+                    Mathf.Round(10f * s),
+                    new Color(0.030f, 0.042f, 0.080f, 0.94f),
+                    new Color(0.24f, 0.40f, 0.60f, 0.88f),
+                    new Color(0.96f, 0.18f, 0.48f, 0.96f),
+                    flushTopEdge: false);
 
-                GUI.Label(new Rect(px + 14f * s, py + 8f * s, 180f * s, 28f * s), "SELECT SECTOR", panelHeaderStyle);
+                CrowHudFontsAndArt.DrawShadowedText(
+                    new Rect(px + 16f * s, py + 8f * s, 180f * s, 28f * s),
+                    "SELECT SECTOR", panelHeaderStyle, new Color(0.32f, 0.96f, 1.0f, 1f));
 
                 int clearedCount = GameProgressManager.GetClearedCount();
                 string progressTag = GameProgressManager.CampaignCompleted
@@ -738,21 +756,27 @@ namespace CROW.UI
             }
             else if (showSpeedrunNotice)
             {
-                float px = btnX + btnW + 28f * s;
-                float pw = Mathf.Min(480f * s, sw - px - 24f * s);
-                float ph = 186f * s;
+                float px = btnX + btnW + 32f * s;
+                float pw = Mathf.Min(500f * s, sw - px - 24f * s);
+                float ph = 192f * s;
                 float py = Mathf.Clamp(btnY + 24f * s, 32f * s, Mathf.Max(32f * s, sh - ph - 52f * s));
-                GUI.color = new Color(0.03f, 0.04f, 0.08f, 0.92f);
-                GUI.DrawTexture(new Rect(px, py, pw, ph), whiteTex);
-                GUI.color = GameProgressManager.IsSpeedrunUnlocked
-                    ? new Color(1.0f, 0.84f, 0.30f, 0.92f)
-                    : new Color(0.95f, 0.14f, 0.48f, 0.85f);
-                GUI.DrawTexture(new Rect(px, py, pw, 2f), whiteTex);
-                GUI.color = prev;
+                Color accent = GameProgressManager.IsSpeedrunUnlocked
+                    ? new Color(1.0f, 0.84f, 0.30f, 0.96f)
+                    : new Color(0.96f, 0.18f, 0.48f, 0.94f);
+                Rect speedRect = new Rect(px, py, pw, ph);
+                CrowHudFontsAndArt.DrawSoftGlow(speedRect, new Color(accent.r, accent.g, accent.b, 0.20f), 7f * s);
+                CrowHudFontsAndArt.DrawTacticalBevelPlate(
+                    speedRect,
+                    Mathf.Round(10f * s),
+                    new Color(0.030f, 0.042f, 0.080f, 0.94f),
+                    new Color(0.24f, 0.40f, 0.60f, 0.88f),
+                    accent,
+                    flushTopEdge: false);
 
-                GUI.Label(new Rect(px + 16f * s, py + 12f * s, pw - 32f * s, 28f * s),
+                CrowHudFontsAndArt.DrawShadowedText(
+                    new Rect(px + 18f * s, py + 12f * s, pw - 36f * s, 28f * s),
                     GameProgressManager.IsSpeedrunUnlocked ? "SPEEDRUN MODE  //  UNLOCKED" : "SPEEDRUN MODE  //  LOCKED",
-                    panelHeaderStyle);
+                    panelHeaderStyle, accent);
 
                 Color prevCol = panelBodyStyle.normal.textColor;
                 panelBodyStyle.normal.textColor = new Color(0.94f, 0.96f, 1.0f, 0.96f);
@@ -769,25 +793,50 @@ namespace CROW.UI
             }
             else if (showControls)
             {
-                float px = btnX + btnW + 28f * s;
-                float pw = Mathf.Min(560f * s, sw - px - 24f * s);
-                float ph = 278f * s;
+                float px = btnX + btnW + 32f * s;
+                float pw = Mathf.Min(700f * s, sw - px - 24f * s);
+                float ph = 292f * s;
                 float py = Mathf.Clamp(btnY, 32f * s, Mathf.Max(32f * s, sh - ph - 52f * s));
-                GUI.color = new Color(0.03f, 0.04f, 0.08f, 0.88f);
-                GUI.DrawTexture(new Rect(px, py, pw, ph), whiteTex);
-                GUI.color = new Color(0.18f, 0.96f, 1.0f, 0.85f);
-                GUI.DrawTexture(new Rect(px, py, pw, 2f), whiteTex);
+                Rect cardRect = new Rect(px, py, pw, ph);
+                CrowHudFontsAndArt.DrawSoftGlow(cardRect, new Color(0.16f, 0.90f, 1.0f, 0.16f), 6f * s);
+                CrowHudFontsAndArt.DrawTacticalBevelPlate(
+                    cardRect,
+                    Mathf.Round(10f * s),
+                    new Color(0.030f, 0.042f, 0.080f, 0.94f),
+                    new Color(0.24f, 0.42f, 0.62f, 0.88f),
+                    new Color(0.18f, 0.96f, 1.00f, 0.96f),
+                    flushTopEdge: false);
+
+                CrowHudFontsAndArt.DrawShadowedText(
+                    new Rect(px + 18f * s, py + 12f * s, pw - 36f * s, 26f * s),
+                    "CONTROLS  //  작전 조작 가이드", panelHeaderStyle, new Color(0.32f, 0.96f, 1.0f, 1f));
+
+                GUI.color = new Color(0.20f, 0.88f, 1.0f, 0.30f);
+                GUI.DrawTexture(new Rect(px + 18f * s, py + 42f * s, pw - 36f * s, 1.5f), whiteTex);
                 GUI.color = prev;
-                GUI.Label(new Rect(px + 14f * s, py + 10f * s, pw - 24f * s, 28f * s), "CONTROLS", panelHeaderStyle);
-                GUI.Label(new Rect(px + 16f * s, py + 44f * s, pw - 28f * s, ph - 52f * s),
-                    "A / D          이동\n" +
-                    "W / SPACE      점프 · 벽 연속 점프\n" +
-                    "S + A/D        회피 대시   |   단독 S : 웅크리기/하강\n" +
-                    "좌클릭         근접 베기 · 적 탄환 반사 · 기믹 파괴\n" +
-                    "우클릭         일섬 (Dash Slash 조준 슬로우 & 돌진)\n" +
-                    "SHIFT          오버로드 (처치·패링 충전, 미완충 시 체력·회복 페널티)\n" +
-                    "E / R / ESC    상호작용(E)  |  빠른 재시작(R)  |  메뉴(ESC)",
-                    panelBodyStyle);
+
+                float rowY = py + 52f * s;
+                float rowH = 28f * s;
+                float keyW = 130f * s;
+                float descX = px + 18f * s + keyW + 8f * s;
+                float descW = px + pw - 18f * s - descX;
+
+                for (int i = 0; i < ControlGuideRows.Length; i++)
+                {
+                    var entry = ControlGuideRows[i];
+                    if (!string.IsNullOrEmpty(entry.key))
+                    {
+                        CrowHudFontsAndArt.DrawShadowedText(
+                            new Rect(px + 18f * s, rowY, keyW, rowH),
+                            entry.key, panelBodyStyle, new Color(0.34f, 0.96f, 1.00f, 1f));
+                    }
+                    bool isSubLine = string.IsNullOrEmpty(entry.key);
+                    CrowHudFontsAndArt.DrawShadowedText(
+                        new Rect(descX, rowY, descW, rowH),
+                        entry.desc, panelBodyStyle,
+                        isSubLine ? new Color(1.00f, 0.80f, 0.42f, 0.96f) : new Color(0.90f, 0.94f, 0.98f, 1f));
+                    rowY += rowH;
+                }
             }
             else if (showOptions)
             {

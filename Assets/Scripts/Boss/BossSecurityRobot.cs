@@ -2240,9 +2240,17 @@ namespace CROW.Boss
             currentHP = Mathf.Max(1, currentHP - hpLoss);
             if (hitInfo.Attacker == OwnerType.Player) Hitbox.NotifyPlayerHitEnemy();
             ApplyPhaseVisuals();
-            Hitbox.SpawnSparkEffect(hitInfo.HitPoint != Vector2.zero ? hitInfo.HitPoint : GetCenterPosition(), new Color(1f, 0.25f, 0.25f, 1f), hitInfo.IsOverload ? 1.1f : 0.85f, 0.16f);
-            if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.05f, 0.03f);
-            if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.18f, 0.1f);
+            Vector2 impactPos = hitInfo.HitPoint != Vector2.zero ? hitInfo.HitPoint : GetCenterPosition();
+            if (hitInfo.IsOverload)
+            {
+                CombatImpactFeedback.PlayBossOverloadHitImpact(impactPos, hitInfo.HitDirection);
+            }
+            else
+            {
+                Hitbox.SpawnSparkEffect(impactPos, new Color(1f, 0.25f, 0.25f, 1f), 0.85f, 0.16f);
+                if (TimeController.Instance != null) TimeController.Instance.DoHitStop(0.05f, 0.03f);
+                if (CameraFollow.Instance != null) CameraFollow.Instance.Shake(0.18f, 0.1f);
+            }
 
             Debug.Log($"[BossSecurityRobot] 유효 타격 적중! (-{hpLoss}{(hitInfo.IsOverload ? " OVERLOAD" : "")}) 잔여 체력(Hit-Count): {currentHP}/{maxHP}");
 
